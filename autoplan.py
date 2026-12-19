@@ -152,6 +152,11 @@ def sequence(topic):
     locations = "deck island cabin reef beacon forest lobby home school street office platform observatory ridge hospital".split()
     moves = "stand talk run walk point wave nod jump smile cheer pass return".split()
     moves.extend(["sit","enter door","pick up phone","throw ball","throw back"])
+    shadow_actions = ["shadow wave","shadow dodge","dodge","shadow pair","warning","sigh"]
+    moves.extend(shadow_actions+["look up"])
+    moves.extend(f"{hand} {kind} {direction}" for hand in ("left","right")
+                 for kind in "reach knock sweep pull circle push signal".split()
+                 for direction in "overhead high upward level low downward below".split())
     details = {"chart", "ship", "light", "needle"}
     tools = {"radio", "compass","call"}
     moods = "happy serious worried afraid surprised excited angry confused curious sad focused determined relieved hopeful shocked".split()
@@ -163,8 +168,8 @@ def sequence(topic):
             raise ValueError(f"Line {i}: use [place | action | mood] Narrator: words (up to 400).")
         fields = [x.strip().lower() for x in m[1].split("|")]
         view = fields.pop() if len(fields)==4 else "front"
-        if view not in ("front","profile","back"):
-            raise ValueError(f"Line {i}: choose front, profile or back.")
+        if view not in ("front","profile","back","left","three quarter","turn around"):
+            raise ValueError(f"Line {i}: choose front, profile, left, three quarter, back or turn around.")
         if len(fields) != 3:
             raise ValueError(f"Line {i}: expected three directions.")
         place, action, mood = fields
@@ -177,6 +182,10 @@ def sequence(topic):
             if value not in options:
                 raise ValueError(f"Line {i}: '{value}' must be one of {', '.join(options)}.")
         who = m[2].lower()
+        if action in shadow_actions and setting!="dusk roof":
+            raise ValueError(f"Line {i}: use world dusk roof for shadow actions.")
+        if setting=="dusk roof" and (who=="other" or action not in shadow_actions+["wave","look up","stand","talk"]):
+            raise ValueError(f"Line {i}: use a solo shadow beat on the dusk roof.")
         exchange = action in ("pass","return","throw ball","throw back")
         if (exchange or action in ("pick up phone","enter door")) and who != "narrator":
             raise ValueError(f"Line {i}: use Narrator for this action.")
@@ -216,6 +225,11 @@ def sequence(topic):
             if row["camera"] == "wide":
                 row["camera"] = "two shot"
     # Carry a single ball forward within a setting until a different insert or tool.
+    broken=False
+    for shot in rows:
+        if shot["setting"]=="dusk roof":
+            shot.update(afterSign=broken,camera="wide",effect={"dodge":"impact","shadow dodge":"whoosh","shadow pair":"chime","warning":"clock"}.get(shot["action"],"none"))
+            broken |= shot["action"]=="dodge"
     doors = set()
     holder = None
     for i,row in enumerate(rows):

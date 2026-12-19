@@ -1,6 +1,22 @@
-# AI Cartoon Studio V6.4
+# AI Cartoon Studio V7
 
 Make a narrated 2D story on your computer. The studio uses animated vector actors, illustrated sets and an editable timeline. It runs on localhost. No paid API key is required.
+
+## V7 quick start
+
+1. Follow the macOS setup below. Choose **V7 · Three Seconds Ahead** and **Build storyboard**. The sample includes a generated rooftop plate in the repo. It works without a running image model. Select Kokoro and the Pulse score for the demo mix.
+2. Use the colored track columns to inspect action, voice, effects and music. Drag a column to move all four parts of that shot together. Voice, effects and music gains are independent. They share the shot timing. **Export shot** renders just the selection. **Export MP4** renders the whole timeline.
+3. Open **Layers, motion and AI art**. Choose Cast or Artwork, then drag the preview. A PNG overlay can be a transparent object or character illustration. Select drop for a gravity arc with energy loss at each bounce. Overlay motion is separate from actor hand targets. Custom illustrations do not get automatic joints.
+4. Optional image generation sends a prompt only to a local Stable Diffusion WebUI instance at 127.0.0.1 port 7860 with a checkpoint loaded and --api enabled. The studio does not install that model. Generated objects may have a background. Upload transparent PNG art for clean edges. Import art or use the built-in world keywords without an image engine.
+5. **Check storyboard** flags rule-based problems. **Fix safe issues** can restore missing exchange partners, adjust a face crop, turn a back-facing speaker around and reset orphaned phone movements. Review playback for visual mistakes. It cannot measure contact or detect all continuity errors from rendered pixels.
+6. Use **Recover draft** in the same browser at the same local address before starting another project. One animation draft is stored locally after edits. MP4 cuts are separate. Save JSON for durable storage.
+7. Use **Subtitles** for shot-timed SRT, **Thumbnail** for a poster and **YouTube draft** for editable text. Check the title and captions before publishing.
+
+The director recognizes the shadow sequence in [shadow.txt](shadow.txt). The named dusk roof set has special staging, sign physics, and a projected silhouette. With enough time between the two dodge beats, a full export offsets their starts by three seconds using the measured speech track. The sample is designed for 16:9. The compact vertical view includes a dimmed backdrop. Choose another location for ordinary character blocking and arbitrary shot cameras.
+
+The action selector contains 223 entries, including 98 parameterized hand gestures. These vary hand, trajectory and direction. Hoodie angle presets and turn around are stylized 2D poses. The studio does not simulate a freely rotatable 3D body. New object interactions still require explicit animation.
+
+Run `python tests/v7.py` with the studio running and Chromium available to exercise project recovery, layer import, the repair tool, both canvas formats and one-shot export.
 
 ## V6.4 quick start
 
@@ -10,7 +26,7 @@ For optional timed mouth shapes, run `bash setup-lipsync.sh` once, then `FAST_SY
 
 1. Pick **V6.4 · Pick up** or paste a finished [ChatGPT script](STORY-PROMPT.md). Select **Build storyboard**. The script collapses so the canvas and timeline stay visible. **Show script** reopens it.
 2. Select any shot. Edit the words, drag the playhead, change the action, select an expression, or move the shot earlier or later. To split a sentence, place the cursor between words and press **Split text**. Both new shots inherit the selected action, so change the second one when necessary. Undo and Redo cover up to 40 shot edits in the current session. Global project settings and MP4 cuts have separate controls.
-3. **Play** generates speech and replaces estimated shot lengths with timed durations. **Extra hold** adds up to eight seconds after the line. **Voice** and **Music + effects** set relative levels before final normalization. Zero mutes that part. Use start and end zoom percentages (100–170) for a smooth move. An end zoom of zero keeps the start value. Pan shifts the frame horizontally. Check tight shots after zooming.
+3. **Play** generates speech and replaces estimated shot lengths with timed durations. **Extra hold** adds up to eight seconds after the line. **Voice**, **Music** and **Effects** set relative levels before final normalization. Zero mutes that part. Use start and end zoom percentages (100–170) for a smooth move. An end zoom of zero keeps the start value. Pan shifts the frame horizontally. Check tight shots after zooming.
 4. **Save project** downloads a JSON file with editable shots and custom backdrops. Keep this alongside the MP4. **Open project** restores the timeline. The saved script is the original input and does not reflect subsequent shot edits. **Export MP4** renders the current timeline. **Create video** rebuilds from the script and replaces your timeline.
 5. In **Last export**, pause and click **Edit this shot** to jump back into the live project. After reopening the studio use **Open project** for animation changes. Regenerating speech requires the selected local engine.
 

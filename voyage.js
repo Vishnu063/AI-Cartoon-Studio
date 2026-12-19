@@ -178,7 +178,7 @@ function transfer(u,reverse) {
 // Custom art is decoded locally once per location and stays out of audio requests.
 const worldArt = new Map();
 async function decodeWorld(src) {
-  if (typeof src !== "string" || !/^data:image\/jpeg;base64,/.test(src) || src.length>8000000)
+  if (typeof src !== "string" || !/^data:image\/(jpeg|webp);base64,/.test(src) || src.length>8000000)
     throw Error("Invalid location image.");
   const image = new Image();
   image.src=src;

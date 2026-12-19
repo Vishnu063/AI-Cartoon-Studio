@@ -431,9 +431,12 @@ function enrich(s, i) {
   for (let key in choices)
     if (choices[key].includes(s[key])) base[key] = s[key];
     else if (!choices[key].includes(base[key])) base[key] = choices[key][0];
-  for(const [key,def,min,max] of [["hold",0,0,8],["volume",100,0,150],["zoom",100,100,170],["music",100,0,150],["zoomEnd",0,0,170],["offset",0,-240,240]]) {
+  for(const [key,def,min,max] of [["hold",0,0,8],["volume",100,0,150],["zoom",100,100,170],["music",100,0,150],["fxGain",100,0,150],["zoomEnd",0,0,170],["offset",0,-240,240]]) {
     base[key]=Number.isFinite(s[key])?Math.min(max,Math.max(min,s[key])):def;
   }
+  for(const k of ["castX","castY","artX","artY","castScale","objectScale"])if(Number.isFinite(s[k]))base[k]=s[k];
+  if(typeof s.overlay==="string")base.overlay=s.overlay;
+  base.afterSign=!!s.afterSign;
   base.door=!!s.door;
   base.setting = String(s.setting || "").slice(0,100);
   base.card = String(s.card || "").slice(0, 32);
@@ -663,6 +666,12 @@ function framed(s, k, info, num) {
   const zoom=s.zoom||100;
   z *= (zoom+((s.zoomEnd>=100?s.zoomEnd:zoom)-zoom)*n)/100;
   if(!insert)dx+=(s.offset||0)*(tall?.35:1);
+  if(s.place==="world" && s.setting==="dusk roof"){
+    const shotZoom=(zoom+((s.zoomEnd>=100?s.zoomEnd:zoom)-zoom)*n)/100;
+    c.scale(shotZoom,shotZoom);
+    c.translate(-640+(s.offset||0),-360);
+    shadowBeat(s,t,u,info,k,tall);
+  }else{
   c.scale(z, z);
   c.translate(-640 + dx, -360 + dy);
   if (["ship","light","chart","needle"].includes(prop)) voyageInsert(prop,t,u,tall);
@@ -741,8 +750,9 @@ function framed(s, k, info, num) {
     if (scope)
       telescope(duo ? 640 : tall ? 747 : 856, tall && duo ? 487 : 419,
         prop === "telescope left" ? -PI + 0.42 : -0.42, tall ? (duo ? 0.43 : 0.61) : 0.87);
-    pose(640, y, 0, () => {
-      c.scale(sz, sz);
+    pose(640+(s.castX||0), y+(s.castY||0), 0, () => {
+      const resize=(s.castScale||100)/100;
+      c.scale(sz*resize, sz*resize);
       if (angle === "reverse") c.scale(-1, 1);
       if (fight) beast(174, 0, t, Math.max(0, cos(t * 6)) ** 9);
       const through=s.action==="enter door";
@@ -876,6 +886,8 @@ function framed(s, k, info, num) {
       star(0, 0, 26, W);
     });
   }
+  }
+  drawOverlay(s,t,u);
   c.restore();
   let dim = c.createRadialGradient(
     w / 2,
@@ -895,7 +907,7 @@ function framed(s, k, info, num) {
     shape([x - 40, 105, x - 60, 126, x, 105], W, null);
     type(s.card, x, 84, Math.min(28, (1.48 * b) / s.card.length), N);
   }
-  if (by("captions").checked && t < (info.spoken || info.frames / 30) + 0.28) {
+  if (s.captionStyle!=="off" && by("captions").checked && t < (info.spoken || info.frames / 30) + 0.28) {
     let words = s.text.split(/\s+/),
       count = Math.ceil(words.length / (tall ? 4 : 8)),
       group = Math.min(
@@ -924,7 +936,7 @@ function framed(s, k, info, num) {
       w / 2,
       658,
       size,
-      s.speaker === "lead" ? M : s.speaker === "other" ? G : W,
+      s.captionStyle==="gold"?G:s.captionStyle==="mint"?M:s.speaker === "lead" ? M : s.speaker === "other" ? G : W,
       0,
     );
   }

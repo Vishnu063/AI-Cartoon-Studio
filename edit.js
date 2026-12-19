@@ -14,6 +14,7 @@ by("toggleStory").onclick=()=>showScript(by("storyBox").hidden);
     future.length=0;
     buttons();
   }
+  document.addEventListener("studio-edit",remember);
   function buttons(){
     by("undo").disabled=!past.length;
     by("redo").disabled=!future.length;
@@ -31,7 +32,7 @@ by("toggleStory").onclick=()=>showScript(by("storyBox").hidden);
   by("undo").onclick=()=>restore(past,future);
   by("redo").onclick=()=>restore(future,past);
   buttons();
-  for(const key of ["hold","music","volume","zoom","zoomEnd","offset"]){
+  for(const key of ["hold","music","volume","zoom","zoomEnd","offset","fxGain"]){
     const field=by(key);
     field.onchange=()=>{
       remember();

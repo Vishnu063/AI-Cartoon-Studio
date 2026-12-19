@@ -1,0 +1,8 @@
+[world dusk roof | shadow wave | confused] Narrator: What if your shadow lived three seconds ahead of you?
+[world dusk roof | wave | curious] Narrator: Then your hand waves all by itself.
+[world dusk roof | shadow dodge | surprised] Narrator: Then it jumps sideways.
+[world dusk roof | look up | shocked] Lead: Wait. Why would I do that?
+[world dusk roof | dodge | afraid] Narrator: You jump just in time.
+[world dusk roof | sigh | relieved] Lead: You saved my life!
+[world dusk roof | shadow pair | worried] Narrator: But now there are two shadows.
+[world dusk roof | warning | afraid] Narrator: And they're both pointing behind you.

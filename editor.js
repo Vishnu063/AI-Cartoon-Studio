@@ -49,7 +49,10 @@ if (v3) {
     effect: fxlist,
     pause: ["normal", "short", "hold", "dramatic"],
     transition: ["cut", "fade", "flash"],
-    view: ["front","profile","back"],
+    view: ["front","profile","back","left","three quarter","turn around"],
+    captionStyle:["standard","gold","mint","off"],
+    ambience:["auto","quiet","rain","wind","waves"],
+    artMove:["still","float","roll","drop"],
   });
   labels.push(
     "Child proportions",
@@ -63,6 +66,7 @@ if (v3) {
     "Pause",
     "Transition",
     "Hoodie angle",
+    "Caption style", "Ambience", "Artwork motion",
   );
   for (const v of people) by("leadCast").add(new Option(v, v));
   by("leadCast").value = "Yellow hoodie";
@@ -140,6 +144,7 @@ async function work(fn) {
 }
 function options() {
   Object.entries(choices).forEach(([k, values], i) => {
+    if(k==="artMove")return;
     let label = document.createElement("label"),
       el = document.createElement("select");
     el.id = k;
@@ -154,7 +159,7 @@ function options() {
         scenes[index].other = scenes[index].person === "Orange hat" ? "Blue cap" : "Orange hat";
         by("other").value = scenes[index].other;
       }
-      if (v3 && ["castVoice", "effect", "pause", "delivery"].includes(k)) {
+      if (v3 && ["castVoice","effect","pause","delivery","ambience"].includes(k)) {
         reset(index);
         return;
       }
@@ -180,12 +185,15 @@ function focusShot() {
   by("number").textContent = "Shot " + (index + 1) + " / " + scenes.length;
   by("words").value = s.text;
   if (v3) {
-    for(const k of ["volume","hold","zoom","music","zoomEnd","offset"]) by(k).value=s[k]??(["hold","zoomEnd","offset"].includes(k)?0:100);
+    for(const k of ["volume","hold","zoom","music","zoomEnd","offset","fxGain"]) by(k).value=s[k]??(["hold","zoomEnd","offset"].includes(k)?0:100);
+    by("castScale").value=s.castScale||100;
+    by("objectScale").value=s.objectScale||50;
     by("setting").value = s.setting || "";
     by("card").value = s.card;
     by("lineAudio").hidden = true;
   }
   for (let k in choices) by(k).value = s[k];
+  if(v3 && typeof refreshTracks==="function")refreshTracks();
   let rail = by("rail");
   [...rail.children].forEach((el, i) =>
     el.classList.toggle("selected", index === i),
@@ -336,6 +344,7 @@ function parse(text, script) {
   return result;
 }
 const hints = {
+  shadow: "An evening rooftop mystery with a moving shadow and a falling sign.",
   rescue: "A phone pickup, call and two-way throw with the yellow hoodie lead.",
   relay: "A generated landscape and a two-way ball exchange. Select Kokoro for distinct voices.",
   voyage: "Load The Wrong Light. Switch to Story to edit and render your own script.",
@@ -356,7 +365,7 @@ async function plan() {
   let m = by("mode").value,
     topic = by("idea").value.trim(),
     arr;
-  if (m === "rescue" || m === "voyage" || m === "relay") {
+  if (m === "shadow" || m === "rescue" || m === "voyage" || m === "relay") {
     topic = by("idea").value = await (await fetch("/"+m+".txt")).text();
     by("mode").value = m = "auto";
     by("mode").onchange();
@@ -372,8 +381,12 @@ async function plan() {
       topic, voice: by("voice").value,
     });
     arr = result.shots;
+    if(arr.some(s=>s.setting==="dusk roof") && !worldArt.has("dusk roof")){
+      const art=await (await fetch("/rooftop.b64")).text();
+      worldArt.set("dusk roof",await decodeWorld("data:image/webp;base64,"+art.trim()));
+    }
     by("source").textContent = result.source + " · " + arr.length + " shots";
-    by("title").value = arr[0].text.slice(0,90);
+    by("title").value = arr[0].setting==="dusk roof"?"Three Seconds Ahead":arr[0].text.slice(0,90);
   } else if (m === "film") {
     arr = (await (await fetch("/one-call.json")).json()).map(enrich);
     by("title").value = "What if you could call the past?";
@@ -399,7 +412,7 @@ async function prepare() {
   );
   let r = v3
     ? await api("mix", {
-        shots: scenes,
+        shots: scenes.map(({overlay,...s})=>s),
         voice: by("voice").value,
         long: by("long").checked,
         score: by("score").value,
@@ -418,6 +431,13 @@ async function prepare() {
     a.src = url;
   });
   times = r.shots;
+  for(let j=0;j<scenes.length;j++)if(scenes[j].action==="shadow dodge"){
+    const next=scenes.findIndex((shot,i)=>i>j&&shot.action==="dodge");
+    if(next>j){
+      const gap=times.slice(j,next).reduce((n,v)=>n+v.frames,0)/30;
+      times[j].shadowStart=Math.max(0,Math.min(times[j].frames/30-.6,gap+.14*times[next].frames/30-3));
+    }
+  }
   rail();
   audio = a;
   by("seek").max = total() - 1;
@@ -461,7 +481,8 @@ function reviewShots() {
         s.call === scenes[i-1].call && s.person === scenes[i-1].person)
       issue("Check the landline location after this cut.");
   });
-  if (!found.length) area.textContent = "No cast or phone conflicts detected.";
+  checkSeven(found);
+  if (!found.length) area.textContent = "No rule-based conflicts found. Check motion and framing visually.";
   for (const {i, text} of found) {
     const b = document.createElement("button");
     b.textContent = "Shot " + (i + 1) + " · " + text;
@@ -476,7 +497,7 @@ if (v3) {
     if (voice === "silent") throw Error("Choose a voice to hear the line.");
     message("Preparing voice preview…");
     const blob = await api("audition", {
-      shot: scenes[index], voice, effects: by("effects").checked
+      shot: {...scenes[index],overlay:undefined}, voice, effects: by("effects").checked
     }, true);
     const player = by("lineAudio");
     if (player.src) URL.revokeObjectURL(player.src);
@@ -603,11 +624,7 @@ by("remove").onclick = () => {
     reset(Math.min(index, scenes.length - 1));
   }
 };
-by("save").onclick = () =>
-  save(
-    new Blob([
-      JSON.stringify(
-        {
+function projectData(){return {
           scenes,
           ...(v3
             ? {
@@ -623,18 +640,16 @@ by("save").onclick = () =>
           fps: by("fps").value,
           long: by("long").checked,
           captions: by("captions").checked,
-        },
-        null,
-        2,
-      ),
-    ]),
-    "episode.json",
-  );
+        };}
+by("save").onclick=()=>save(new Blob([JSON.stringify(projectData(),null,2)]),"episode.json");
 by("open").onclick = () => by("file").click();
 by("file").onchange = (e) =>
   work(async () => {
     let v = JSON.parse(await e.target.files[0].text());
     e.target.value = "";
+    await openProject(v);
+  });
+async function openProject(v){
     if (!Array.isArray(v.scenes) || !v.scenes.length || v.scenes.length > 400)
       throw Error("Invalid storyboard");
     if (v3 && v.voice === "kokoro" && by("voice").querySelector("[value=kokoro]").disabled)
@@ -642,6 +657,7 @@ by("file").onchange = (e) =>
     if(v3) {
       const loaded=new Map();
       for(const [key,src] of v.art || []) loaded.set(key,await decodeWorld(src));
+      await Promise.all(v.scenes.filter(s=>s.overlay).map(s=>loadOverlay(s.overlay)));
       worldArt.clear();
       for(const [key,image] of loaded) worldArt.set(key,image);
     }
@@ -663,7 +679,7 @@ by("file").onchange = (e) =>
     by("captions").checked = v.captions !== false;
     reset();
     layout();
-  });
+}
 function gallery() {
   let old = c;
   c = by("gallery").getContext("2d");

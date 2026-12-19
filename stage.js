@@ -111,6 +111,11 @@ text|-6 -46 30 -57 14 0 0 phone
 high five|-37 -15 99 -146 7
 handshake|-47 -4 111 -46 4
 enter door|-46 -8 52 -6 0
+shadow wave|-42 4 42 4 0
+shadow dodge|-42 4 42 4 0
+shadow pair|-42 4 42 4 0
+warning|-42 4 42 4 0
+sigh|-42 4 42 4 0
 pick up phone|-42 -15 76 -68 0
 throw ball|-38 -7 82 -80 6
 throw back|-38 -7 82 -80 6
@@ -123,6 +128,31 @@ listen closely|-22 -2 49 -130 25
 celebrate|-69 -164 61 -176 6 -41 2`.split("\n")) {
   const [name, params] = row.split("|");
   actions[name] = params.split(" ").map((x) => (isNaN(x) ? x : Number(x)));
+}
+// Reusable hand trajectories. Names are mirrored by the offline script parser.
+const gestures=new Map();
+for(const hand of [-1,1]){
+  for(const [direction,degrees] of Object.entries({overhead:-90,high:-60,upward:-32,level:0,low:30,downward:58,below:81})){
+    for(const kind of ["reach","knock","sweep","pull","circle","push","signal"]){
+      const name=[hand<0?"left":"right",kind,direction].join(" ");
+      gestures.set(name,{hand,angle:degrees*Math.PI/180,kind});
+      actions[name]=[-43,4,43,4,0];
+    }
+  }
+}
+function gestureMotion(g,u){
+  const p=Math.min(1,u*5,(1-u)*5), reach=p*p*(3-2*p);
+  const phase=2*PI*u, wave=sin(phase);
+  let r=100, a=g.angle;
+  switch(g.kind){
+    case "knock":r=84+19*cos(phase*4);break;
+    case "sweep":a+=.88*wave;break;
+    case "pull":r=99-57*Math.min(1,Math.max(0,(u-.27)*2));break;
+    case "circle":a+=.32*wave;r=78+26*cos(phase);break;
+    case "push":r=50+59*Math.min(1,Math.max(0,(u-.25)*3));break;
+    case "signal":a+=.3*sin(phase*3);break;
+  }
+  return [g.hand*(43+(r*cos(a)-12)*reach),4+(r*sin(a)-76)*reach,reach];
 }
 const people = [
   "Hero",
@@ -303,7 +333,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   let beat = sin(t * (speed === 4 ? 13 : 7)),
     step = speed ? beat : 0,
     hop = dip < 0 ? dip * Math.abs(sin(PI * u)) : dip;
-  if (a === "jump") hop = -104 * 4 * u * (1 - u);
+  if (a === "jump") hop = -87 * 4 * u * (1 - u);
   let lift = hop - (speed ? 9 * Math.abs(step) : 2 * sin(t * 3));
   if (moving) lift = (running ? 9 : 4) * cos(4 * PI * cycle) - (running ? 5 : 0);
   const sitting=a==="sit";
@@ -322,9 +352,16 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     if (scared) {lx-=8*weight;ly-=34*weight;rx+=8*weight;ry-=34*weight;}
   }
   if(acting.desk) {lean=13*acting.desk.bend;lift+=13*acting.desk.bend;}
-  oval(0, 1, 83 + lift * 0.4, 11, "#0a112843");
+  if(!acting.shadow)oval(0, 1, 83 + lift * 0.4, 11, "#0a112843");
   c.translate(0, -120 + lift);
-  if (speed === 6) c.scale(cos(t * 4), 1);
+  if (speed === 6 && !hoodie) c.scale(cos(t * 4), 1);
+  if(hoodie){
+    const view=acting.view==="turn around"||a==="turn"?
+      ["front","three quarter","profile","back","back","left","three quarter","front"][Math.min(7,Math.floor(u*8))]:acting.view;
+    if(view==="left")c.scale(-1,1);
+    if(["left","profile"].includes(view))c.scale(.82,1);
+    acting={...acting,view:view==="left"?"profile":view};
+  }
   let shirt = id ? colors[id % 8] : "#13737b",
     tone = ["#e9a469", "#b96844", "#854634", "#ffc38c", "#d88251"][id % 5];
   for (let d of [-1, 1]) {
@@ -440,11 +477,17 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     ry += 29 * beat;
     ly -= 29 * beat;
   }
+  if (a==="point" && acting.shadow) {rx=136;ry=-72;}
   if (a === "wave") {
     const liftHand = Math.min(1, u * 5, (1 - u) * 5);
     const sweep = sin(u * 4 * PI) * liftHand;
     rx = 56 + 51 * liftHand + 20 * sweep;
     ry = -10 - 137 * liftHand + 6 * sweep * sweep;
+  }
+  const gestureSpec=gestures.get(a);
+  if(gestureSpec){
+    const [x,y]=gestureMotion(gestureSpec,u);
+    if(gestureSpec.hand<0){lx=x;ly=y;}else{rx=x;ry=y;}
   }
   function arm(d, x, y) {
     let sx = 31 * d,
@@ -476,7 +519,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
             rect(-9,-12,8,24,2,"#116872");
             dot(-5,0,8,"#168991"); dot(-5,0,6,paper);
             line(-5,0,-8,-3,1.2,"#186675"); line(-5,0,-3,-4,1.2,"#186675");
-          } else if (a==="point") line(12,-4,31,-4,8,spec.p[0]);
+          } else if (a==="point") pose(0,0,acting.shadow?-Math.atan2(y-ey,x-ex):0,()=>line(8,-3,34,-3,8,spec.p[0]));
           else if (a==="wave") for(let j=-1;j<=1;j++) line(11,6*j,23,j*9,7,spec.p[0]);
         });
         return;

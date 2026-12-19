@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>AI Cartoon Studio · 6.4</title>
+  <title>AI Cartoon Studio · 7</title>
   <style>
     * {
       box-sizing: border-box;
@@ -219,10 +219,20 @@
     #rail button {font-variant-numeric:tabular-nums}
     #rail .selected {box-shadow:inset 0 -3px #ffc078}
     @media(min-width:1000px){aside{max-height:calc(100vh - 158px);overflow:auto;position:sticky;top:12px}}
+    #tracks{display:flex;overflow:auto;gap:4px;margin:10px 0;padding-bottom:5px}
+    #tracks button{padding:3px;display:grid;gap:3px;text-align:left;flex:none;font-size:12px}
+    #tracks span{padding:6px;border-radius:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#273854}
+    #tracks span:nth-child(2){background:#16433f}
+    #tracks span:nth-child(3){background:#4c3449}
+    #tracks span:nth-child(4){background:#493621}
+    #layerBox label{display:block;margin:6px auto}
+    #layerBox input{width:100%}
+    #recovery{color:#8fe6d6}
+    #screen{touch-action:pan-y}
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V6.4</small></h1>
+    <h1>AI Cartoon Studio <small> / V7</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><input type="file" id="cutFile" accept="video/mp4" hidden><button id="importCut">Edit MP4</button><button id="open">Open project</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -258,6 +268,7 @@
         <section id="storyBox">
         <select id="mode">
           <option value="auto">Story · paste your script</option>
+          <option value="shadow">V7 · Three Seconds Ahead</option>
           <option value="rescue">V6.4 · Pick up</option>
           <option value="relay">V5.1 · First Throw</option>
           <option value="voyage">V5 · The Wrong Light</option>
@@ -289,6 +300,7 @@ Narrator: His father smiles.</textarea>
         </div>
       </section></article>
       <article>
+        <nav><button id="recover">Recover draft</button><small id="recovery">Local autosave</small><button id="oneShot">Export shot</button><button id="srt">Subtitles</button></nav>
         <canvas width="1280" height="720" id="screen"></canvas>
         <nav>
           <button id="play">▶ Play</button
@@ -339,7 +351,7 @@ Narrator: His father smiles.</textarea>
         </div>
         <div class="row">
           <button id="audition">Hear this line</button>
-          <button id="review">Check storyboard</button>
+          <button id="review">Check storyboard</button><button id="repair">Fix safe issues</button>
         </div>
         <audio id="lineAudio" controls hidden style="width:100%"></audio>
         <div id="issues" aria-live="polite"></div>
@@ -358,6 +370,7 @@ Narrator: His father smiles.</textarea>
         <h2 class="grow" id="number">Storyboard</h2>
         <button id="add">Duplicate</button><button id="remove">Delete</button>
       </nav>
+      <details open><summary>Track overview · drag columns to reorder</summary><div id="tracks"></div></details>
       <div id="rail"></div>
       <div class="row tools"><button id="undo">Undo</button><button id="redo">Redo</button>
         <button id="leftShot">← Earlier</button><button id="rightShot">Later →</button><button id="splitShot">Split text</button></div>
@@ -367,7 +380,8 @@ Narrator: His father smiles.</textarea>
         <label>End zoom (0 = same)<input id="zoomEnd" type="number" min="0" max="170"></label>
         <label>Pan (−240 to 240)<input id="offset" type="number" min="-240" max="240"></label>
         <label>Voice (%)<input id="volume" type="number" min="0" max="150"></label>
-        <label>Music + effects (%)<input id="music" type="number" min="0" max="150"></label>
+        <label>Effects (%)<input id="fxGain" type="number" min="0" max="150"></label>
+        <label>Music (%)<input id="music" type="number" min="0" max="150"></label>
       </div>
       <label
         >Spoken line<textarea id="words" maxlength="400" rows="3"></textarea>
@@ -378,6 +392,18 @@ Narrator: His father smiles.</textarea>
           style="display: block; width: 100%; margin-bottom: 10px"
           maxlength="32"
       /></label>
+      <details id="layerBox"><summary>Layers, motion and AI art</summary>
+        <p>Choose a layer and drag in the preview. Linked actions move together.</p>
+        <label>Move<select id="dragMode"><option value="">Off</option><option value="cast">Cast</option><option value="object">Artwork</option></select></label>
+        <label>Actor size (%)<input id="castScale" type="number" min="40" max="160"></label>
+        <label>Object or character overlay (PNG, JPEG, WebP)<input type="file" id="objectFile" accept="image/png,image/jpeg,image/webp"></label>
+        <label>Artwork size (%)<input id="objectScale" type="number" min="5" max="180"></label>
+        <label>Artwork motion<select id="artMove"><option>still</option><option>float</option><option>roll</option><option>drop</option></select></label>
+        <button id="dropArt">Clear artwork</button><button id="centerCast">Center cast</button>
+        <label>Local AI art prompt<textarea id="artPrompt" rows="2" maxlength="700" placeholder="Moonlit hillside, old stone arch, fireflies"></textarea></label>
+        <small>Optional Stable Diffusion WebUI on port 7860 with --api</small>
+        <div class="row"><button id="genBg">Generate set</button><button id="genProp">Generate object</button></div>
+      </details>
       <details id="locations"><summary>Location and custom backdrop</summary><label>Generated location <input id="setting" maxlength="100" placeholder="snow forest lake tower sunset"></label>
       <label>Backdrop for this location<input id="backdrop" type="file" accept="image/png,image/jpeg,image/webp"></label>
       <button id="clearArt">Restore generated backdrop</button></details>
@@ -414,7 +440,9 @@ Narrator: His father smiles.</textarea>
   <script src="/story.js"></script>
   <script src="/voyage.js"></script>
   <script src="/motion.js"></script>
+  <script src="/seven.js"></script>
   <script src="/cinema.js"></script>
   <script src="/editor.js"></script>
   <script src="/edit.js"></script>
+  <script src="/timeline.js"></script>
 </html>

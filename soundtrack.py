@@ -171,6 +171,8 @@ def arrange(s, voice, index, music, fx):
             )
             if music == "Pulse":
                 tone(t, root * 0.5, 0.04, 0.28)
+    score_layer = mix.copy()
+    mix.fill(0)
     effect = s.get("effect") if fx else "none"
     if effect == "squelch":
         for start in (0.03, 0.14):
@@ -188,8 +190,27 @@ def arrange(s, voice, index, music, fx):
     if effect == "whoosh":
         rush(0, 0.54, 0.05)
     if effect == "impact":
-        rush(0, 0.14, 0.11)
-        tone(0, 85, 0.095, 0.55)
+        at = dur*.61 if s.get("action")=="dodge" else 0
+        rush(at, 0.14, 0.11)
+        tone(at, 85, 0.095, 0.55)
+        if at:
+            for i,hz in enumerate([723,1200,2310,822]):
+                tone(at+i*.043,hz,.027,.42,(-1)**i*.32)
+    ambience=s.get("ambience","auto")
+    if ambience=="auto":
+        where=str(s.get("setting",""))+" "+str(s.get("place",""))
+        ambience="rain" if "rain" in where else "waves" if any(word in where for word in ("island","reef","deck")) else "quiet"
+    if fx and ambience in ("rain","wind","waves"):
+        cutoff=dict(rain=6200,wind=520,waves=1650)[ambience]
+        bed=sosfilt(butter(2,[95,cutoff],fs=RATE,btype="bandpass",output="sos"),rng.normal(size=len(voice)))
+        phase=np.arange(len(voice))/RATE
+        swell=.65+.35*np.cos(phase*(1.8 if ambience=="waves" else .81))
+        taper=np.minimum(1,np.minimum(phase,dur-phase)*6)
+        put(0,bed*swell*taper*.035,-.2)
+    if fx and s.get("setting")=="dusk roof":
+        rush(0,dur,.013)
+        if s.get("action")=="warning":
+            tone(dur*.66,61,.074,.6)
     if effect == "footsteps":
         for t in np.arange(0, dur, 0.24):
             rush(t, 0.11, 0.058)
@@ -210,7 +231,8 @@ def arrange(s, voice, index, music, fx):
     gain = np.interp(np.arange(len(voice)) / 1600, np.arange(len(duck)), duck)
     mix *= (1 - 0.53 * gain[:, None])
     mix[-4800:] *= np.linspace(1, 0, 4800)[:, None]
-    mix *= max(0,min(150,float(s.get("music",100)))) / 100
+    mix *= max(0,min(150,float(s.get("fxGain",100)))) / 100
+    mix += score_layer * (max(0,min(150,float(s.get("music",100)))) / 100) * (1 - 0.53 * gain[:, None])
     mix += voice[:, None] * (max(0,min(150,float(s.get("volume",100)))) / 100)
     return np.clip(mix, -0.98, 0.98), envelope
 

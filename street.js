@@ -294,7 +294,7 @@ function hoodieFace(t,m,v,a,acting) {
   const side=acting.view==="profile";
   const blend=acting.blend??1;
   for (const d of (side?[1]:[-1,1])) {
-    const x = side?35:6+d*20, y = -6, h = 17+(wide?3*blend:0);
+    const x = side?35:acting.view==="three quarter"?20+d*17:6+d*20, y = -6, h = 17+(wide?3*blend:0);
     if (laugh || blink) {
       pose(x,y,0,()=>path("M-13 3 Q0 -17 13 3",null,white,3.6));
     } else {
