@@ -8,7 +8,7 @@ Select **V5 · The Wrong Light** and **Create video** to render the [nine-shot s
 
 For your own episode, copy [STORY-PROMPT.md](STORY-PROMPT.md) into ChatGPT, change the premise and duration, and paste the response into **Story · paste your script**. Preview the storyboard before rendering. Keep one format throughout the script. Bracketed fields separated by pipes activate the strict V5 director. Plain scripts still use the earlier keyword planner.
 
-The local director chooses framing, pauses and voice pacing from the action, speaker and emotion. The lead defaults to Sea scout. Other uses Orange hat or Sea scout if Orange hat is the lead. Dialogue uses mouth cues from Rhubarb when installed, otherwise estimated shapes. Kokoro supports role voices and pacing. System voice previews may sound mechanical.
+The local director chooses framing, pauses and voice pacing from the action, speaker and emotion. The lead defaults to Yellow hoodie. Other uses Orange hat or Sea scout if Orange hat is the lead. Dialogue uses mouth cues from Rhubarb when installed, otherwise estimated shapes. Kokoro supports role voices and pacing. System voice previews may sound mechanical.
 
 Sets and props are drawn from a fixed library. The four inserts show specific events described in the prompt. The director does not generate arbitrary artwork, verify story logic or track prop ownership between lines. Repeat a handheld action when the item should reappear. Test a short section before rendering long episodes. The 400-shot limit is a parser limit, not a tested feature-length export guarantee.
 

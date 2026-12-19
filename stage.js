@@ -286,6 +286,7 @@ function face(id, t, m, v, a) {
 }
 function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null) {
   const spec = streetCast[id - (people.length - streetCast.length)];
+  const hoodie = spec?.name === "Yellow hoodie";
   let [lx, ly, rx, ry, lean, dip = 0, speed = 0, prop] =
     actions[a] || actions.talk;
   const moving = ["walk", "run", "chase", "hurry", "sprint"].includes(a);
@@ -333,6 +334,17 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null) {
       const bend = Math.sqrt(Math.max(0, 58 ** 2 - length ** 2 / 4));
       kx = d * 17 + dx / 2 + dy * bend / length;
       ky = dy / 2 - dx * bend / length;
+    }
+    if (hoodie) {
+      if (!moving && !speed) kx = (x+d*17)/2;
+      line(d*17,0,kx,ky,18,spec.p[0]);
+      line(kx,ky,x,y-11,16,spec.p[0]);
+      pose(x,y,tilt,()=>{
+        c.scale(moving?1:d,1);
+        oval(3,-9,21,15,"#f5f2ee");
+        rect(-18,-6,42,7,3,"#188590");
+      });
+      continue;
     }
     if (spec) {
       line(d * 17, 0, kx, ky, 23, edge);
@@ -421,6 +433,21 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null) {
       if (!moving && y > sy) {
         ex = (sx + x) * 0.5 + d * bend * 0.78;
         ey = (sy + y) * 0.5 + 8;
+      }
+      if (hoodie) {
+        line(sx,sy,ex,ey,25,col);
+        line(ex,ey,x,y,22,col);
+        pose(x,y,Math.atan2(y-ey,x-ex),()=>{
+          oval(8,0,13,12,spec.p[0]);
+          oval(6,-8,7,5,spec.p[0]);
+          if (d===-1) {
+            rect(-9,-12,8,24,2,"#116872");
+            dot(-5,0,8,"#168991"); dot(-5,0,6,paper);
+            line(-5,0,-8,-3,1.2,"#186675"); line(-5,0,-3,-4,1.2,"#186675");
+          } else if (a==="point") line(12,-4,31,-4,8,spec.p[0]);
+          else if (a==="wave") for(let j=-1;j<=1;j++) line(11,6*j,23,j*9,7,spec.p[0]);
+        });
+        return;
       }
       line(sx, sy, ex, ey, 33, edge);
       line(ex, ey, x, y, 30, edge);

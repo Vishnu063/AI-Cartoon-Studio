@@ -63,7 +63,7 @@ if (v3) {
     "Transition",
   );
   for (const v of people) by("leadCast").add(new Option(v, v));
-  by("leadCast").value = "Sea scout";
+  by("leadCast").value = "Yellow hoodie";
   by("card").oninput = (e) => {
     scenes[index].card = e.target.value;
     paint(frame);
