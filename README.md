@@ -1,5 +1,19 @@
 # AI Cartoon Studio
 
+## Unnamed hero · prompt to MP4
+
+Start the server with the instructions below. If you already cloned the studio, stop the server, run `git pull --ff-only` in the repository, restart with `python3 studio.py` and refresh the browser.
+
+Use **Hero · Prompt to video** at the top of the page. Try this prompt.
+
+> A superhero runs through a forest, jumps over a mountain, draws his sword and fights a giant monster.
+
+* **Create video** builds shots, generates audio and downloads an MP4. **Plan shots** lets you review and edit before rendering. Both replace the timeline. Save your project first.
+* **Offline** uses English action keywords in order. Use one verb per beat. Supported actions include run, walk, jump, draw a sword, fight, wave, talk and gasp. Locations include forest, mountain ridge, city, park, room and night skyline. Narration uses your prompt clauses.
+* **AI** uses the optional local Ollama model configured under the story writer. It can rewrite a free-form idea as up to eight shots, using the same animation library. Hindi voice mode requests Hindi narration. Model responses can vary.
+* The hero is drawn in code with jointed limbs, a moving scarf and a sword. Fight scenes use a fixed stone monster. The renderer does not generate new characters or arbitrary actions. Music + FX adds synthesized sound cues. The original robot editor remains available.
+* For a repeatable test, run `python tests/hero.py` with the server and Playwright installed as below. Set `OUTPUT=sample.mp4` before the command to keep the result. The test covers offline prompts, portrait frame drawing and 1080p landscape export.
+
 A local 2D story editor starring Pip and 29 robots. Open the demo, preview the narration, then export an H.264/AAC MP4. The animation and music are generated locally. The optional topic writer uses a local Ollama model.
 
 ![Concept art for the 30 robots, ordered by selector number](cast.png)
@@ -32,7 +46,7 @@ On Ubuntu use `sudo apt install python3 ffmpeg espeak-ng` and run the same clone
 
 ## Optional topic writer
 
-Install Ollama separately. Start the local service and run `ollama pull qwen2.5:3b` or enter another installed model name. Enter a topic and choose **Write scenes**. The app requests six scenes at 127.0.0.1:11434. Check the result before exporting. No AI service is needed for pasted scripts.
+Install Ollama separately. Start the local service and run `ollama pull qwen2.5:3b` or enter another installed model name. Enter a topic and choose **Write scenes**. The app requests six scenes at 127.0.0.1:11434. Check the result before exporting. No AI service is needed for pasted scripts or offline action prompts.
 
 ## Verification
 

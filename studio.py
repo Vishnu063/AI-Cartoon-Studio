@@ -57,12 +57,30 @@ def narrate(data):
                     s=2*math.pi*note*t
                     bell=math.sin(2*math.pi*784*j/RATE)*math.exp(-16*j/RATE)
                     samples[j]+=int((950*math.sin(s)+360*math.sin(s/2))*min(1,u*28)*(1-u)**3+1350*bell)
+                cues=data.get('cues',[])
+                action=cues[len(timings)-1] if len(cues)>=len(timings) else ''
+                events={'fight':[(k+.55/(2*math.pi))/3 for k in range(3)],
+                        'draw':[.45], 'jump':[.92]}.get(action,[])
+                for when in events:
+                    start=int(length*when)
+                    for k in range(min(length-start,RATE//3)):
+                        t=k/RATE
+                        tone=math.sin(2*math.pi*(125*t-135*t*t))
+                        ring=math.sin(2*math.pi*1060*t)+.5*math.sin(2*math.pi*1634*t)
+                        fx=ring*1800 if action=='draw' else tone*3800+ring*900
+                        samples[start+k]=max(-32767,min(32767,samples[start+k]+int(fx*math.exp(-15*t))))
             out.writeframes(samples.tobytes())
             offset+=length
     return timings
 
 def draft(data):
     prompt='Write six short visual cartoon scenes with a surprise ending. Return JSON object with key scenes, array of objects with text (one short narration sentence in '+('Hindi' if data['voice']=='hi' else 'English')+'), place (city, park, night or room), action (walk, jump, wave, talk or gasp). Topic: '+data['topic'][:500]
+    if data.get('hero'):
+        prompt = ('Plan a 2D cartoon about an unnamed hero. Follow the requested actions in order, using 1 to 8 scenes. '
+                  'Return only JSON with key scenes containing objects with place (forest, ridge, city, park, night, room), '
+                  'action (run, walk, jump, draw, fight, wave, talk, gasp) and text (short narration in '
+                  + ('Hindi' if data['voice']=='hi' else 'English') + '). draw means drawing a sword. fight always shows a giant stone monster. '
+                  'Do not name the hero. Prompt: ' + data['topic'][:500])
     req=Request('http://127.0.0.1:11434/api/generate',json.dumps(dict(model=data['model'],prompt=prompt,format='json',stream=False)).encode(),{'Content-Type':'application/json'})
     with urlopen(req,timeout=300) as r: return json.loads(json.load(r)['response'])['scenes']
 
@@ -77,6 +95,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b)
     def do_GET(self):
         if self.headers.get('Host')!=ORIGIN[7:]: return self.send_error(403)
+        if self.path=='/action.js': return self.send((ROOT/'action.js').read_bytes(),'text/javascript; charset=utf-8')
         if self.path=='/cast.png': return self.send((ROOT/'cast.png').read_bytes(),'image/png')
         if self.path=='/': return self.send((ROOT/'index.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/track' and Path('track.wav').exists(): return self.send(Path('track.wav').read_bytes(),'audio/wav')

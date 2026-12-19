@@ -182,6 +182,22 @@
 </header>
 <main>
   <div>
+    <section style="margin-bottom: 14px; border-color: #527268">
+      <h3>Hero · Prompt to video</h3>
+      <textarea id="idea" rows="2" maxlength="500" aria-label="Hero prompt">
+A superhero runs through a forest, jumps over a mountain, draws his sword and fights a giant monster.</textarea>
+      <div class="row" style="margin: 10px 0">
+        <select id="planner">
+          <option value="local">Offline · English actions</option>
+          <option value="ai">AI · Local Ollama</option></select
+        ><button id="plan">Plan shots</button
+        ><button id="make" class="primary">Create video ↗</button>
+      </div>
+      <small
+        >Run, jump, draw, fight, walk, wave, talk or gasp. Both buttons replace
+        the current storyboard. Save edits first.</small
+      >
+    </section>
     <section>
       <div class="row">
         <input id="name" class="grow" value="The last star in Pune" /><select
@@ -209,7 +225,7 @@
         ><select id="size">
           <option value="1080">1080p</option>
           <option value="720">720p</option></select
-        ><label><input type="checkbox" checked id="music" /> Music</label
+        ><label><input type="checkbox" checked id="music" /> Music + FX</label
         ><label><input type="checkbox" checked id="subs" /> Captions</label
         ><button id="cast">View cast · 30</button>
         <dialog
@@ -277,6 +293,7 @@
   Local workspace · Save a project before closing the tab.
   <span id="download"></span>
 </footer>
+<script src="/action.js"></script>
 <script>
   const $ = (id) => document.getElementById(id),
     cv = $("film"),
@@ -329,8 +346,9 @@
       " ",
     );
   $("cast").onclick = () => $("atlas").showModal();
-  const places = ["night", "city", "park", "room"],
-    actions = ["walk", "wave", "talk", "jump", "gasp"];
+  cast.push("Hero");
+  const places = ["night", "city", "park", "room", "forest", "ridge"],
+    actions = ["walk", "wave", "talk", "jump", "gasp", "run", "draw", "fight"];
   let scenes = structuredClone(demo),
     dur = [],
     index = 0,
@@ -528,38 +546,44 @@
     let zoom = 1 + 0.045 * u;
     c.scale(zoom, zoom);
     c.translate(-640, -360);
-    background(s.place, t, u);
-    c.save();
-    c.translate(640, 576);
-    if (tall) c.scale(0.77, 0.77);
-    let x = s.action === "walk" ? (u - 0.5) * (tall ? 130 : 540) - 38 : -39;
-    hero(x, 0, t + 0.25, s.action, s.who);
-    let prop = $("prop").value;
-    if (prop !== "none") {
-      let fly = s.action === "jump" ? u * u : 0;
-      c.translate(
-        x + (tall ? 145 : 202) + 14 * cos(t * 3),
-        -324 + 21 * sin(3 * t) - 390 * fly,
-      );
-      c.rotate(0.19 * sin(t * 3));
-      if (tall) c.scale(0.68, 0.68);
-      glow(0, 0, 114);
-      if (prop === "star") star(0, 0, 64, "#ffda50");
-      else if (prop === "coin") {
-        dot(0, 0, 43, "#ffb137");
-        dot(0, 0, 36, "#ffdc5e");
-      } else {
-        dot(-20, -10, 28, "#ff728e");
-        dot(20, -10, 28, "#ff728e");
-        c.beginPath();
-        c.moveTo(-43, 6);
-        c.lineTo(0, 48);
-        c.lineTo(43, 6);
-        c.fill();
+    if (s.who === "Hero") {
+      actionShot(s, t, u, tall);
+    } else {
+      if (["forest", "ridge"].includes(s.place))
+        wilderness(s.place, t, u, false);
+      else background(s.place, t, u);
+      c.save();
+      c.translate(640, 576);
+      if (tall) c.scale(0.77, 0.77);
+      let x = s.action === "walk" ? (u - 0.5) * (tall ? 130 : 540) - 38 : -39;
+      hero(x, 0, t + 0.25, s.action, s.who);
+      let prop = $("prop").value;
+      if (prop !== "none") {
+        let fly = s.action === "jump" ? u * u : 0;
+        c.translate(
+          x + (tall ? 145 : 202) + 14 * cos(t * 3),
+          -324 + 21 * sin(3 * t) - 390 * fly,
+        );
+        c.rotate(0.19 * sin(t * 3));
+        if (tall) c.scale(0.68, 0.68);
+        glow(0, 0, 114);
+        if (prop === "star") star(0, 0, 64, "#ffda50");
+        else if (prop === "coin") {
+          dot(0, 0, 43, "#ffb137");
+          dot(0, 0, 36, "#ffdc5e");
+        } else {
+          dot(-20, -10, 28, "#ff728e");
+          dot(20, -10, 28, "#ff728e");
+          c.beginPath();
+          c.moveTo(-43, 6);
+          c.lineTo(0, 48);
+          c.lineTo(43, 6);
+          c.fill();
+        }
+        for (let d of [-1, 1]) dot(13 * d, -4, 5, "#422947");
       }
-      for (let d of [-1, 1]) dot(13 * d, -4, 5, "#422947");
+      c.restore();
     }
-    c.restore();
     c.restore();
     if ($("subs").checked) {
       c.font = "bold " + (tall ? 21 : 32) + "px sans-serif";
@@ -661,7 +685,19 @@
         sel.value = s[key] || values[0];
         sel.onchange = () => {
           s[key] = sel.value;
-          seek(j);
+          if (key === "action" && ["run", "draw", "fight"].includes(s.action)) {
+            s.who = "Hero";
+            r.querySelector("select").value = "Hero";
+          }
+          if (
+            key === "who" &&
+            s.who !== "Hero" &&
+            ["run", "draw", "fight"].includes(s.action)
+          ) {
+            s.action = "walk";
+            r.querySelector("[aria-label=action]").value = "walk";
+          }
+          invalidate(j);
         };
         r.append(sel);
       }
@@ -721,6 +757,7 @@
     statusMsg("Timing narration and mixing music…");
     let times = await call("audio", {
       lines: scenes.map((s) => s.text),
+      cues: scenes.map((s) => (s.who === "Hero" ? s.action : "")),
       voice: $("voice").value,
       music: $("music").checked,
     });
@@ -767,29 +804,70 @@
     $("download").replaceChildren(a);
     a.click();
   }
-  $("export").onclick = () =>
-    task(async () => {
-      await prepare();
-      await call("begin");
-      let batch = [];
-      for (let f = 0; f < total(); f++) {
-        draw(f);
-        batch.push(
-          await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.94)),
+  async function exportFilm() {
+    await prepare();
+    await call("begin");
+    let batch = [];
+    for (let f = 0; f < total(); f++) {
+      draw(f);
+      batch.push(await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.94)));
+      if (batch.length === 12 || f === total() - 1) {
+        await call("frames", new Blob(batch));
+        batch = [];
+        statusMsg(
+          "Rendering " +
+            Math.round(((f + 1) / total()) * 100) +
+            "% · Keep this tab open",
         );
-        if (batch.length === 12 || f === total() - 1) {
-          await call("frames", new Blob(batch));
-          batch = [];
-          statusMsg(
-            "Rendering " +
-              Math.round(((f + 1) / total()) * 100) +
-              "% · Keep this tab open",
-          );
-        }
       }
-      download(await call("finish", "", "blob"), "mp4");
-      statusMsg("MP4 complete · " + (total() / 24).toFixed(1) + " seconds");
-      seek(0);
+    }
+    download(await call("finish", "", "blob"), "mp4");
+    statusMsg("MP4 complete · " + (total() / 24).toFixed(1) + " seconds");
+    seek(0);
+  }
+  $("export").onclick = () => task(exportFilm);
+  async function storyboard() {
+    const topic = $("idea").value.trim();
+    if (!topic) throw Error("Enter a hero prompt first.");
+    statusMsg("Planning shots…");
+    let arr;
+    if ($("planner").value === "local") {
+      if ($("voice").value === "hi")
+        throw Error(
+          "Select Ollama for Hindi narration or use English for offline prompts.",
+        );
+      arr = planAction(topic);
+    } else {
+      const result = await call("draft", {
+        topic,
+        voice: $("voice").value,
+        model: $("model").value,
+        hero: true,
+      });
+      if (
+        !Array.isArray(result) ||
+        !result.length ||
+        result.some(
+          (s) =>
+            !actions.includes(s.action) ||
+            !places.includes(s.place) ||
+            !s.text?.trim(),
+        )
+      )
+        throw Error("Invalid model response. Retry or choose Offline.");
+      arr = result.map((s) => ({ ...s, who: "Hero" }));
+    }
+    replace(arr);
+    $("name").value = "Action sequence";
+    $("prop").value = "none";
+    seek(0);
+    statusMsg("Ready · " + arr.length + " shots. Edit the cards or preview.");
+  }
+  $("plan").onclick = () => task(storyboard);
+  $("make").onclick = () =>
+    task(async () => {
+      await storyboard();
+      await exportFilm();
     });
   $("scrub").oninput = (e) => {
     stop();
