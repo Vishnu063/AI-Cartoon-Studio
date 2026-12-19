@@ -1,0 +1,298 @@
+"""V3 voice casting, timing, synthesized effects and two-pass stereo mastering."""
+
+import functools, importlib.util, json, os, re, shutil, subprocess, wave
+from pathlib import Path
+import production as base
+
+ROOT = Path(__file__).resolve().parent
+ASSETS = Path(os.environ.get("KOKORO_DIR", ROOT / "voices")).resolve()
+MODEL = ASSETS / "kokoro-v1.0.onnx"
+BANK = ASSETS / "voices-v1.0.bin"
+RATE = 48000
+VOICES = {
+    "Narrator": "af_heart",
+    "Young": "am_fenrir",
+    "Parent": "am_michael",
+    "Bright": "af_sky",
+    "Guide": "bf_emma",
+    "Warm": "af_bella",
+    "Deep": "bm_george",
+    "Calm": "am_adam",
+}
+
+
+def capabilities():
+    mixer = all(importlib.util.find_spec(k) is not None for k in ("numpy", "scipy"))
+    return dict(
+        mixer=mixer,
+        kokoro=bool(
+            mixer
+            and MODEL.exists()
+            and BANK.exists()
+            and importlib.util.find_spec("kokoro_onnx")
+        ),
+    )
+
+
+@functools.lru_cache(1)
+def engine():
+    from kokoro_onnx import Kokoro
+
+    return Kokoro(str(MODEL), str(BANK))
+
+
+@functools.lru_cache(96)
+def synth(text, mode, role, speed, sync):
+    import numpy as np
+    from scipy.signal import resample_poly, butter, sosfilt
+
+    if mode == "kokoro":
+        if not capabilities()["kokoro"]:
+            raise ValueError("Install Kokoro with setup-v3.sh and restart.")
+        v, sr = engine().create(text, voice=VOICES.get(role, "af_heart"), speed=speed)
+        v = resample_poly(v, RATE, sr)
+    else:
+        raw, _ = base.speak(text, mode, False)
+        v = resample_poly(np.frombuffer(raw, "<i2").astype("float32") / 32768, 2, 1)
+    if not len(v):
+        raise ValueError("No speech returned for this line.")
+    v = sosfilt(butter(2, 75, fs=RATE, btype="highpass", output="sos"), v)
+    v = 0.77 * np.tanh(0.15 * v / (0.77 * np.sqrt(np.mean(v * v) + 1e-9)))
+    cues = []
+    if sync:
+        base.wav("align.wav", (v[::2] * 32767).astype("<i2").tobytes())
+        Path("align.txt").write_text(text, encoding="utf8")
+        args = ["rhubarb", "-q", "--threads", "2", "-f", "json", "-d", "align.txt"]
+        if mode == "hi" or os.getenv("FAST_SYNC") == "1":
+            args += ["-r", "phonetic"]
+        cues = json.loads(base.execute(*args, "align.wav"))["mouthCues"]
+    return v.astype("float32"), cues
+
+
+def arrange(s, voice, index, music, fx):
+    import numpy as np
+    from scipy.signal import butter, sosfilt
+
+    mix = np.zeros((len(voice), 2), dtype="float32")
+    rng = np.random.default_rng(310 + index)
+
+    def put(at, a, pan):
+        k = int(at * RATE)
+        n = min(len(a), len(mix) - k)
+        if n > 0:
+            mix[k : k + n] += a[:n, None] * np.sqrt([1 - pan, 1 + pan])
+
+    def tone(at, hz, gain, d, pan=0, soft=False):
+        t = np.arange(int(d * RATE)) / RATE
+        w = 2 * np.pi * t * hz
+        y = np.sin(w + 0.21 * np.sin(2 * w) * np.exp(-6 * t)) + 0.26 * np.sin(
+            2.003 * w
+        ) * np.exp(-2 * t)
+        y *= (
+            np.minimum(1, t * (3 if soft else 130))
+            * np.exp(-t * (0.62 if soft else 2.6))
+            * np.minimum(1, (d - t) * 6)
+        )
+        put(at, y * gain, pan)
+        put(at + 0.16, y * gain * 0.19, -pan)
+
+    def rush(at, d, level):
+        t = np.arange(int(d * RATE)) / RATE
+        n = sosfilt(
+            butter(2, [160, 3000], fs=RATE, btype="bandpass", output="sos"),
+            rng.normal(size=len(t)),
+        )
+        put(at, n * level * np.sin(t * np.pi / d) ** 2, 0.24)
+
+    dur = len(voice) / RATE
+    if music != "Off":
+        chord = {
+            "Wonder": [53, 48, 50, 46],
+            "Pulse": [50, 46, 43, 45],
+            "Quiet": [53, 58, 53, 48],
+        }[music]
+        root = 440 * 2 ** ((chord[index % 4] - 69) / 12)
+        for k, z in enumerate([0.5, 1, 1.5, 2.25]):
+            tone(
+                0.03 * k,
+                root * z,
+                0.026 if k == 0 else 0.016,
+                dur,
+                0.39 * (-1) ** k,
+                True,
+            )
+        for j, t in enumerate(np.arange(0, dur, 0.45 if music == "Pulse" else 0.84)):
+            tone(
+                t,
+                root * [2, 3, 2.5, 3][j % 4],
+                0.014 if music == "Quiet" else 0.022,
+                1.9,
+                (-1) ** j * 0.45,
+            )
+            if music == "Pulse":
+                tone(t, root * 0.5, 0.04, 0.28)
+    effect = s.get("effect") if fx else "none"
+    if effect == "ring":
+        for t in [0.04, 0.4, 1.3, 1.66]:
+            for hz in [754, 941]:
+                tone(t, hz, 0.034, 0.32, 0.27)
+    if effect == "chime":
+        for j, h in enumerate([587, 698, 880, 1046, 1318]):
+            tone(0.115 * j, h, 0.042, 1.85, -0.62 + 0.28 * j)
+    if effect == "keys":
+        for j in range(6):
+            tone(0.08 + j * 0.19, 440 * 2 ** ((j % 3) / 6), 0.031, 0.17)
+    if effect == "whoosh":
+        rush(0, 0.54, 0.05)
+    if effect == "impact":
+        rush(0, 0.14, 0.11)
+        tone(0, 85, 0.095, 0.55)
+    if effect == "footsteps":
+        for t in np.arange(0, dur, 0.24):
+            rush(t, 0.11, 0.058)
+    if effect == "clock":
+        for t in np.arange(0, dur, 1):
+            rush(t, 0.068, 0.07)
+            tone(t, 112, 0.048, 0.14)
+    if effect == "phone":
+        voice = 0.4 * voice + 0.7 * sosfilt(
+            butter(2, [210, 5100], fs=RATE, btype="bandpass", output="sos"), voice
+        )
+    envelope = np.sqrt(np.mean(voice.reshape(-1, 1600) ** 2, axis=1))
+    duck = np.convolve(np.clip(envelope * 11, 0, 1), np.ones(9) / 9, "same")
+    mix *= np.repeat(1 - 0.45 * duck, 1600)[:, None]
+    mix[-4800:] *= np.linspace(1, 0, 4800)[:, None]
+    mix += voice[:, None]
+    return np.clip(mix, -0.98, 0.98), envelope
+
+
+def master():
+    args = ["ffmpeg", "-y", "-hide_banner", "-nostats", "-i", "dry.wav", "-af"]
+    target = "loudnorm=I=-14:TP=-1.6:LRA=9"
+    check = subprocess.run(
+        args + [target + ":print_format=json", "-f", "null", "-"],
+        capture_output=True,
+        check=True,
+        timeout=400,
+    )
+    log = check.stderr.decode()
+    report = json.loads(log[log.rindex("{") : log.rindex("}") + 1])
+    if report["input_i"] == "-inf":
+        os.replace("dry.wav", "track.wav")
+        return
+    settings = ":".join(
+        "measured_" + k + "=" + report["input_" + k.lower()]
+        for k in ["I", "TP", "LRA", "thresh"]
+    )
+    subprocess.run(
+        args
+        + [
+            target
+            + ":"
+            + settings
+            + ":offset="
+            + report["target_offset"]
+            + ":linear=true",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            "track.wav",
+        ],
+        check=True,
+        capture_output=True,
+        timeout=400,
+    )
+
+
+def mix(d):
+    if not capabilities()["mixer"]:
+        raise ValueError("Run bash setup-v3.sh or use V2.")
+    import numpy as np
+
+    shots = d["shots"]
+    mode = d["voice"]
+    if not 1 <= len(shots) <= 120 or any(
+        not s["text"].strip() or len(s["text"]) > 400 for s in shots
+    ):
+        raise ValueError("Use 1 to 120 spoken lines of 1–400 characters.")
+    sync = bool(shutil.which("rhubarb") and mode != "silent")
+
+    def get(s):
+        rate = {"urgent": 1.12, "gentle": 0.91, "natural": 1.02}.get(
+            s.get("delivery"), 1.02
+        )
+        return synth(s["text"], mode, s.get("castVoice", "Narrator"), rate, sync)
+
+    target = d.get("long")
+    pauses = [
+        0.12
+        + {"short": 0.19, "normal": 0.35, "hold": 0.84, "dramatic": 1.62}.get(
+            s.get("pause"), 0.35
+        )
+        for s in shots
+    ]
+    tempo = 1.0
+    if target:
+        tempo = sum(len(get(s)[0]) / RATE for s in shots) / (480 - sum(pauses))
+        if not 0.65 <= tempo <= 1.55:
+            raise ValueError(
+                "Use natural duration or adjust the script to around 1100 words."
+            )
+    result = []
+    written = 0
+    with wave.open("dry.wav", "wb") as out:
+        out.setparams((2, 2, RATE, 0, "NONE", "NONE"))
+        for i, s in enumerate(shots):
+            v, cues = get(s)
+            orig = len(v)
+            if tempo != 1:
+                v = np.frombuffer(
+                    base.execute(
+                        "ffmpeg",
+                        "-loglevel",
+                        "error",
+                        "-f",
+                        "f32le",
+                        "-ar",
+                        "48000",
+                        "-ac",
+                        "1",
+                        "-i",
+                        "-",
+                        "-af",
+                        f"atempo={tempo}",
+                        "-f",
+                        "f32le",
+                        "-",
+                        raw=v.astype("<f4").tobytes(),
+                    ),
+                    "<f4",
+                )
+            frames = round((len(v) / RATE + pauses[i]) * 30)
+            if target and i == len(shots) - 1:
+                frames = 14400 - written
+            if frames * 1600 < len(v) + 5760:
+                raise ValueError("Timing too tight. Disable fixed duration.")
+            raw = np.zeros(frames * 1600, dtype="float32")
+            raw[5760 : 5760 + len(v)] = v
+            stereo, levels = arrange(s, raw, i, d["score"], d["effects"])
+            out.writeframes((stereo * 32767).astype("<i2").tobytes())
+            vis = ["X"] * frames
+            if cues:
+                for cue in cues:
+                    lo, hi = [
+                        round((0.12 + cue[k] * len(v) / orig) * 30)
+                        for k in ("start", "end")
+                    ]
+                    for j in range(lo, min(hi, frames)):
+                        vis[j] = cue["value"]
+            else:
+                vis = [
+                    "X" if v < 0.017 else "B" if v < 0.06 else "C" if v < 0.12 else "D"
+                    for v in levels
+                ]
+            result.append(dict(frames=frames, mouth="".join(vis), spoken=len(v) / RATE))
+            written += frames
+    master()
+    return dict(shots=result, tempo=tempo, sync="Rhubarb" if sync else "Amplitude")

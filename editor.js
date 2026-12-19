@@ -9,6 +9,8 @@ let c = cv.getContext("2d"),
   audio = null,
   playing = false,
   busy = false;
+const v3 = typeof framed === "function",
+  rate = v3 ? 30 : 24;
 const choices = {
   person: people,
   action: Object.keys(actions).sort(),
@@ -33,6 +35,35 @@ const labels = [
   "Light & weather",
   "Camera",
 ];
+if (v3) {
+  Object.assign(choices, {
+    place: sets,
+    camera: angles,
+    prop: props,
+    crowd: ["0", "3", "8", "12", "18"],
+    castVoice: casting,
+    delivery: ["natural", "gentle", "urgent"],
+    effect: fxlist,
+    pause: ["normal", "short", "hold", "dramatic"],
+    transition: ["cut", "fade", "flash"],
+  });
+  labels.push(
+    "Prop or insert",
+    "Background actors",
+    "Kokoro voice",
+    "Delivery",
+    "Sound cue",
+    "Pause",
+    "Transition",
+  );
+  for (const v of people) by("leadCast").add(new Option(v, v));
+  by("leadCast").value = "Blue cap";
+  by("card").oninput = (e) => {
+    scenes[index].card = e.target.value;
+    paint(frame);
+  };
+  for (let k of ["score", "effects"]) by(k).onchange = () => reset(index);
+}
 function message(t, p = 0) {
   by("state").textContent = t;
   by("progress").value = p;
@@ -78,6 +109,10 @@ function options() {
     el.onchange = () => {
       halt();
       scenes[index][k] = el.value;
+      if (v3 && ["castVoice", "effect", "pause", "delivery"].includes(k)) {
+        reset(index);
+        return;
+      }
       if (k === "action" || k === "person") rail();
       paint(frame);
     };
@@ -97,6 +132,7 @@ function focusShot() {
   let s = scenes[index];
   by("number").textContent = "Shot " + (index + 1) + " / " + scenes.length;
   by("words").value = s.text;
+  if (v3) by("card").value = s.card;
   for (let k in choices) by(k).value = s[k];
   let rail = by("rail");
   [...rail.children].forEach((el, i) =>
@@ -108,7 +144,9 @@ function focusShot() {
 }
 const total = () => times.reduce((x, s) => x + s.frames, 0);
 const clock = (f) =>
-  Math.floor(f / 1440) + ":" + String(Math.floor(f / 24) % 60).padStart(2, "0");
+  Math.floor(f / (rate * 60)) +
+  ":" +
+  String(Math.floor(f / rate) % 60).padStart(2, "0");
 function paint(f) {
   frame = Math.max(0, Math.min(f, total() - 1));
   let j = 0,
@@ -118,7 +156,8 @@ function paint(f) {
     index = j;
     focusShot();
   }
-  shot(scenes[j], k, times[j]);
+  if (v3) framed(scenes[j], k, times[j], j);
+  else shot(scenes[j], k, times[j]);
   by("seek").value = frame;
   by("time").textContent = clock(frame) + " / " + clock(total());
 }
@@ -126,7 +165,10 @@ function select(i) {
   halt();
   index = Math.max(0, Math.min(scenes.length - 1, i));
   focusShot();
-  paint(times.slice(0, index).reduce((x, s) => x + s.frames, 0));
+  paint(
+    times.slice(0, index).reduce((x, s) => x + s.frames, 0) +
+      (v3 && scenes[index].transition !== "cut" ? 8 : 0),
+  );
 }
 function reset(i = 0) {
   halt();
@@ -242,12 +284,13 @@ const hints = {
   ai: "Local Ollama writes a short episode from your idea.",
   episode:
     "Local Ollama writes eight connected chapters. Allow time for model inference.",
+  film: "An editable script. Choose Kokoro for separate character voices.",
   sample: "A complete 48-shot story. No language model needed.",
   script: "Paste one spoken line per shot. Up to 120 shots.",
 };
 by("mode").onchange = () => {
   let m = by("mode").value;
-  by("idea").hidden = m === "sample";
+  by("idea").hidden = m === "sample" || m === "film";
   by("hint").textContent = hints[m];
   by("long").checked = ["sample", "episode"].includes(m);
 };
@@ -259,25 +302,35 @@ async function plan() {
     throw Error(
       "Keep the AI idea under 500 characters. Use script mode for longer input.",
     );
-  if (!topic && m !== "sample") throw Error("Write your idea first.");
+  if (!topic && m !== "sample" && m !== "film")
+    throw Error("Write your idea first.");
   message("Preparing storyboard…");
-  if (m === "sample") arr = example(await (await fetch("/episode.txt")).text());
+  if (m === "film") {
+    arr = (await (await fetch("/one-call.json")).json()).map(enrich);
+    by("title").value = "What if you could call the past?";
+  } else if (m === "sample")
+    arr = example(await (await fetch("/episode.txt")).text());
   else if (m === "ai" || m === "episode") {
     message("Writing scenes with Ollama. This may take several minutes.");
     arr = (
       await api("plan", {
         topic,
+        cinematic: v3,
         model: by("model").value,
         long: m === "episode",
         voice: by("voice").value,
         places: places.join(", "),
         actions: choices.action.join(", "),
       })
-    ).map((s, i) => scene({ ...s, other: i % 3 ? "Asha" : "none" }, i));
+    ).map((s, i) =>
+      v3 ? s : scene({ ...s, other: i % 3 ? "Asha" : "none" }, i),
+    );
   } else arr = parse(topic, m === "script");
   if (!arr.length || arr.length > 120)
     throw Error("Choose between 1 and 120 shots.");
-  scenes = arr;
+  scenes = v3 && m !== "film" ? direct(arr) : arr;
+  if (v3 && ["ai", "episode"].includes(m))
+    by("title").value = topic.slice(0, 90);
   reset();
   message(arr.length + " shots ready · Play to time narration.");
 }
@@ -286,11 +339,19 @@ async function prepare() {
   message(
     "Generating speech and mouth shapes locally. Long episodes may take several minutes.",
   );
-  let r = await api("speech", {
-    lines: scenes.map((s) => s.text),
-    voice: by("voice").value,
-    long: by("long").checked,
-  });
+  let r = v3
+    ? await api("mix", {
+        shots: scenes,
+        voice: by("voice").value,
+        long: by("long").checked,
+        score: by("score").value,
+        effects: by("effects").checked,
+      })
+    : await api("speech", {
+        lines: scenes.map((s) => s.text),
+        voice: by("voice").value,
+        long: by("long").checked,
+      });
   let url = URL.createObjectURL(await (await fetch("/track")).blob()),
     a = new Audio();
   await new Promise((ok, no) => {
@@ -325,10 +386,10 @@ async function render() {
   await api("begin", fps);
   let batch = [],
     n = total();
-  for (let f = 0; f < n; f += 24 / fps) {
+  for (let f = 0; f < n; f += rate / fps) {
     paint(f);
     batch.push(await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.91)));
-    if (batch.length >= 12 || f + 24 / fps >= n) {
+    if (batch.length >= 12 || f + rate / fps >= n) {
       await api("frames", new Blob(batch));
       batch = [];
       message(
@@ -353,13 +414,13 @@ by("play").onclick = () =>
     : work(async () => {
         await prepare();
         if (frame >= total() - 2) frame = 0;
-        audio.currentTime = frame / 24;
+        audio.currentTime = frame / rate;
         await audio.play();
         playing = true;
         by("play").textContent = "Ⅱ Pause";
         function tick() {
           if (!playing) return;
-          paint(Math.floor(audio.currentTime * 24));
+          paint(Math.floor(audio.currentTime * rate));
           if (audio.ended) halt();
           else requestAnimationFrame(tick);
         }
@@ -410,6 +471,13 @@ by("save").onclick = () =>
       JSON.stringify(
         {
           scenes,
+          ...(v3
+            ? {
+                score: by("score").value,
+                effects: by("effects").checked,
+                title: by("title").value,
+              }
+            : {}),
           format: by("format").value,
           voice: by("voice").value,
           fps: by("fps").value,
@@ -429,7 +497,13 @@ by("file").onchange = (e) =>
     e.target.value = "";
     if (!Array.isArray(v.scenes) || !v.scenes.length || v.scenes.length > 120)
       throw Error("Invalid storyboard");
-    scenes = v.scenes.map(scene);
+    scenes = v.scenes.map(v3 ? enrich : scene);
+    if (v3) {
+      by("title").value = v.title || "New episode";
+      by("effects").checked = v.effects !== false;
+      if (["Wonder", "Pulse", "Quiet", "Off"].includes(v.score))
+        by("score").value = v.score;
+    }
     for (let k of ["format", "voice", "fps"])
       if ([...by(k).options].some((o) => o.value === v[k] && !o.disabled))
         by(k).value = v[k];
@@ -460,7 +534,9 @@ function gallery() {
 options();
 gallery();
 by("mode").onchange();
-scenes = parse(by("idea").value, false);
+scenes = v3
+  ? direct(parse(by("idea").value, false))
+  : parse(by("idea").value, false);
 reset();
 message("Local studio ready · Save edits before replacing the timeline.");
 fetch("/capabilities")
@@ -474,4 +550,111 @@ fetch("/capabilities")
         : "Piper unavailable · using system voice") +
       " / " +
       (d.sync ? "Rhubarb lip sync" : "Amplitude mouth animation");
+    if (v3) {
+      by("voice").querySelector("[value=kokoro]").disabled = !d.kokoro;
+      if (d.kokoro) by("voice").value = "kokoro";
+      by("devices").textContent =
+        (!d.mixer
+          ? "Run bash setup-v3.sh for the mixer or use V2."
+          : d.kokoro
+            ? "Kokoro available"
+            : "System voices · install Kokoro for multiple voices") +
+        " / " +
+        (d.sync ? "Rhubarb" : "Amplitude sync") +
+        " / 48 kHz stereo";
+    }
   });
+if (v3) {
+  by("poster").onclick = () => {
+    halt();
+    let previous = c,
+      p = createPoster();
+    c = p.getContext("2d");
+    try {
+      let s = scenes[index];
+      let heading = by("title").value.trim().toUpperCase() || "WHAT IF?";
+      let g = c.createLinearGradient(0, 0, 1280, 720);
+      g.addColorStop(0, "#101530");
+      g.addColorStop(1, "#5158b3");
+      rect(0, 0, 1280, 720, 0, g);
+      for (let j = 0; j < 22; j++) {
+        let a = (j * PI) / 11;
+        shape(
+          [
+            945,
+            346,
+            945 + 1200 * cos(a),
+            346 + 1200 * sin(a),
+            945 + 1200 * cos(a + 0.088),
+            346 + 1200 * sin(a + 0.088),
+          ],
+          "#ffffff12",
+          null,
+        );
+      }
+      halo(945, 346, 460, "#72ffe1");
+      pose(930, 1038, -0.08, () => {
+        c.scale(2.65, 2.65);
+        actor(people.indexOf(s.person), "gasp", 0.25, 0.3, "shocked", "D");
+      });
+      let lines = [""];
+      for (let w of heading.split(/\s+/)) {
+        let k = lines.length - 1;
+        if ((lines[k] + " " + w).length > 13 && lines[k]) lines.push(w);
+        else lines[k] = (lines[k] + " " + w).trim();
+      }
+      let h = Math.min(106, 552 / lines.length);
+      lines.forEach((v, i) =>
+        type(
+          v,
+          347,
+          394 + (i - (lines.length - 1) / 2) * h,
+          Math.min(h * 0.9, 850 / v.length),
+          i === lines.length - 1 ? G : W,
+          10,
+        ),
+      );
+      p.toBlob((b) => save(b, "thumbnail.png"));
+    } finally {
+      c = previous;
+    }
+  };
+  function createPoster() {
+    let p = document.createElement("canvas");
+    p.width = 1280;
+    p.height = 720;
+    return p;
+  }
+  by("pack").onclick = () =>
+    work(async () => {
+      await prepare();
+      let title = by("title").value.trim();
+      let parts = [
+          title,
+          "",
+          scenes
+            .slice(0, 2)
+            .map((x) => x.text)
+            .join(" "),
+          "",
+          "Chapters",
+        ],
+        pos = 0,
+        last = -9999;
+      scenes.forEach((s, i) => {
+        if (pos - last >= 30 * 20 && total() - pos >= 300) {
+          parts.push(
+            clock(pos) + " " + s.text.split(" ").slice(0, 7).join(" "),
+          );
+          last = pos;
+        }
+        pos += times[i].frames;
+      });
+      if (parts.length < 8) parts = parts.slice(0, 3);
+      parts.push("", "#WhatIf #Animation #ShortStory");
+      save(
+        new Blob([parts.join("\n")], { type: "text/plain" }),
+        "youtube-draft.txt",
+      );
+    });
+}

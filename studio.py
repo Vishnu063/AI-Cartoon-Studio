@@ -1,4 +1,4 @@
-import production
+import production, soundtrack
 """Local, single-user animation renderer. Python standard library + FFmpeg."""
 import array, json, math, os, shutil, subprocess, sys, tempfile, wave, webbrowser
 from pathlib import Path
@@ -97,8 +97,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get('Host')!=ORIGIN[7:]: return self.send_error(403)
         if self.path=='/capabilities':
-            return self.send(json.dumps(dict(neural=production.MODEL.exists() and Path(str(production.MODEL)+'.json').exists() and __import__('importlib.util').util.find_spec('piper_tts') is not None,sync=bool(shutil.which('rhubarb')))).encode())
-        if self.path in ('/street.js','/stage.js','/story.js','/primitives.js','/editor.js','/episode.txt'):
+            return self.send(json.dumps(dict(**soundtrack.capabilities(),neural=production.MODEL.exists() and Path(str(production.MODEL)+'.json').exists() and __import__('importlib.util').util.find_spec('piper_tts') is not None,sync=bool(shutil.which('rhubarb')))).encode())
+        if self.path=='/v2':return self.send((ROOT/'v2.html').read_bytes(),'text/html; charset=utf-8')
+        if self.path=='/one-call.json':return self.send((ROOT/'one-call.json').read_bytes())
+        if self.path in ('/cinema.js','/street.js','/stage.js','/story.js','/primitives.js','/editor.js','/episode.txt'):
             return self.send((ROOT/self.path[1:]).read_bytes(),'text/javascript; charset=utf-8' if self.path.endswith('js') else 'text/plain; charset=utf-8')
         if self.path=='/':return self.send((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/action.js': return self.send((ROOT/'action.js').read_bytes(),'text/javascript; charset=utf-8')
@@ -114,7 +116,8 @@ class Handler(BaseHTTPRequestHandler):
             if n>16000000: raise ValueError('Batch too large')
             raw=self.rfile.read(n)
             val={}
-            if self.path=='/plan': val=production.write_story(json.loads(raw))
+            if self.path=='/mix': val=soundtrack.mix(json.loads(raw))
+            elif self.path=='/plan': val=production.write_story(json.loads(raw))
             elif self.path=='/speech': val=production.prepare(json.loads(raw))
             elif self.path=='/draft': val=draft(json.loads(raw))
             elif self.path=='/audio': val=narrate(json.loads(raw))
@@ -122,8 +125,8 @@ class Handler(BaseHTTPRequestHandler):
                 if proc and proc.poll() is None:
                     proc.kill()
                     proc.wait()
-                rate=12 if raw==b'12' else FPS
-                proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','image2pipe','-framerate',str(rate),'-vcodec','mjpeg','-i','-','-i','track.wav','-c:v','libx264','-preset','veryfast','-threads','3','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart','film.mp4'],stdin=subprocess.PIPE)
+                rate=int(raw) if raw in [b'30',b'15',b'12'] else FPS
+                proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','image2pipe','-framerate',str(rate),'-vcodec','mjpeg','-i','-','-i','track.wav','-c:v','libx264','-preset','veryfast','-threads','3','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-b:a','256k','-movflags','+faststart','film.mp4'],stdin=subprocess.PIPE)
             elif self.path=='/frames': proc.stdin.write(raw)
             elif self.path=='/finish':
                 proc.stdin.close()
@@ -137,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
             else: return self.send_error(404)
             self.send(json.dumps(val).encode())
         except Exception as e:
-            self.send((str(e)+getattr(e,'stderr',b'').decode(errors='replace')[:300]).encode(),'text/plain',400)
+            self.send((str(e)+(getattr(e,'stderr',b'') or b'').decode(errors='replace')[:300]).encode(),'text/plain',400)
 
 if __name__=='__main__':
     if not shutil.which('ffmpeg'): sys.exit('Install FFmpeg first. On Mac use brew install ffmpeg')

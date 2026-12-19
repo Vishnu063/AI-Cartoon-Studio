@@ -8,7 +8,7 @@ with sync_playwright() as p:
     page = b.new_page(viewport={"width": 1440, "height": 1000})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto("http://127.0.0.1:8765/")
+    page.goto("http://127.0.0.1:8765/v2")
     page.wait_for_function(
         "document.querySelector('#devices').textContent.length>0", timeout=7000
     )

@@ -284,7 +284,7 @@ function face(id, t, m, v, a) {
     line(11, 29, 23, y, 3, navy);
   }
 }
-function actor(id, a, t, u, m, v) {
+function actor(id, a, t, u, m, v, held = null) {
   const spec = streetCast[id - (people.length - streetCast.length)];
   let [lx, ly, rx, ry, lean, dip = 0, speed = 0, prop] =
     actions[a] || actions.talk;
@@ -437,6 +437,19 @@ function actor(id, a, t, u, m, v) {
   );
   ry += 6 * sin(t * 4);
   arm(1, rx, ry);
+  if (
+    [
+      "book",
+      "ball",
+      "watch",
+      "phone",
+      "photo",
+      "wheel",
+      "spark",
+      "sword",
+    ].includes(held)
+  )
+    prop = held;
   if (prop) {
     let p = a === "throw" || a === "toss" ? u : 0;
     pose(

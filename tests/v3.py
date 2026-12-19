@@ -1,0 +1,43 @@
+"""Run alongside studio.py with Chromium and Playwright installed."""
+
+import os, subprocess, json, tempfile
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
+    b = p.chromium.launch(executable_path=os.getenv("CHROME_PATH"))
+    q = b.new_page()
+    errors = []
+    q.on("pageerror", lambda e: errors.append(str(e)))
+    q.goto("http://127.0.0.1:8765/")
+    q.wait_for_function("by('devices').textContent.length>0")
+    print(q.inner_text("#devices"), flush=True)
+    assert q.evaluate("scenes[1].effect==='ring' && scenes[2].prop==='receiver'")
+    q.select_option("#mode", "film")
+    q.click("#plan")
+    q.wait_for_function("scenes.length===43")
+    for size in ["720p vertical", "1080p"]:
+        q.select_option("#format", size)
+        q.evaluate("scenes.forEach((s,j)=>{select(j);paint(frame+19)})")
+    with q.expect_download(timeout=5000) as pic:
+        q.click("#poster")
+    assert pic.value.suggested_filename == "thumbnail.png"
+    q.select_option("#mode", "offline")
+    q.fill("#idea", "Blue cap runs to a busy station, the phone booth rings.")
+    with q.expect_download(timeout=180000) as video:
+        q.click("#make")
+        q.wait_for_function("!busy", timeout=180000)
+        print(q.inner_text("#state"), errors, flush=True)
+        assert "Exported" in q.inner_text("#state")
+    path = tmp + "/test.mp4"
+    video.value.save_as(path)
+    streams = json.loads(
+        subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_streams", "-of", "json", path]
+        )
+    )["streams"]
+    v, a = streams
+    assert (v["width"], v["height"], v["r_frame_rate"]) == (1920, 1080, "30/1")
+    assert a["channels"] == 2 and a["sample_rate"] == "48000"
+    assert abs(float(v["duration"]) - float(a["duration"])) < 0.1
+    assert not errors, errors
+    print("Verified template, thumbnail, Full HD and stereo sync")

@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>AI Cartoon Studio · 02</title>
+  <title>AI Cartoon Studio · 03</title>
   <style>
     * {
       box-sizing: border-box;
@@ -196,8 +196,9 @@
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V2</small></h1>
-    <a href="/classic">Classic</a><button id="open">Open</button
+    <h1>AI Cartoon Studio <small> / V3</small></h1>
+    <a href="/v2">V2</a><a href="/classic">Classic</a
+    ><button id="open">Open</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
       Save project</button
     ><button class="primary" id="export">Export MP4</button>
@@ -210,11 +211,22 @@
           <option value="offline">Offline · action prompt</option>
           <option value="ai">AI · short story</option>
           <option value="episode">AI · 8-minute story</option>
+          <option value="film">One Call Back · 43-shot example</option>
           <option value="sample">8-minute example · Borrowed Time</option>
           <option value="script">Script · one shot per line</option>
         </select>
+        <div class="row">
+          <label>Lead<select id="leadCast"></select></label
+          ><label class="grow"
+            >Episode title<input
+              style="display: block; width: 100%"
+              id="title"
+              value="What if you could call the past?"
+              maxlength="90"
+          /></label>
+        </div>
         <textarea id="idea" rows="3" aria-label="Story prompt">
-Blue cap runs through the forest, greets Goggles on a rooftop, then they high five at sunset.</textarea>
+Blue cap runs to a busy station, the phone booth rings, Blue cap picks up the receiver, a shooting star appears over the water tower.</textarea>
         <small id="hint"></small>
         <div class="row">
           <button id="plan">Build storyboard</button
@@ -239,6 +251,7 @@ Blue cap runs through the forest, greets Goggles on a rooftop, then they high fi
             <option value="en">System English</option>
             <option value="neural">Piper English</option>
             <option value="hi">System Hindi</option>
+            <option value="kokoro" disabled>Kokoro · ensemble</option>
             <option value="silent">No voice</option></select
           ><select id="format">
             <option>720p</option>
@@ -246,14 +259,28 @@ Blue cap runs through the forest, greets Goggles on a rooftop, then they high fi
             <option>720p vertical</option>
             <option>1080p vertical</option></select
           ><select id="fps">
-            <option>12</option>
-            <option>24</option></select
+            <option>30</option>
+            <option>15</option></select
           ><small>fps</small>
         </div>
         <div class="row">
           <label><input id="captions" type="checkbox" checked /> Captions</label
           ><label><input id="long" type="checkbox" /> Fit to 8 minutes</label
           ><button id="still">PNG frame</button>
+        </div>
+        <div class="row">
+          <label
+            >Score<select id="score">
+              <option>Wonder</option>
+              <option>Pulse</option>
+              <option>Quiet</option>
+              <option>Off</option>
+            </select></label
+          ><label
+            ><input type="checkbox" id="effects" checked />Sound effects</label
+          >
+          <button id="poster">Thumbnail</button
+          ><button id="pack">YouTube draft</button>
         </div>
         <p id="devices"></p>
         <details>
@@ -275,6 +302,12 @@ Blue cap runs through the forest, greets Goggles on a rooftop, then they high fi
       <label
         >Spoken line<textarea id="words" maxlength="400" rows="3"></textarea>
       </label>
+      <label
+        >Speech bubble or display text<input
+          id="card"
+          style="display: block; width: 100%; margin-bottom: 10px"
+          maxlength="32"
+      /></label>
       <div class="grid" id="fields"></div>
       <div class="row">
         <button id="prev">← Previous</button><button id="next">Next →</button
@@ -282,8 +315,9 @@ Blue cap runs through the forest, greets Goggles on a rooftop, then they high fi
       </div>
       <p>
         Choose a second actor for a conversation or a shared action. Fight uses
-        a stone monster. The speaker controls whose mouth moves. Both roles use
-        the selected voice.
+        a stone monster. The speaker controls whose mouth moves. Kokoro enables
+        individual voice and delivery choices. Timer, dial, incoming call,
+        meteor and bridge are object cutaways.
       </p>
       <details>
         <summary>Browse the cast</summary>
@@ -305,5 +339,6 @@ Blue cap runs through the forest, greets Goggles on a rooftop, then they high fi
   <script src="/street.js"></script>
   <script src="/stage.js"></script>
   <script src="/story.js"></script>
+  <script src="/cinema.js"></script>
   <script src="/editor.js"></script>
 </html>

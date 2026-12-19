@@ -1,0 +1,744 @@
+const N = "#0c122c",
+  G = "#ffd692",
+  W = "#fff8df",
+  M = "#66ffe1",
+  R = "#ff6359";
+const clamp = (x) => Math.max(0, Math.min(1, x)),
+  ease = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x)),
+  rand = (n) => Math.abs(sin(n * 12.789) * 4351) % 1;
+function type(str, x, y, size, col = W, stroke = 0) {
+  c.textAlign = "center";
+  c.font = "bold " + size + "px system-ui";
+  c.fillStyle = col;
+  c.lineJoin = "round";
+  if (stroke) {
+    c.strokeStyle = N;
+    c.lineWidth = stroke;
+    c.strokeText(str, x, y);
+  }
+  c.fillText(str, x, y);
+}
+function grad(y, h, ...colors) {
+  let g = c.createLinearGradient(0, y, 0, y + h);
+  colors.forEach((k, i) => g.addColorStop(i / (colors.length - 1), k));
+  return g;
+}
+function halo(x, y, r, col) {
+  let g = c.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, col + "80");
+  g.addColorStop(1, col + "00");
+  dot(x, y, r, g);
+}
+function led(x, y, w, h, f) {
+  c.save();
+  c.shadowColor = f;
+  c.shadowBlur = 16;
+  rect(x, y, w, h, h / 3, f);
+  c.restore();
+}
+function sky(warm, t, shift = 0) {
+  rect(
+    -400,
+    -300,
+    2200,
+    1400,
+    0,
+    grad(
+      -50,
+      610,
+      N,
+      warm ? "#44396f" : "#263778",
+      warm ? "#e58076" : "#498ac6",
+    ),
+  );
+  for (let k = 0; k < 104; k++)
+    dot(
+      rand(k) * 1610 - 150,
+      rand(k + 44) * 403,
+      0.65 + rand(k + 11) * 1.5,
+      "#faf2d1bb",
+    );
+  for (let k = 0; k < 7; k++)
+    star(50 + 182 * k, 38 + rand(k) * 235, 2 + 2 * sin(t * 2 + k), W);
+  halo(1006, 139, 174, "#ffd0ac");
+  dot(1006, 139, 51, "#fff0cc");
+  for (let layer = 0; layer < 2; layer++) {
+    for (let j = -4; j < 26; j++) {
+      let x = j * 68 + layer * 19 + shift * (layer + 1),
+        y = 220 + rand(j + layer * 28) * 180 + layer * 103;
+      rect(x, y, 69, 460, 0, layer ? "#1c254b" : warm ? "#684775" : "#354885");
+      if (j % 4 === 0) {
+        line(x + 38, y, x + 38, y - 37, 2, "#172346");
+        dot(x + 38, y - 38, 3, R);
+      }
+      for (let k = 0; k < 12; k++) {
+        let q = rand(j * 54 + k + layer);
+        if (q > 0.47)
+          rect(
+            x + 9 + (k % 3) * 19,
+            y + 11 + Math.floor(k / 3) * 23,
+            9,
+            11,
+            1,
+            q > 0.84 ? "#ffce86" : "#7990b7",
+          );
+      }
+    }
+  }
+}
+function floor(y, warm = false) {
+  rect(
+    -250,
+    y,
+    1900,
+    500,
+    0,
+    grad(y, 310, warm ? "#69455c" : "#394f7a", "#101831"),
+  );
+  for (let i = -10; i <= 10; i++)
+    line(640 + i * 78, y, 640 + i * 218, 850, 2, "#10142780");
+  for (let j of [14, 49, 109, 213])
+    line(-200, y + j, 1600, y + j, 2, "#0a122b80");
+}
+function station(t, u, train = false) {
+  sky(false, t, -15 * u);
+  rect(-100, 433, 1600, 78, 0, N);
+  line(-100, 450, 1500, 450, 5, "#98b2d2");
+  for (let x = 0; x < 1500; x += 221) {
+    line(x, 157, x, 440, 11, N);
+    line(x - 40, 200, x + 30, 200, 6, N);
+  }
+  line(-50, 172, 1600, 172, 4, N);
+  if (train)
+    pose(1750 * u * u - 790, 0, 0, () => {
+      rect(
+        -980,
+        215,
+        1950,
+        244,
+        42,
+        grad(217, 242, "#91acd1", "#647195", "#183459"),
+      );
+      rect(-980, 360, 1944, 21, 0, "#ff8467");
+      for (let j = -6; j < 6; j++) {
+        let x = j * 155;
+        rect(x, 245, 136, 94, 12, N);
+        rect(x + 7, 252, 122, 78, 8, grad(252, 78, "#fff1b4", "#f9b678"));
+        line(x + 65, 252, x + 65, 330, 4, N);
+      }
+      led(-972, 388, 29, 14, R);
+    });
+  floor(470);
+  rect(-90, 477, 1580, 13, 1, G);
+  for (let j = -1; j < 26; j++) rect(j * 58, 495, 36, 5, 1, "#ffab59");
+  rect(-180, -90, 1730, 187, 0, N);
+  rect(-160, 90, 1700, 14, 0, "#35537e");
+  for (let x of [101, 1167]) {
+    rect(x, 0, 36, 540, 2, "#182748");
+    rect(x + 3, 0, 7, 524, 1, "#365780");
+    line(x + 20, 214, x + (x < 400 ? 133 : -97), 97, 16, "#182748");
+  }
+  for (let x of [205, 815]) {
+    led(x, 65, 250, 9, "#a9f5ff");
+    shape([x, 82, x + 250, 82, x + 406, 610, x - 156, 610], "#97f8ff0c", null);
+  }
+  rect(180, 103, 347, 74, 9, "#10172b");
+  type("11:59   •   LAST TRAIN", 354, 149, 23, G);
+  for (let j = 0; j < 35; j++) {
+    let x = (rand(j) * 1500 + 12 * t) % 1370,
+      y = (rand(80 + j) * 580 + 8 * t) % 580;
+    dot(x, y, 1.9, "#cdfcff6b");
+  }
+}
+function receiver(x, y, angle, z = 1) {
+  pose(x, y, angle, () => {
+    c.scale(z, z);
+    path(
+      "M-10 -51 Q-35 -35 -27 26 Q-26 53 -7 59 L14 51 L10 28 L-6 31 Q-13 3 -5 -26 L11 -23 L17 -45Z",
+      "#192840",
+      N,
+      4,
+    );
+    line(-16, -39, -19, 10, 4, "#506282");
+    line(12, -43, 8, -27, 6, M);
+    line(10, 31, 13, 48, 6, M);
+  });
+}
+function booth(x, t, on = true) {
+  pose(x, 0, 0, () => {
+    oval(0, 570, 220, 21, "#070f2980");
+    rect(-165, 122, 330, 445, 4, "#551f42");
+    rect(
+      -139,
+      143,
+      278,
+      395,
+      4,
+      grad(145, 400, "#ffb379", "#b65448", "#7c3046"),
+    );
+    for (let d of [-1, 1]) {
+      rect(d * 149 - 15, 91, 32, 481, 5, "#eb514b");
+      rect(d * 149 - 7, 95, 6, 463, 0, "#ff9172");
+    }
+    rect(-184, 72, 368, 83, 14, "#b12038");
+    led(-164, 89, 328, 49, W);
+    type("T E L E P H O N E", 0, 122, 24, N);
+    rect(-96, 197, 192, 251, 16, N);
+    rect(-89, 203, 178, 228, 13, "#32455b");
+    rect(-58, 228, 136, 54, 6, N);
+    type(on ? "01 : 00" : "•••", 8, 261, 23, M);
+    for (let i = 0; i < 12; i++)
+      rect(
+        -29 + (i % 3) * 34,
+        299 + Math.floor(i / 3) * 28,
+        25,
+        20,
+        5,
+        "#ccd7de",
+      );
+    if (on) {
+      receiver(-74, 326 + 2 * sin(t * 45), 0.08, 1.15);
+      halo(0, 317, 210, "#ffa54a");
+      for (let d of [-1, 1])
+        for (let k = -1; k <= 1; k++)
+          line(
+            180 * d,
+            289 + k * 20,
+            (207 + 7 * sin(t * 32)) * d,
+            289 + k * 38,
+            8,
+            G,
+          );
+    }
+    rect(-166, 553, 334, 22, 4, "#b72e40");
+  });
+}
+function roof(t, u) {
+  sky(true, t, 10 * u);
+  for (let k = 0; k < 24; k++) line(-35 + 64 * k, 398, -35 + 64 * k, 533, 7, N);
+  line(-120, 393, 1440, 393, 11, N);
+  floor(520, true);
+  for (let j = -1; j < 12; j++) {
+    let x = j * 132,
+      y = 113 + 57 * sin((PI * x) / 1280);
+    line(x, y, x + 132, 113 + 57 * sin((PI * (x + 132)) / 1280), 3, N);
+    line(x, y, x, y + 15, 4, N);
+    halo(x, y + 22, 46, "#ff9953");
+    dot(x, y + 22, 8, "#ffe6a2");
+  }
+}
+function telescope(x, y, rot, z = 1) {
+  pose(x, y, 0, () => {
+    c.scale(z, z);
+    for (let d of [-1, 0, 1]) {
+      line(0, 0, d * 89, 170, 14, N);
+      line(0, 0, d * 89, 154, 6, "#e59c65");
+    }
+    pose(0, 0, rot, () => {
+      rect(-85, -14, 58, 26, 4, N);
+      rect(-58, -28, 176, 56, 11, N);
+      rect(
+        -52,
+        -22,
+        162,
+        44,
+        7,
+        grad(-22, 45, "#fff7dd", "#ec9850", "#a54a34"),
+      );
+      rect(91, -33, 34, 66, 6, N);
+      rect(104, -32, 8, 64, 3, M);
+      rect(-85, -22, 16, 44, 4, "#222037");
+    });
+    dot(0, 14, 22, N);
+    dot(0, 14, 10, brass);
+  });
+}
+function tower(t) {
+  for (let d of [-1, 1]) {
+    line(719 + d * 65, 300, 719 + d * 100, 620, 16, N);
+    line(719 + d * 68, 392, 719 - d * 86, 568, 8, N);
+  }
+  rect(608, 244, 222, 143, 13, "#192142");
+  shape([587, 245, 720, 191, 850, 245], N);
+  for (let i = 0; i < 5; i++) rect(618 + 42 * i, 256, 5, 119, 0, "#303c65");
+  line(720, 190, 720, 159, 5, N);
+  dot(720, 158, 5, R);
+  halo(720, 158, 24, "#ff5959");
+}
+function bridge(t, u) {
+  sky(false, t);
+  rect(-100, 435, 1600, 400, 0, grad(435, 300, "#264674", N));
+  for (let i = 0; i < 68; i++) {
+    let x = rand(i) * 1300 + 6 * sin(i + t * 2);
+    line(x, 448 + i * 4, x + rand(i + 1) * 68, 448 + i * 4, 3, "#ffcd8566");
+  }
+  for (let x of [247, 996]) {
+    rect(x, 220, 29, 362, 4, N);
+    led(x, 208, 27, 12, R);
+  }
+  for (let j = -1; j < 2; j++)
+    for (let i = 0; i < 30; i++) {
+      let x = j * 749 + 262 + i * 25,
+        y = 222 + 131 * sin((PI * i) / 30);
+      line(x, y, x + 25, 222 + 131 * sin((PI * (i + 1)) / 30), 6, N);
+      line(x, y, x, 387, 2, N);
+      dot(x, 380, 4, G);
+    }
+  rect(-100, 391, 1540, 39, 0, N);
+  pose(80 + 990 * u, 363, 0, () => {
+    rect(-64, -15, 122, 36, 12, "#c95046");
+    rect(-37, -37, 69, 36, 13, "#ba473f");
+    rect(-26, -30, 49, 14, 5, N);
+    for (let d of [-1, 1]) dot(d * 38, 20, 12, N);
+    halo(57, 0, 55, "#ffedbf");
+    dot(55, 0, 7, W);
+  });
+}
+const sets = [
+  "platform",
+  "phone booth",
+  "observatory",
+  "water tower",
+  "crossing",
+  ...places,
+];
+const angles = [
+  "auto",
+  "wide",
+  "push",
+  "track",
+  "close",
+  "reverse",
+  "pull",
+  "low",
+  "two shot",
+  "speaker",
+  "over shoulder",
+  "object",
+  "bird view",
+  "dolly left",
+  "dolly right",
+  "reveal",
+  "impact",
+  "drift",
+  "counter",
+  "tilt up",
+  "portrait",
+  "slow zoom",
+];
+const props = [
+  "none",
+  "receiver",
+  "telescope",
+  "dial",
+  "timer",
+  "incoming",
+  "meteor",
+  "train",
+  "bridge",
+  "book",
+  "ball",
+  "watch",
+  "phone",
+  "photo",
+  "wheel",
+  "spark",
+  "sword",
+];
+const fxlist = [
+  "none",
+  "ring",
+  "chime",
+  "keys",
+  "whoosh",
+  "impact",
+  "footsteps",
+  "clock",
+  "phone",
+];
+const casting = [
+  "Narrator",
+  "Young",
+  "Parent",
+  "Bright",
+  "Guide",
+  "Warm",
+  "Deep",
+  "Calm",
+];
+function enrich(s, i) {
+  let base = scene(s, i);
+  for (let key in choices)
+    if (choices[key].includes(s[key])) base[key] = s[key];
+    else if (!choices[key].includes(base[key])) base[key] = choices[key][0];
+  base.card = String(s.card || "").slice(0, 32);
+  return base;
+}
+function direct(raw) {
+  let place = "platform",
+    other = "Orange hat",
+    lead = by("leadCast").value;
+  return raw.map((o, i) => {
+    let s = { ...o },
+      txt = s.text.toLowerCase();
+    if ((s.person === "Hero" && !txt.includes("hero")) || !s.person)
+      s.person = lead;
+    if (s.other && s.other !== "none") other = s.other;
+    let prop = props.slice(1).find((k) => txt.includes(k)) || "none";
+    if (/picks? up.*(receiver|phone)|calling|phone call/.test(txt))
+      prop = "receiver";
+    if (/booth.*ring/.test(txt)) prop = "none";
+    if (/shooting star/.test(txt)) prop = "meteor";
+    if (/cross.*bridge/.test(txt)) prop = "bridge";
+    if (/station|platform|train/.test(txt)) place = "platform";
+    else if (/booth/.test(txt)) place = "phone booth";
+    else if (/rooftop|telescope/.test(txt)) place = "observatory";
+    else if (/water tower/.test(txt)) place = "water tower";
+    else if (/bridge/.test(txt)) place = "crossing";
+    else if ((s.place && s.place !== "forest") || txt.includes("forest"))
+      place = s.place;
+    const effect = /rings|ringing/.test(txt)
+      ? "ring"
+      : /run|sprint/.test(txt)
+        ? "footsteps"
+        : /jump|fly/.test(txt)
+          ? "whoosh"
+          : /smash|crash|fight/.test(txt)
+            ? "impact"
+            : /magic|star/.test(txt)
+              ? "chime"
+              : "none";
+    let who = ["lead", "other", "narrator"].includes(s.speaker)
+      ? s.speaker
+      : "narrator";
+    return enrich(
+      {
+        ...s,
+        place,
+        other: who === "other" ? other : s.other || "none",
+        speaker: who,
+        castVoice:
+          who === "lead" ? "Young" : who === "other" ? "Parent" : "Narrator",
+        prop,
+        card: s.card || "",
+        camera: "auto",
+        effect,
+        crowd: /crowd|busy|passengers/.test(txt) ? "8" : "0",
+        pause: /[?!]$/.test(txt) ? "hold" : "normal",
+        transition: i % 4 === 0 ? "fade" : "cut",
+        seed: sets.indexOf(place) + 3,
+      },
+      i,
+    );
+  });
+}
+function framed(s, k, info, num) {
+  let tall = cv.height > cv.width,
+    w = tall ? 405 : 1280,
+    t = k / 30,
+    u = k / info.frames,
+    n = ease(u),
+    duo = s.other !== "none",
+    fight = s.action === "fight",
+    prop = s.prop,
+    insert = ["incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
+  let angle = s.camera;
+  if (angle === "auto")
+    angle = insert
+      ? "object"
+      : duo && s.speaker !== "narrator"
+        ? "speaker"
+        : s.crowd !== "0"
+          ? "wide"
+          : /run|walk|sprint/.test(s.action)
+            ? "track"
+            : s.mood === "shocked"
+              ? "impact"
+              : ["wide", "push", "close", "pull"][num % 4];
+  let z =
+    {
+      push: 1 + 0.19 * n,
+      pull: 1.19 - 0.19 * n,
+      close: 1.41,
+      portrait: 1.55,
+      speaker: 1.5,
+      "over shoulder": 1.31,
+      low: 1.13,
+      impact: 1 + 0.24 * ease(u * 7),
+      reveal: 1.42 - 0.42 * n,
+      "slow zoom": 1 + 0.09 * n,
+    }[angle] || 1.02;
+  let dx =
+    {
+      track: 150 * (0.5 - u),
+      "dolly left": 100 * (n - 0.5),
+      "dolly right": 100 * (0.5 - n),
+      drift: 30 * sin(u * PI),
+      counter: 100 * (u - 0.5),
+    }[angle] || 0;
+  let dy =
+    angle === "tilt up"
+      ? 70 * (n - 0.5)
+      : angle === "bird view"
+        ? -54
+        : angle === "low"
+          ? 39
+          : 0;
+  if (tall) {
+    dx *= 0.27;
+    z = Math.min(z, duo ? 1.07 : 1.15);
+  }
+  if (angle === "speaker" && duo && !tall)
+    dx = s.speaker === "other" ? -145 : 145;
+  if (angle === "object") {
+    z = 1.37;
+    dx = prop === "telescope" ? -147 : 0;
+    dy = 26;
+  }
+  if (angle === "two shot") z = 1.08;
+  if (angle === "over shoulder" && duo) dx = s.speaker === "other" ? -108 : 108;
+  z = Math.max(
+    z,
+    w / (1280 - 2 * Math.abs(dx)),
+    720 / (720 - 2 * Math.abs(dy)),
+  );
+  if (insert) {
+    dx = dy = 0;
+    z = 1;
+  }
+  c.setTransform(cv.width / w, 0, 0, cv.height / 720, 0, 0);
+  rect(0, 0, w, 720, 0, N);
+  c.save();
+  c.translate(w / 2, 360);
+  c.scale(z, z);
+  c.translate(-640 + dx, -360 + dy);
+  if (["platform", "phone booth"].includes(s.place))
+    station(t, u, prop === "train");
+  else if (s.place === "observatory") roof(t, u);
+  else if (s.place === "water tower" || prop === "meteor") {
+    sky(true, t);
+    tower(t);
+  } else if (s.place === "crossing" || prop === "bridge") bridge(t, u);
+  else scenery(s, t, u);
+  if (s.place === "phone booth")
+    booth(tall ? 640 : 859, t, prop !== "receiver");
+  if (sets.indexOf(s.place) < 5 && ["rain", "snow"].includes(s.sky))
+    for (let j = 0; j < 120; j++) {
+      let x = rand(j) * 1550 - 150,
+        y = ((j * 191 + t * (s.sky === "rain" ? 555 : 75)) % 760) - 30;
+      line(x, y, x - 3, y + (s.sky === "rain" ? 19 : 2), 2, "#dcf3ff95");
+    }
+  if (!insert) {
+    let extras = Number(s.crowd);
+    for (let j = 0; j < extras; j++) {
+      let row = j % 2,
+        q = (j * 0.618 + s.seed * 0.19 + t * 0.017 * (row ? 1 : -1)) % 1;
+      pose(640 + (q - 0.5) * (tall ? 600 : 1380), 453 + row * 47, 0, () => {
+        c.scale((row ? 1 : -1) * (0.45 + row * 0.16), 0.45 + row * 0.16);
+        actor(
+          1 + ((s.seed + j * 7) % 45),
+          j % 4 ? "walk" : "talk",
+          t + j * 0.7,
+          u,
+          j % 2 ? "happy" : "serious",
+          "X",
+        );
+      });
+    }
+    if (extras) rect(-180, -80, 1700, 920, 0, "#08153444");
+    const linked = [
+      "pass",
+      "high five",
+      "hug",
+      "help up",
+      "handshake",
+    ].includes(s.action);
+    let space = s.action === "hug" ? 72 : linked ? 109 : 195;
+    let sz = tall ? (duo || fight ? 0.51 : 0.89) : 1.18;
+    if (s.action === "jump") sz *= 0.83;
+    if (z > 1.25) sz *= 0.91;
+    let y = angle === "bird view" ? 540 : 561;
+    if (prop === "telescope")
+      telescope(duo ? 640 : 856, 419, -0.56 + 0.09 * sin(t), 0.87);
+    pose(640, y, 0, () => {
+      c.scale(sz, sz);
+      if (angle === "reverse") c.scale(-1, 1);
+      if (fight) beast(174, 0, t, Math.max(0, cos(t * 6)) ** 9);
+      function act(side) {
+        let lead = side === 1,
+          who = lead ? s.person : s.other,
+          talk = s.speaker === (lead ? "lead" : "other");
+        let a = lead
+          ? s.action
+          : linked
+            ? s.action === "pass"
+              ? "receive"
+              : s.action === "help up"
+                ? "kneel"
+                : s.action
+            : s.reply;
+        let moving = ["run", "walk", "sprint", "hurry", "chase"].includes(a);
+        let off =
+          duo || fight
+            ? -space
+            : !tall &&
+                ["telescope", "phone booth"].includes(
+                  prop === "telescope" ? prop : s.place,
+                )
+              ? -134
+              : 0;
+        if (angle === "over shoulder" && duo && !talk && !tall) off = -260;
+        let x = side * (off + (moving ? (u - 0.5) * (tall ? 104 : 268) : 0));
+        pose(x, 0, 0, () => {
+          if (angle === "over shoulder" && duo && !talk && !tall) {
+            c.translate(0, 125);
+            c.scale(1.48, 1.48);
+          }
+          c.scale(side, 1);
+          let id = people.indexOf(who);
+          let use = lead && prop === "receiver";
+          actor(
+            id,
+            use ? "listen" : a,
+            t + 0.4 * side,
+            u,
+            lead ? s.mood : s.reaction,
+            talk ? info.mouth[k] : "X",
+            lead ? prop : null,
+          );
+          if (use) receiver(id >= 31 ? 69 : 54, -120, -0.18, 0.75);
+        });
+      }
+      if (duo && !fight) act(-1);
+      act(1);
+      if (s.action === "pass" && duo)
+        pose(-19 + 38 * u, -176 - 30 * sin(PI * u), 0, () =>
+          item("ball", t, u, ""),
+        );
+    });
+    if (angle === "over shoulder" && !tall) {
+      pose(94, 856, 0.04, () => {
+        c.scale(2.24, 2.24);
+        actor(
+          people.indexOf(duo ? s.other : s.person),
+          "stand",
+          t,
+          u,
+          "focused",
+          "X",
+        );
+      });
+    }
+  }
+  if (prop === "timer" || prop === "dial")
+    digit(
+      640,
+      336,
+      tall ? 0.49 : 1.24,
+      s.card ||
+        "00 : " + String(Math.max(0, 59 - Math.floor(t))).padStart(2, "0"),
+      prop === "timer" ? "SECONDS REMAINING" : "CONNECT TO THE PAST",
+      prop === "timer" ? R : M,
+    );
+  if (prop === "incoming")
+    pose(640, 387 + 240 * (1 - ease(u * 3)), -0.06, () => {
+      if (tall) c.scale(0.83, 0.83);
+      rect(-180, -330, 360, 646, 46, N);
+      rect(-167, -315, 334, 620, 38, grad(-315, 618, "#1c245a", "#11857a", N));
+      type("INCOMING CALL", 0, -230, 22);
+      type(s.card || "Dad", 0, -158, Math.min(64, 435 / (s.card.length || 3)));
+      pose(0, -30, 0, () =>
+        streetFace(streetCast[3], t, "happy", "X", "smile"),
+      );
+      for (let d of [-1, 1]) {
+        dot(d * 87, 142, 39, d === 1 ? M : R);
+        receiver(d * 87, 142, d === 1 ? -0.52 : 1.57, 0.43);
+      }
+    });
+  if (prop === "meteor") {
+    let q = ease((u - 0.48) * 2.6),
+      x = 640 + (q - 0.5) * (tall ? 490 : 950),
+      y = 42 + 150 * q;
+    pose(x, y, 0.14, () => {
+      c.globalAlpha = sin(PI * q);
+      for (let j = 0; j < 26; j++)
+        line(-j * 9, 0, -j * 9 - 9, 0, 7 - j * 0.25, W);
+      halo(0, 0, 106, "#fff0c7");
+      star(0, 0, 26, W);
+    });
+  }
+  c.restore();
+  let dim = c.createRadialGradient(
+    w / 2,
+    310,
+    90,
+    w / 2,
+    340,
+    tall ? 445 : 780,
+  );
+  dim.addColorStop(0, "#11122900");
+  dim.addColorStop(1, "#03081a80");
+  rect(0, 0, w, 720, 0, dim);
+  if (s.card && !insert) {
+    let x = w * (tall ? 0.5 : s.speaker === "other" ? 0.28 : 0.72),
+      b = Math.min(w * 0.86, Math.max(192, 24 * s.card.length));
+    rect(x - b / 2, 39, b, 68, 21, W);
+    shape([x - 40, 105, x - 60, 126, x, 105], W, null);
+    type(s.card, x, 84, Math.min(28, (1.48 * b) / s.card.length), N);
+  }
+  if (by("captions").checked && t < (info.spoken || info.frames / 30) + 0.28) {
+    let words = s.text.split(/\s+/),
+      count = Math.ceil(words.length / (tall ? 3 : 4)),
+      group = Math.min(
+        count - 1,
+        Math.floor(
+          clamp((t - 0.12) / (info.spoken || info.frames / 30)) * count,
+        ),
+      );
+    let title = words
+      .slice(
+        Math.round((group * words.length) / count),
+        Math.round(((group + 1) * words.length) / count),
+      )
+      .join(" ")
+      .toUpperCase();
+    let font = tall ? 28 : 49;
+    c.font = "900 " + font + "px system-ui";
+    let size = Math.max(
+      10,
+      font * Math.min(1, (w * 0.9) / Math.max(1, c.measureText(title).width)),
+    );
+    type(
+      title,
+      w / 2,
+      660,
+      size,
+      s.speaker === "lead" ? M : s.speaker === "other" ? G : W,
+      tall ? 6 : 10,
+    );
+  }
+  if (s.transition !== "cut" && k < 8) {
+    c.save();
+    c.globalAlpha = 1 - k / 8;
+    rect(0, 0, w, 720, 0, s.transition === "flash" ? W : N);
+    c.restore();
+  }
+}
+function digit(x, y, z, str, top, col = M) {
+  pose(x, y, 0, () => {
+    c.scale(z, z);
+    rect(-364, -205, 728, 410, 34, N);
+    rect(-353, -194, 706, 388, 28, grad(-195, 400, "#667491", "#24354e"));
+    for (let d of [-1, 1])
+      for (let b of [-1, 1]) {
+        dot(327 * d, 167 * b, 9, N);
+        line(327 * d - 4, 167 * b - 3, 327 * d + 4, 167 * b + 3, 2, "#a8adbf");
+      }
+    rect(-301, -146, 602, 293, 19, N);
+    rect(-289, -134, 578, 269, 14, "#0b2937");
+    type(top, 0, -73, 25, "#94cfd0");
+    type(str, 0, 41, str.length > 7 ? 61 : 96, col);
+    for (let j = 0; j < 19; j++) rect(-237 + 25 * j, 90, 16, 9, 2, col);
+    for (let i = -128; i < 130; i += 5) line(-280, i, 280, i, 1, "#0f132936");
+  });
+}
