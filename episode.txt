@@ -1,0 +1,48 @@
+station|check watch|surprised|At exactly seven twelve, your watch starts counting backwards. Across the railway platform, a stranger with your face mouths two words. Don't borrow.
+station|reach|afraid|A little boy chases a red ball over the yellow line. You hear the train before you see it. Nobody else is close enough.
+station|press|determined|Two words appear on the glass. Borrow speed. You tap once, and the whole station falls silent, halfway through a single breath.
+station|sprint|focused|You cross thirty metres between two beats of your heart. Even the pigeons hang in the air like scraps of folded paper.
+station|catch|relieved|You pull the boy back. His ball bursts beneath the wheels. The sound comes rushing back so loudly that you cover your ears.
+station|inspect|confused|The stranger has vanished. Your watch displays a receipt. Six seconds of speed borrowed from tomorrow morning. Balance due at seven twelve.
+home|pace|worried|You stay awake all night, wondering what six missing seconds could possibly cost. By sunrise, you have convinced yourself it was a dream.
+street|freeze|afraid|At seven twelve, you try to cross the street. Your feet refuse to move. A bus turns the corner, heading straight for you.
+street|pull|surprised|Your sister grabs your jacket and pulls you onto the pavement. The moment the bus passes, your legs start working again.
+street|explain|worried|You tell her everything, including the part about the stranger. She listens until you finish. Then she asks a much better question.
+street|point|confused|If you borrowed speed from tomorrow, she says, who borrowed the years that turned your hair white in the station window?
+home|touch face|shocked|You check the mirror. Just above your ear, a single silver streak catches the light. A second one appears while you watch.
+school|read|focused|At school you search the city archives. Every photograph of the station shows the same clock, stopped at exactly seven twelve.
+school|show|curious|Your sister finds a newspaper from thirty years ago. The front page shows a girl lifting a bus with her bare hands.
+school|lean|surprised|You recognise the crooked smile and the tiny scar above her eyebrow. That impossible little girl grew up to be your mother.
+office|knock|worried|You find her in the old clock repair shop above the market. Before you can speak, she locks the door and lowers the blinds.
+office|offer|sad|She opens a drawer full of broken watches. Each one has a different engraving. Every single one has the same silver hands.
+office|listen|serious|I wanted to save everyone, she tells you. So I borrowed strength, then speed, then time itself. Eventually I had nothing left to lend.
+office|question|confused|You ask what happens when the watch runs out of tomorrow. She turns over the last photograph in the drawer and points.
+office|step back|shocked|There are three children in the photograph. You recognise yourself and your sister. Between you stands a boy you have never seen before.
+office|lower head|sad|His name was never written down. Your mother remembers making three lunches every morning. She cannot remember who ate the third.
+street|hurry|afraid|Outside, every phone in the market sounds the same alarm. The new tower beside the station is leaning towards the crowded platforms.
+street|shield|worried|Dust pours from the windows. A steel cable snaps above the entrance. Your watch lights up with an offer you cannot ignore.
+street|clench|determined|Borrow enough strength to hold up the building for one minute. The price is printed beneath the button. One person from your past.
+tower|hesitate|afraid|Your thumb hovers over the glass. For a moment you cannot remember the colour of your sister's eyes. You tear the watch off.
+tower|throw|angry|You fling it against a wall. It lands without a scratch. The stranger from the station steps out from behind a concrete pillar.
+tower|face off|angry|He looks older now. His right hand is shaking. He tells you he has already lived through this evening eleven different times.
+tower|count|serious|In ten of them, you press the button. The building stays up. By morning, your sister has disappeared from every family photograph.
+tower|ask|afraid|And the eleventh time? You can barely get the question out. He looks up at the tower. That time, he says, I ran.
+tower|kneel|sad|He places the watch on the floor between you. I came back because I need you to find a twelfth answer.
+station|look up|curious|Through the dust you spot the old station clock. Its minute hand moves backwards whenever the tower sways towards the tracks.
+station|trace|focused|You follow the thick copper wires from the clock into the station basement. They lead to a locked door marked emergency power.
+basement|push|determined|Together you force the door open. Behind it, thousands of watches hum inside a glass cylinder the size of a train carriage.
+basement|study|surprised|Every watch carries a name. Some belong to people you know. One belongs to a brother nobody remembers. Its hands are still moving.
+basement|signal|excited|Your sister calls from the platform. The clock is connected to the tower's counterweight. Somebody reversed the motor during last night's repairs.
+basement|turn|focused|There is a manual wheel beside the cylinder. You turn it with both hands. The building straightens a little, then slips back.
+basement|strain|worried|It takes two people to hold the wheel and a third to release the brake upstairs. Your future self reaches for the rim.
+basement|shake head|sad|His fingers pass straight through it. He can touch the watch because it belongs to him. Everything else belongs to your present.
+basement|call|determined|You grab the station microphone. For once you resist the urge to sound heroic. You tell everyone precisely what you cannot do alone.
+basement|beckon|hopeful|The first person through the door is the father of the boy you saved. Behind him come two vendors and a train driver.
+basement|brace|determined|Four pairs of hands grip the wheel. Upstairs, your sister climbs onto the brake lever. You count down together over the radio.
+basement|lift|excited|The lever drops. The wheel turns. Somewhere above you, a thousand frightened passengers hear the deep steady click of a clock starting again.
+station|cheer|happy|The tower settles back onto its supports. People on the platform start cheering. Your watch quietly asks whether you want to return the loan.
+station|nod|relieved|You press yes. Six seconds of stillness pass without a single sound. This time you are sitting safely on a bench.
+station|wave|sad|Across the tracks, your future self raises a hand. His hair darkens from silver to black. A passing train hides him from view.
+home|greet|happy|That evening your mother sets out four plates. There is a knock at the door. Your sister opens it and starts laughing.
+home|hug|relieved|A boy stands outside holding a red ball. He knows your favourite joke. Before he finishes telling it, you remember the punchline.
+home|smile|hopeful|The next morning, at seven twelve, your watch asks what you want to borrow. You take it off and go to breakfast.

@@ -6,7 +6,7 @@ with sync_playwright() as p:
     page=browser.new_page()
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
-    page.goto('http://127.0.0.1:8765')
+    page.goto('http://127.0.0.1:8765/classic')
     page.click('#plan',timeout=4000)
     assert page.evaluate('scenes.map(s=>s.action)')==['run','jump','draw','fight'],errors
     assert page.evaluate('scenes.every(s=>s.who==="Hero")')

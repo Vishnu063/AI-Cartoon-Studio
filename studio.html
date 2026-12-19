@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>AI Cartoon Studio · 02</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #10111a;
+      color: #f6f4f0;
+      font: 15px system-ui;
+      margin: auto;
+      max-width: 1600px;
+      padding: 0 4% 30px;
+    }
+    header,
+    nav,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 20px 0;
+      border-bottom: 1px solid #393a48;
+      margin-bottom: 20px;
+    }
+    h1 {
+      font-size: 20px;
+      letter-spacing: -0.7px;
+      flex: 1;
+      margin: 0;
+    }
+    i {
+      background: #ffb664;
+      color: #1b1c25;
+      border-radius: 9px;
+      padding: 7px;
+      font-weight: 900;
+      font-style: normal;
+    }
+    a,
+    summary {
+      color: #ffc186;
+      cursor: pointer;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(345px, 1fr);
+      gap: 18px;
+    }
+    article,
+    aside {
+      background: #1a1c29;
+      border: 1px solid #323443;
+      border-radius: 15px;
+      padding: 18px;
+      margin-bottom: 15px;
+    }
+    h2 {
+      font-size: 16px;
+      margin: 0 0 12px;
+    }
+    small,
+    label,
+    p {
+      color: #c4c5d7;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    select,
+    button,
+    textarea,
+    input {
+      font: inherit;
+      color: inherit;
+      padding: 10px;
+      background: #252839;
+      border: 1px solid #41455b;
+      border-radius: 8px;
+      max-width: 100%;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover,
+    .selected {
+      border-color: #ffba71;
+      background: #383040;
+    }
+    button.primary {
+      color: #1a1923;
+      background: #ffc078;
+      border: 0;
+    }
+    textarea {
+      width: 100%;
+      line-height: 1.45;
+      resize: vertical;
+      margin: 6px 0 10px;
+    }
+    canvas {
+      width: 100%;
+      object-fit: contain;
+      display: block;
+      max-height: 53vh;
+      background: #090a10;
+      border-radius: 10px;
+      margin-bottom: 14px;
+    }
+    .grow {
+      flex: 1;
+      min-width: 60px;
+    }
+    input {
+      accent-color: #ffc078;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+    .grid > * {
+      min-width: 0;
+    }
+    label select,
+    label input[type="number"] {
+      width: 100%;
+      display: block;
+      color: white;
+      font-size: 14px;
+    }
+    #rail {
+      display: flex;
+      gap: 7px;
+      overflow: auto;
+      padding: 8px 0 11px;
+    }
+    #rail button {
+      min-width: 94px;
+      font-size: 13px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    #state {
+      color: #ffca86;
+      overflow-wrap: anywhere;
+    }
+    #saveLink {
+      display: block;
+      margin-top: 8px;
+    }
+    progress {
+      width: 100%;
+      accent-color: #ffba71;
+    }
+    .row {
+      margin-top: 10px;
+    }
+    body[data-busy] main,
+    body[data-busy] header {
+      pointer-events: none;
+    }
+    #bottom {
+      position: sticky;
+      bottom: 0;
+      background: #10111af7;
+      padding: 8px 4px;
+    }
+    #bottom p {
+      margin: 0;
+    }
+    button:disabled {
+      opacity: 0.6;
+    }
+    @media (max-width: 900px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      body {
+        padding: 0 12px;
+      }
+      header {
+        gap: 7px;
+      }
+      h1 {
+        min-width: 70%;
+      }
+    }
+  </style>
+  <header>
+    <i>▶</i>
+    <h1>AI Cartoon Studio <small> / V2</small></h1>
+    <a href="/classic">Classic</a><button id="open">Open</button
+    ><input type="file" accept=".json" id="file" hidden /><button id="save">
+      Save project</button
+    ><button class="primary" id="export">Export MP4</button>
+  </header>
+  <main>
+    <div>
+      <article>
+        <h2>Describe your episode</h2>
+        <select id="mode">
+          <option value="offline">Offline · action prompt</option>
+          <option value="ai">AI · short story</option>
+          <option value="episode">AI · 8-minute story</option>
+          <option value="sample">8-minute example · Borrowed Time</option>
+          <option value="script">Script · one shot per line</option>
+        </select>
+        <textarea id="idea" rows="3" aria-label="Story prompt">
+A hero runs through the forest, greets Asha on a rooftop, then they high five at sunset.</textarea>
+        <small id="hint"></small>
+        <div class="row">
+          <button id="plan">Build storyboard</button
+          ><button class="primary" id="make">Create video ↗</button>
+        </div>
+      </article>
+      <article>
+        <canvas width="1280" height="720" id="screen"></canvas>
+        <nav>
+          <button id="play">▶ Play</button
+          ><input
+            aria-label="Seek"
+            id="seek"
+            class="grow"
+            type="range"
+            min="0"
+            value="0"
+          /><small id="time"></small>
+        </nav>
+        <div class="row">
+          <select id="voice">
+            <option value="en">System English</option>
+            <option value="neural">Piper English</option>
+            <option value="hi">System Hindi</option>
+            <option value="silent">No voice</option></select
+          ><select id="format">
+            <option>720p</option>
+            <option>1080p</option>
+            <option>720p vertical</option>
+            <option>1080p vertical</option></select
+          ><select id="fps">
+            <option>12</option>
+            <option>24</option></select
+          ><small>fps</small>
+        </div>
+        <div class="row">
+          <label><input id="captions" type="checkbox" checked /> Captions</label
+          ><label><input id="long" type="checkbox" /> Fit to 8 minutes</label
+          ><button id="still">PNG frame</button>
+        </div>
+        <p id="devices"></p>
+        <details>
+          <summary>Local AI settings</summary>
+          <p>Ollama model <input id="model" value="qwen2.5:3b" size="15" /></p>
+          <small
+            >Start Ollama locally before using either AI mode. Building a new
+            storyboard replaces your edits. Save a project first.</small
+          >
+        </details>
+      </article>
+    </div>
+    <aside>
+      <nav>
+        <h2 class="grow" id="number">Storyboard</h2>
+        <button id="add">+ Shot</button><button id="remove">Delete</button>
+      </nav>
+      <div id="rail"></div>
+      <label
+        >Spoken line<textarea id="words" maxlength="400" rows="3"></textarea>
+      </label>
+      <div class="grid" id="fields"></div>
+      <div class="row">
+        <button id="prev">← Previous</button><button id="next">Next →</button
+        ><button id="shuffle">Vary set</button>
+      </div>
+      <p>
+        Choose a second actor for a conversation or a shared action. Fight uses
+        a stone monster. The speaker controls whose mouth moves. Both roles use
+        the selected voice.
+      </p>
+      <details>
+        <summary>Browse the cast</summary>
+        <canvas
+          id="gallery"
+          width="800"
+          height="1200"
+          style="max-height: none; margin-top: 12px"
+        ></canvas>
+      </details>
+    </aside>
+  </main>
+  <div id="bottom">
+    <p id="state" role="status"></p>
+    <progress value="0" id="progress"></progress><a id="saveLink"></a>
+  </div>
+  <script src="/primitives.js"></script>
+  <script src="/action.js"></script>
+  <script src="/stage.js"></script>
+  <script src="/story.js"></script>
+  <script src="/editor.js"></script>
+</html>

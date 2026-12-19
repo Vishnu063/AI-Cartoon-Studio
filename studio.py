@@ -1,3 +1,4 @@
+import production
 """Local, single-user animation renderer. Python standard library + FFmpeg."""
 import array, json, math, os, shutil, subprocess, sys, tempfile, wave, webbrowser
 from pathlib import Path
@@ -95,9 +96,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b)
     def do_GET(self):
         if self.headers.get('Host')!=ORIGIN[7:]: return self.send_error(403)
+        if self.path=='/capabilities':
+            return self.send(json.dumps(dict(neural=production.MODEL.exists() and Path(str(production.MODEL)+'.json').exists() and __import__('importlib.util').util.find_spec('piper_tts') is not None,sync=bool(shutil.which('rhubarb')))).encode())
+        if self.path in ('/stage.js','/story.js','/primitives.js','/editor.js','/episode.txt'):
+            return self.send((ROOT/self.path[1:]).read_bytes(),'text/javascript; charset=utf-8' if self.path.endswith('js') else 'text/plain; charset=utf-8')
+        if self.path=='/':return self.send((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/action.js': return self.send((ROOT/'action.js').read_bytes(),'text/javascript; charset=utf-8')
         if self.path=='/cast.png': return self.send((ROOT/'cast.png').read_bytes(),'image/png')
-        if self.path=='/': return self.send((ROOT/'index.html').read_bytes(),'text/html; charset=utf-8')
+        if self.path=='/classic': return self.send((ROOT/'index.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/track' and Path('track.wav').exists(): return self.send(Path('track.wav').read_bytes(),'audio/wav')
         self.send_error(404)
     def do_POST(self):
@@ -108,18 +114,26 @@ class Handler(BaseHTTPRequestHandler):
             if n>16000000: raise ValueError('Batch too large')
             raw=self.rfile.read(n)
             val={}
-            if self.path=='/draft': val=draft(json.loads(raw))
+            if self.path=='/plan': val=production.write_story(json.loads(raw))
+            elif self.path=='/speech': val=production.prepare(json.loads(raw))
+            elif self.path=='/draft': val=draft(json.loads(raw))
             elif self.path=='/audio': val=narrate(json.loads(raw))
             elif self.path=='/begin':
                 if proc and proc.poll() is None:
                     proc.kill()
                     proc.wait()
-                proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','image2pipe','-framerate',str(FPS),'-vcodec','mjpeg','-i','-','-i','track.wav','-c:v','libx264','-preset','veryfast','-threads','3','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart','film.mp4'],stdin=subprocess.PIPE)
+                rate=12 if raw==b'12' else FPS
+                proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','image2pipe','-framerate',str(rate),'-vcodec','mjpeg','-i','-','-i','track.wav','-c:v','libx264','-preset','veryfast','-threads','3','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart','film.mp4'],stdin=subprocess.PIPE)
             elif self.path=='/frames': proc.stdin.write(raw)
             elif self.path=='/finish':
                 proc.stdin.close()
                 if proc.wait(timeout=90): raise ValueError('Encoding failed')
-                return self.send(Path('film.mp4').read_bytes(),'video/mp4')
+                self.send_response(200)
+                self.send_header('Content-Length',str(Path('film.mp4').stat().st_size))
+                self.send_header('Content-Type','video/mp4')
+                self.end_headers()
+                with open('film.mp4','rb') as movie: shutil.copyfileobj(movie,self.wfile)
+                return
             else: return self.send_error(404)
             self.send(json.dumps(val).encode())
         except Exception as e:

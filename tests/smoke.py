@@ -8,7 +8,7 @@ with sync_playwright() as p, TemporaryDirectory() as tmp:
     page=browser.new_page()
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
-    page.goto('http://127.0.0.1:8765')
+    page.goto('http://127.0.0.1:8765/classic')
     page.click('#cast')
     assert page.evaluate("document.querySelector('#atlas img').naturalWidth>0")
     page.keyboard.press('Escape')

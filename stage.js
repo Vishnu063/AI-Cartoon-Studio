@@ -1,0 +1,689 @@
+// Hand targets in pelvis coordinates, then torso angle, knee dip, movement and prop.
+const actions = {};
+for (const row of `check watch|-2 -55 26 -62 9 0 0 watch
+reach|-38 4 119 -76 13
+press|9 -47 40 -44 8 0 0 watch
+sprint|-91 -48 88 -94 23 0 4
+catch|72 -32 83 -69 -7 18 0 ball
+inspect|-11 -66 30 -87 10 0 0 watch
+pace|-74 -34 36 -87 -4 0 1
+freeze|-80 -70 95 -66 -12 12
+pull|34 -45 78 -58 -19 23
+explain|-65 -50 86 -89 4
+point|-47 -4 126 -91 5
+touch face|-44 -7 10 -112 8
+read|4 -46 60 -43 9 0 0 book
+show|-50 -24 91 -80 1 0 0 photo
+lean|-20 -10 50 -13 27
+knock|-39 -1 92 -117 10
+offer|39 -43 104 -43 7 0 0 watch
+listen|-51 -2 48 -124 -6
+question|-93 -63 92 -63 1
+step back|-88 -41 75 -89 -17 0 -1
+lower head|-35 8 38 8 15
+hurry|-75 -64 79 -69 14 0 3
+shield|-12 -132 40 -143 8 33
+clench|-63 -42 66 -42 -4 9
+hesitate|-36 -8 44 -51 -9 0 0 watch
+throw|-78 -23 130 -104 20 15 0 watch
+face off|-42 -27 44 -18 13 12
+count|-35 -6 60 -110 -5
+ask|-37 -3 88 -48 6
+kneel|9 22 48 38 13 65
+look up|-52 2 50 1 -13
+trace|-30 5 111 -35 16
+push|96 -50 107 -93 19 20
+study|-15 -35 16 -103 17
+signal|-60 -13 75 -170 -4
+turn|-12 -34 82 -96 9 14 0 wheel
+strain|58 -16 96 -61 21 31 0 wheel
+shake head|-50 -18 55 -19 -1
+call|-37 -21 40 -111 3 0 0 phone
+beckon|-38 -7 80 -127 5
+brace|49 -5 79 -51 19 42 0 wheel
+lift|-55 -163 54 -161 -7 14
+cheer|-82 -142 80 -148 0 -14
+nod|-49 3 46 5 5
+wave|-40 4 85 -151 3
+greet|-31 -31 86 -104 -2
+hug|76 -70 85 -45 12
+smile|-55 -17 49 -29 0
+walk|-60 2 63 -2 5 0 1
+run|-88 -52 80 -85 17 0 3
+jump|-90 -129 87 -140 5 -78 2
+draw|-55 -30 71 -73 -5 0 0 sword
+fight|-70 -65 93 -75 16 18 0 sword
+talk|-38 -6 66 -43 1
+gasp|-27 -102 39 -104 -12
+punch|-12 -78 130 -71 18 19
+block|-5 -116 33 -120 -13 29
+kick|-92 -48 57 -98 -21 0 5
+duck|-43 -92 41 -100 36 71
+dodge|-91 0 63 -42 -31 30
+bow|-19 -61 40 -61 42
+salute|-40 0 35 -145 0
+clap|26 -69 35 -71 -2
+dance|-94 -118 96 -28 -12 -8 2
+spin|-124 -81 124 -81 0 0 6
+fly|-42 6 45 -186 59 -47
+land|-71 -9 68 33 40 62
+crouch|-57 3 73 6 27 51
+sit|-10 18 56 13 4 50
+stand|-43 4 43 4 0
+sleep|-21 -104 -3 -118 -16 48
+stretch|-29 -184 26 -184 -11
+yawn|-37 -14 27 -107 -16
+laugh|-16 -42 17 -39 -18
+cry|-21 -125 32 -126 19
+sigh|-59 0 60 2 16 10
+think|-8 -43 21 -99 6
+shrug|-104 -61 99 -65 -7 8
+pray|1 -89 11 -89 19
+whisper|-40 2 50 -105 22
+shout|-19 -97 60 -102 -11
+cover ears|-40 -122 51 -122 8 10
+cover eyes|-12 -124 31 -124 3
+stumble|-107 -18 98 -72 28 25 1
+tiptoe|-73 -65 83 -48 18 -12 1
+march|-75 -6 89 -110 0 0 2
+skip|-85 -45 93 -68 -7 -22 2
+climb|-40 -113 49 -179 11 0 7
+swim|-118 -69 114 -98 75 -30 3
+crawl|-38 36 106 18 59 68 1
+slide|-78 -23 102 -34 -35 50 2
+float|-86 -3 82 -9 -3 -36
+sneak|-58 -30 96 -51 22 36 1
+chase|-111 -45 101 -95 27 0 4
+guard|-4 -96 66 -100 8 25
+lunge|-102 -39 115 -78 26 34 0 sword
+slash|-74 -5 104 -46 22 28 0 sword
+parry|-26 -33 70 -114 -17 15 0 sword
+charge|-101 -56 95 -64 19 9 3 sword
+raise sword|-40 -14 62 -162 -9 0 0 sword
+cast spell|-110 -119 123 -84 0 10 0 spark
+heal|10 -41 55 -61 14 24 0 spark
+catch ball|43 -86 78 -87 -8 8 0 ball
+toss|-56 -12 89 -111 9 0 0 ball
+bounce|-46 -24 74 -31 13 10 0 ball
+hold book|2 -34 37 -33 -2 0 0 book
+take photo|24 -118 65 -115 -3 0 0 phone
+text|-6 -46 30 -57 14 0 0 phone
+high five|-37 -15 99 -146 7
+handshake|-47 -4 111 -46 4
+pass|-4 -17 113 -55 6 0 0 ball
+receive|67 -48 89 -60 5 12
+help up|-71 -21 84 17 30 26
+argue|-64 -6 106 -110 14
+listen closely|-22 -2 49 -130 25
+celebrate|-69 -164 61 -176 6 -41 2`.split("\n")) {
+  const [name, params] = row.split("|");
+  actions[name] = params.split(" ").map((x) => (isNaN(x) ? x : Number(x)));
+}
+const people = [
+  "Hero",
+  ..."Asha Riya Neel Kabir Tara Dev Mira Isha Arjun Zoya Ayaan Noor Nila Rohan Kiran Sana Vihaan Meera Vikram Priya Adi Leela Veena Jai Om Pari Sam Anya Sid Ravi".split(
+    " ",
+  ),
+];
+const moods =
+  "happy serious worried afraid surprised excited angry confused curious sad focused determined relieved hopeful shocked".split(
+    " ",
+  );
+const places =
+  "station home street school office tower basement forest ridge rooftop hospital mall elevator stairs park night".split(
+    " ",
+  );
+const cameras = ["wide", "push", "track", "close", "reverse", "pull", "low"];
+const colors = [
+  "#18aeaa",
+  "#fa7352",
+  "#846cdb",
+  "#3481c3",
+  "#efad36",
+  "#cf4774",
+  "#23645d",
+  "#ad5342",
+];
+const navy = "#172039";
+function ring(x, y, r, col, w = 4) {
+  c.beginPath();
+  c.arc(x, y, r, 0, PI * 2);
+  c.strokeStyle = col;
+  c.lineWidth = w;
+  c.stroke();
+}
+function item(k, t, u, a) {
+  if (k === "sword")
+    return pose(
+      0,
+      0,
+      a === "raise sword"
+        ? -1.46
+        : a === "draw"
+          ? 1 - 2.1 * Math.min(1, u * 2)
+          : -0.61 + 0.93 * sin(t * 6),
+      () => {
+        c.scale(0.67, 0.67);
+        blade(t);
+      },
+    );
+  if (k === "watch" || k === "spark") {
+    glow(0, 0, 62);
+    dot(0, 0, 19, brass);
+    dot(0, 0, 15, navy);
+    line(0, 0, 6, -11, 3, "white");
+    line(0, 0, -8, 1, 3, "white");
+  }
+  if (k === "ball") {
+    dot(0, 0, 22, navy);
+    dot(0, 0, 19, "#ee473c");
+    dot(-6, -8, 5, "#ffb797");
+  }
+  if (k === "wheel") {
+    ring(-34, 21, 58, brass, 9);
+    for (let i = 0; i < 6; i++)
+      line(
+        -34,
+        21,
+        -34 + cos(t + (i * PI) / 3) * 55,
+        21 + sin(t + (i * PI) / 3) * 55,
+        5,
+        brass,
+      );
+  }
+  if (["photo", "book", "phone"].includes(k)) {
+    let w = k === "phone" ? 16 : 34;
+    rect(-w, -32, w * 2, 62, 5, navy);
+    rect(-w + 4, -28, w * 2 - 8, 50, 2, k === "book" ? "#b64640" : "#b4f5f8");
+    if (k === "photo") {
+      dot(0, -9, 12, "#995339");
+      rect(-15, 3, 30, 16, 4, colors[0]);
+    }
+  }
+}
+function face(id, t, m, v, a) {
+  let tone = ["#e9a469", "#b96844", "#854634", "#ffc38c", "#d88251"][id % 5],
+    hair = [navy, "#4a2a38", "#231932", "#734334", "#3f3054", "#333b53"][
+      id % 6
+    ],
+    style = id % 6;
+  let sad = ["sad", "afraid", "worried", "confused"].includes(m),
+    mad = ["angry", "focused", "determined"].includes(m),
+    joy = ["happy", "excited", "relieved", "hopeful"].includes(m),
+    big = ["shocked", "surprised", "afraid"].includes(m);
+  if (style === 1 || style === 4) rect(-56, -37, 106, 116, 39, hair);
+  if (style === 2) dot(-26, -52, 26, hair);
+  dot(0, 0, 55, navy);
+  dot(0, 0, 51, tone);
+  dot(-49, 5, 12, tone);
+  if (!id) {
+    shape(
+      [
+        -46, 4, -77, -13, -55, -22, -77, -50, -34, -41, -46, -74, -4, -55, 37,
+        -76, 27, -51, 75, -53, 43, -32, 62, -16, 24, -22, 11, -5, 8, -32, -34,
+        -6, -28, -23,
+      ],
+      navy,
+    );
+    shape(
+      [7, -56, 34, -66, 22, -48, 46, -42, 16, -12, 18, -32, -5, -21],
+      scarf,
+      null,
+    );
+  } else {
+    oval(-4, -33, 54, 31, hair);
+    oval(-41, -11, 14, 34, hair);
+    if (style === 3)
+      for (let i = 0; i < 6; i++)
+        dot(i * 17 - 45, -47 + 8 * sin(i * 2), 19, hair);
+    if (style === 4) line(-41, -48, 30, -53, 10, colors[id % 8]);
+    if (style === 5) {
+      rect(-60, -64, 107, 40, 18, colors[id % 8]);
+      rect(-27, -38, 105, 12, 6, navy);
+    }
+    if (style === 0)
+      shape(
+        [-52, -25, -68, -61, -21, -47, 10, -80, 14, -56, 53, -73, 35, -22],
+        hair,
+      );
+  }
+  for (let d of [-1, 1]) {
+    let x = 10 + d * 20,
+      y = 3;
+    if (sin(t * 3 + id) > 0.987 || a === "sleep" || a === "laugh")
+      line(x - 9, y, x + 9, y, 4, navy);
+    else {
+      oval(x, y, 11, big ? 16 : 11, "#fff6db");
+      oval(x + 3, y, 6, big ? 10 : 8, navy);
+      dot(x + 5, y - 3, 2, "white");
+    }
+    let tilt = sad ? 6 : mad ? -6 : 1;
+    line(x - d * 10, -14 - tilt, x + d * 10, -14 + tilt, 5, hair);
+    if (id && id % 4 === 0) ring(x, 3, 17, navy, 3);
+    if (m === "sad" || a === "cry") oval(x, 18 + 10 * (t % 1), 4, 8, "#6be2ff");
+  }
+  let [w, h] = {
+    A: [11, 1],
+    B: [13, 4],
+    C: [13, 8],
+    D: [12, 14],
+    E: [8, 9],
+    F: [5, 6],
+    G: [11, 3],
+    H: [12, 7],
+  }[v] || [0, 0];
+  if (h) {
+    oval(11, 30, w, h, navy);
+    if (h >= 7) oval(11, 30 + h * 0.45, w * 0.62, h * 0.34, "#ff837e");
+    if (["B", "C", "G"].includes(v)) line(3, 28, 19, 28, 3, "#fff");
+  } else if (big) oval(11, 30, 5, 6, navy);
+  else {
+    let y = joy ? 25 : sad ? 33 : 29;
+    line(-1, y, 11, 29, 3, navy);
+    line(11, 29, 23, y, 3, navy);
+  }
+}
+function actor(id, a, t, u, m, v) {
+  let [lx, ly, rx, ry, lean, dip = 0, speed = 0, prop] =
+    actions[a] || actions.talk;
+  let beat = sin(t * (speed === 4 ? 13 : 7)),
+    step = speed ? beat : 0,
+    hop = dip < 0 ? dip * Math.abs(sin(PI * u)) : dip;
+  if (a === "jump") hop = -104 * 4 * u * (1 - u);
+  let lift = hop - (speed ? 9 * Math.abs(step) : 2 * sin(t * 3));
+  oval(0, 1, 83, 11, "#0a112843");
+  c.translate(0, -120 + lift);
+  if (speed === 6) c.scale(cos(t * 4), 1);
+  let shirt = id ? colors[id % 8] : "#13737b",
+    tone = ["#e9a469", "#b96844", "#854634", "#ffc38c", "#d88251"][id % 5];
+  for (let d of [-1, 1]) {
+    let x = d * (35 + step * 57),
+      y =
+        108 -
+        Math.max(0, lift) -
+        (speed ? Math.max(0, cos(t * 7) * d) * 36 : 0);
+    if (speed === 5 && d === 1) {
+      x = 99;
+      y = 25 - 72 * Math.max(0, beat);
+    }
+    let kx = (x + d * 26) * 0.5 + 18 + Math.max(dip, 0) * 0.42,
+      ky = y * 0.5 + 6;
+    line(d * 17, 0, kx, ky, 34, navy);
+    line(kx, ky, x, y, 26, navy);
+    line(kx, ky, x, y, 16, id ? "#485371" : "#f4cf94");
+    rect(x - 18, y - 11, 49, 23, 10, navy);
+    line(x - 12, y + 8, x + 24, y + 8, 4, shirt);
+  }
+  c.rotate(((lean + sin(t * 3) * 3) * PI) / 180);
+  if (!id)
+    shape(
+      [
+        -22,
+        -95,
+        -87,
+        -102,
+        -143,
+        -84 + sin(t * 5) * 12,
+        -105,
+        -61,
+        -58,
+        -74,
+        -25,
+        -66,
+      ],
+      scarf,
+    );
+  if (a === "clap") {
+    rx += 32 * Math.abs(beat);
+    lx -= 32 * Math.abs(beat);
+  }
+  if (["wave", "beckon", "signal", "greet", "high five"].includes(a))
+    rx += 19 * beat;
+  if (speed && speed < 5) {
+    rx += step * 37;
+    lx -= step * 37;
+    ry -= step * 21;
+    ly += step * 21;
+  }
+  if (["punch", "knock", "press", "push", "point", "argue"].includes(a))
+    rx -= 24 * (1 + beat);
+  if (a === "throw" || a === "toss") {
+    ry -= 36 * beat;
+    rx += 30 * beat;
+  }
+  if (a === "turn") {
+    ry += 29 * beat;
+    ly -= 29 * beat;
+  }
+  function arm(d, x, y) {
+    let sx = 31 * d,
+      sy = -72,
+      dist = Math.hypot(x - sx, y - sy) || 1,
+      bend = Math.min(41, Math.sqrt(Math.max(0, 55 ** 2 - dist ** 2 / 4)));
+    let ex = (x + sx) / 2 - ((d * (y - sy)) / dist) * bend,
+      ey = (y + sy) / 2 + ((d * (x - sx)) / dist) * bend;
+    line(sx, sy, ex, ey, 33, navy);
+    line(sx, sy, ex, ey, 25, shirt);
+    line(ex, ey, x, y, 24, navy);
+    line(ex, ey, x, y, 17, id ? tone : brass);
+    dot(x, y, 15, navy);
+    dot(x, y, 11, tone);
+  }
+  arm(-1, lx, ly + 5 * sin(t * 4));
+  rect(-40, -96, 80, 107, 19, navy);
+  rect(-35, -92, 70, 93, 14, shirt);
+  if (id % 3 === 0) {
+    line(-13, -84, 0, -57, 6, "#ffedc1");
+    line(14, -84, 0, -57, 6, "#ffedc1");
+  }
+  if (id % 3 === 1) rect(-34, -52, 68, 14, 0, "#fff0d1");
+  if (id % 3 === 2) line(0, -85, 0, -6, 5, "#fbd58c");
+  if (!id) {
+    star(18, -40, 15, brass);
+    rect(-44, -103, 87, 24, 11, scarf);
+  }
+  pose(
+    a === "shake head" ? sin(t * 7) * 11 : 1,
+    -141,
+    a === "nod"
+      ? 0.22 * sin(t * 7)
+      : a === "lower head"
+        ? 0.35
+        : a === "look up"
+          ? -0.34
+          : 0.05 * sin(t * 2),
+    () => face(id, t, m, v, a),
+  );
+  ry += 6 * sin(t * 4);
+  arm(1, rx, ry);
+  if (prop) {
+    let p = a === "throw" || a === "toss" ? u : 0;
+    pose(
+      rx + p * 159,
+      ry - 370 * p * (1 - p) + (a === "bounce" ? Math.abs(beat) * 113 : 0),
+      0,
+      () => item(prop, t, u, a),
+    );
+  }
+}
+const weather = ["clear", "sunset", "rain", "snow", "midnight"];
+function scenery(s, t, u) {
+  let p = s.place,
+    seed = +s.seed || 0,
+    night = s.sky === "midnight" || p === "night",
+    warm = s.sky === "sunset",
+    indoor = [
+      "home",
+      "school",
+      "tower",
+      "office",
+      "hospital",
+      "basement",
+      "mall",
+      "elevator",
+      "stairs",
+    ].includes(p);
+  let dark = night || p === "basement",
+    a = dark ? "#183052" : warm ? "#bd536a" : "#4178ae",
+    b = dark ? "#62497d" : warm ? "#ffcc7a" : "#afe7dc";
+  let g = c.createLinearGradient(0, 0, 0, 545);
+  g.addColorStop(0, a);
+  g.addColorStop(1, b);
+  rect(-160, -150, 1600, 1050, 0, g);
+  let x = 260 + ((seed * 101) % 720);
+  glow(x, 145, 155);
+  dot(x, 145, 69, night ? "#e3f6ff" : "#fff2b7");
+  for (let i = 0; i < 23; i++) {
+    let x = i * 83 - 182 - u * 49,
+      y = 225 + 99 * sin(seed * 4 + i * 4.5);
+    if (["park", "forest", "ridge"].includes(p)) {
+      shape(
+        [x - 130, 538, x, y, x + 172, 538],
+        dark ? "#202848" : "#578885",
+        null,
+      );
+      if (p !== "ridge") {
+        line(x, 515, x, y + 79, 19, "#294357");
+        dot(x, y + 70, 75, dark ? "#27445c" : "#277268");
+        dot(x - 21, y + 35, 57, dark ? "#365369" : "#479783");
+      }
+    } else {
+      rect(x, y, 79, 370, 2, dark ? "#263455" : warm ? "#845774" : "#406382");
+      for (let j = 0; j < 20; j++)
+        rect(
+          x + 9 + (j % 4) * 17,
+          y + 17 + Math.floor(j / 4) * 35,
+          10,
+          17,
+          2,
+          (i + j + seed) % 4 ? "#b9dce557" : "#ffe292",
+        );
+    }
+  }
+  if (["rain", "snow"].includes(s.sky))
+    for (let i = 0; i < 155; i++) {
+      let y = ((t * (s.sky === "rain" ? 575 : 74) + i * 107) % 650) - 42,
+        x = ((i * 251) % 1470) - y * 0.19;
+      line(x, y, x - 3, y + (s.sky === "rain" ? 23 : 2), 3, "#ffffffa0");
+    }
+  let accent = colors[seed % 8];
+  if (indoor) {
+    rect(-160, -120, 1610, 192, 0, navy);
+    for (let j = -1; j < 6; j++) {
+      let x = j * 310;
+      rect(x, 0, 44, 560, 0, "#243654");
+      rect(x + 5, 70, 9, 410, 0, accent);
+      rect(x, 246, 319, 12, 0, "#304059");
+    }
+    rect(-120, 385, 1560, 182, 0, dark ? "#25304a" : "#496582");
+    rect(-100, 381, 1540, 17, 3, "#fac28a");
+  }
+  rect(
+    -200,
+    519,
+    1700,
+    410,
+    0,
+    dark ? "#1d2440" : indoor ? "#885b5a" : "#324359",
+  );
+  for (let j = -6; j < 7; j++)
+    line(640 + j * 150, 520, 640 + j * 340, 861, 3, "#ffffff20");
+  for (let y of [535, 575, 650, 786]) line(-130, y, 1450, y, 2, "#ffffff1c");
+  if (p === "station" || p === "street") {
+    rect(-140, 450, 1600, 65, 0, navy);
+    rect(-140, 515, 1600, 12, 0, brass);
+    let x = -285 + u * 340;
+    rect(x, 220, 1370, 245, 38, "#d7e2e6");
+    rect(x, 373, 1370, 31, 0, accent);
+    for (let j = 0; j < 10; j++) {
+      rect(x + 28 + j * 130, 252, 110, 97, 12, "#1c3453");
+      rect(x + 34 + j * 130, 259, 94, 52, 8, "#467798");
+    }
+  }
+  if (p === "station") {
+    rect(-120, -70, 1600, 130, 0, navy);
+    line(643, 20, 643, 119, 12, navy);
+    dot(643, 128, 64, navy);
+    dot(643, 128, 54, "#fff0c5");
+    line(643, 128, 624, 161, 6, navy);
+    line(643, 128, 685, 115, 5, navy);
+  }
+  if (p === "rooftop") {
+    for (let i = 0; i < 19; i++) line(i * 81, 385, i * 81, 530, 8, navy);
+    line(-40, 385, 1420, 385, 13, navy);
+  }
+  if (p === "basement" || p === "tower") {
+    for (let i = 0; i < 7; i++) {
+      let x = i * 240 - 85;
+      rect(x, 80, 202, 410, 27, navy);
+      rect(x + 12, 90, 178, 365, 22, "#10637c");
+      for (let j = 0; j < 5; j++) {
+        line(x + 31, 121 + j * 65, x + 170, 121 + j * 65, 19, "#153857");
+        dot(
+          x + 51,
+          121 + j * 65,
+          7,
+          sin(t * 4 + j) > 0 ? "#ff6242" : "#76fcd5",
+        );
+      }
+    }
+    ring(650, 297, 151, brass, 13);
+    for (let i = 0; i < 8; i++)
+      line(
+        650,
+        297,
+        650 + 149 * cos((i * PI) / 4 + t * 0.15),
+        297 + 149 * sin((i * PI) / 4 + t * 0.15),
+        9,
+        brass,
+      );
+  }
+  if (p === "home") {
+    rect(184, 337, 802, 178, 44, navy);
+    rect(197, 349, 776, 132, 36, accent);
+    rect(171, 442, 830, 58, 17, "#e8ae81");
+    for (let x of [267, 765]) rect(x, 361, 137, 83, 18, "#ffdcac");
+  }
+  if (["office", "school"].includes(p)) {
+    rect(128, 93, 672, 279, 8, brass);
+    rect(140, 105, 648, 255, 0, "#235259");
+    for (let i = 0; i < 6; i++)
+      line(184, 157 + i * 30, 315 + 107 * sin(i), 157 + i * 30, 5, "#cfebcf");
+    for (let j = 0; j < 4; j++) {
+      rect(862 + j * 67, 127, 51, 350, 4, colors[(seed + j) % 8]);
+      rect(872 + j * 67, 207, 31, 104, 3, "#ffe0b4");
+    }
+  }
+  if (p === "hospital") {
+    rect(185, 102, 192, 179, 26, "#eaf6ef");
+    rect(259, 120, 43, 136, 4, "#ec504e");
+    rect(211, 167, 137, 43, 4, "#ec504e");
+  }
+  if (p === "elevator" || p === "mall") {
+    for (let i = 0; i < 3; i++) {
+      rect(i * 420 + 38, 78, 350, 437, 10, navy);
+      rect(i * 420 + 53, 97, 319, 413, 2, p === "mall" ? accent : "#82a8be");
+      line(i * 420 + 211, 100, i * 420 + 211, 511, 7, navy);
+      dot(i * 420 + 365, 266, 7, brass);
+    }
+  }
+  if (p === "stairs")
+    for (let i = 0; i < 12; i++)
+      rect(i * 103, 480 - i * 31, 124, 36, 4, "#ffcc91");
+  if (["park", "forest"].includes(p))
+    for (let i = 0; i < 28; i++)
+      dot(i * 51, 495 + 16 * sin(i + seed), 35, "#19474c");
+}
+function shot(s, local, info) {
+  let u = local / info.frames,
+    t = local / 24,
+    tall = cv.height > cv.width,
+    w = tall ? 405 : 1280,
+    duo = s.other !== "none",
+    fight = s.action === "fight";
+  c.setTransform(cv.width / w, 0, 0, cv.height / 720, 0, 0);
+  c.save();
+  c.translate(w / 2, 360);
+  let z =
+    {
+      wide: 1,
+      push: 1 + 0.21 * u,
+      pull: 1.21 - 0.21 * u,
+      close: 1.43,
+      low: 1.14,
+    }[s.camera] || 1.05;
+  c.scale(z, z);
+  c.translate(
+    -640 + (s.camera === "track" ? (u - 0.5) * (tall ? 26 : 190) : 0),
+    s.camera === "close" ? -302 : -360,
+  );
+  scenery(s, t, u);
+  let a = s.action,
+    link = ["handshake", "high five", "pass", "hug", "help up"].includes(a),
+    space = a === "hug" ? 69 : link ? 109 : 197;
+  let scale = tall ? (duo || fight ? 0.51 : 0.85) : 1.23;
+  let moving = [
+    "sprint",
+    "run",
+    "hurry",
+    "walk",
+    "pace",
+    "chase",
+    "step back",
+  ].includes(a);
+  let drift = moving
+    ? (u - 0.5) * (tall ? 85 : 235) * (a === "step back" ? -1 : 1)
+    : 0;
+  let partner = duo || fight;
+  pose(640, 556, 0, () => {
+    c.scale(scale, scale);
+    if (s.camera === "reverse") c.scale(-1, 1);
+    if (fight) beast(174, 0, t, Math.max(0, cos(t * 6)) ** 9);
+    else if (duo)
+      pose(space, 0, 0, () => {
+        c.scale(-1, 1);
+        actor(
+          people.indexOf(s.other),
+          link
+            ? a === "pass"
+              ? "receive"
+              : a === "help up"
+                ? "kneel"
+                : a
+            : s.reply,
+          t + 0.19,
+          u,
+          s.reaction,
+          s.speaker === "other" ? info.mouth[local] : "X",
+        );
+      });
+    pose((partner ? -space : 0) + drift, 0, 0, () =>
+      actor(
+        people.indexOf(s.person),
+        a,
+        t,
+        u,
+        s.mood,
+        s.speaker === "lead" ? info.mouth[local] : "X",
+      ),
+    );
+    if (a === "pass" && duo)
+      pose(-18 + 36 * u, -176 - 30 * sin(PI * u), 0, () =>
+        item("ball", t, u, ""),
+      );
+  });
+  c.restore();
+  if (!by("captions").checked) return;
+  c.font = "bold " + (tall ? 22 : 32) + "px sans-serif";
+  c.textAlign = "center";
+  let groups = [],
+    str = "",
+    limit = w * 0.83;
+  for (let word of s.text.split(/\s+/)) {
+    if (str && c.measureText(str + " " + word).width > limit) {
+      groups.push(str);
+      str = "";
+    }
+    str = (str + " " + word).trim();
+  }
+  groups.push(str);
+  let start = Math.floor(u * Math.ceil(groups.length / 2)) * 2;
+  let lines = groups.slice(start, start + 2),
+    dy = tall ? 30 : 41;
+  let len = Math.min(
+    limit,
+    Math.max(...lines.map((x) => c.measureText(x).width)),
+  );
+  rect(
+    (w - len) / 2 - 15,
+    676 - lines.length * dy,
+    len + 30,
+    lines.length * dy + 20,
+    13,
+    "#0e162ce8",
+  );
+  lines.forEach((x, j) => {
+    c.fillStyle = "#fff7df";
+    c.fillText(x, w / 2, 674 - (lines.length - 1 - j) * dy, limit);
+  });
+}
