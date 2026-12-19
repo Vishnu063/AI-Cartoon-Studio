@@ -40,6 +40,8 @@ if (v3) {
     place: sets,
     camera: angles,
     prop: props,
+    handsetMotion: ["hold", "raise", "lower"],
+    call: ["auto", "none", "lead receiver", "other receiver", "lead mobile", "other mobile"],
     crowd: ["0", "3", "8", "12", "18"],
     castVoice: casting,
     delivery: ["natural", "gentle", "urgent"],
@@ -49,6 +51,8 @@ if (v3) {
   });
   labels.push(
     "Prop or insert",
+    "Phone movement",
+    "Who holds the phone",
     "Background actors",
     "Kokoro voice",
     "Delivery",
@@ -109,6 +113,10 @@ function options() {
     el.onchange = () => {
       halt();
       scenes[index][k] = el.value;
+      if (v3 && k === "call" && el.value.startsWith("other ") && scenes[index].other === "none") {
+        scenes[index].other = scenes[index].person === "Orange hat" ? "Blue cap" : "Orange hat";
+        by("other").value = scenes[index].other;
+      }
       if (v3 && ["castVoice", "effect", "pause", "delivery"].includes(k)) {
         reset(index);
         return;
@@ -221,7 +229,7 @@ function parse(text, script) {
     classroom: "school",
     house: "home",
   };
-  const parts = script
+  const parts = script || (v3 && /^(kid|child|dad|father|parent|narrator|lead|other):/im.test(text))
     ? text.split(/\n/)
     : text.split(/[,;.!\n]|\b(?:then|and)\b/i);
   let lead = "Hero";
@@ -250,7 +258,7 @@ function parse(text, script) {
         [...choices.action].sort((a, b) => b.length - a.length),
         str,
       );
-      if (action) found = true;
+      if (action || (v3 && /\b(phone|call|receiver|mobile|answers?|hangs? up|dad:|kid:|father:|child:|parent:|lead:|other:|narrator:)/i.test(text))) found = true;
       if (!action && !script && /^(they|he|she|a|the)$/.test(str)) return null;
       if (!other || other === "none")
         if (
@@ -259,6 +267,7 @@ function parse(text, script) {
           other = "Asha";
       return scene(
         {
+          ...(v3 ? { speaker: "narrator" } : {}),
           person: lead,
           place,
           other,
@@ -286,7 +295,7 @@ const hints = {
     "Local Ollama writes eight connected chapters. Allow time for model inference.",
   film: "An editable script. Choose Kokoro for separate character voices.",
   sample: "A complete 48-shot story. No language model needed.",
-  script: "Paste one spoken line per shot. Up to 120 shots.",
+  script: v3 ? "One line per shot. Use Narrator:, Kid:, Dad: or Lead: to assign voices. Labels are never spoken." : "Paste one spoken line per shot. Up to 120 shots.",
 };
 by("mode").onchange = () => {
   let m = by("mode").value;
@@ -319,7 +328,7 @@ async function plan() {
         model: by("model").value,
         long: m === "episode",
         voice: by("voice").value,
-        places: places.join(", "),
+        places: (v3 ? sets : places).join(", "),
         actions: choices.action.join(", "),
       })
     ).map((s, i) =>
@@ -336,6 +345,8 @@ async function plan() {
 }
 async function prepare() {
   if (audio) return;
+  if (v3 && by("voice").value === "kokoro" && by("voice").querySelector("[value=kokoro]").disabled)
+    throw Error("Run bash setup-v3.sh and restart to use the One Call Back voices.");
   message(
     "Generating speech and mouth shapes locally. Long episodes may take several minutes.",
   );
@@ -436,6 +447,15 @@ by("words").oninput = (e) => {
   reset(index);
   e.target.setSelectionRange(pos, pos);
 };
+const voiceKey = "cartoon-studio-v3-voice";
+let voiceChosen = false;
+function savedVoice() {
+  try { return localStorage.getItem(voiceKey); } catch { return null; }
+}
+if (v3) by("voice").addEventListener("change", () => {
+  voiceChosen = true;
+  try { localStorage.setItem(voiceKey, by("voice").value); } catch {}
+});
 by("plan").onclick = () => work(plan);
 by("make").onclick = () =>
   work(async () => {
@@ -497,6 +517,8 @@ by("file").onchange = (e) =>
     e.target.value = "";
     if (!Array.isArray(v.scenes) || !v.scenes.length || v.scenes.length > 120)
       throw Error("Invalid storyboard");
+    if (v3 && v.voice === "kokoro" && by("voice").querySelector("[value=kokoro]").disabled)
+      throw Error("This storyboard requires Kokoro. Run bash setup-v3.sh and restart.");
     scenes = v.scenes.map(v3 ? enrich : scene);
     if (v3) {
       by("title").value = v.title || "New episode";
@@ -504,6 +526,7 @@ by("file").onchange = (e) =>
       if (["Wonder", "Pulse", "Quiet", "Off"].includes(v.score))
         by("score").value = v.score;
     }
+    if (v3 && v.voice) voiceChosen = true;
     for (let k of ["format", "voice", "fps"])
       if ([...by(k).options].some((o) => o.value === v[k] && !o.disabled))
         by(k).value = v[k];
@@ -543,7 +566,7 @@ fetch("/capabilities")
   .then((r) => r.json())
   .then((d) => {
     by("voice").options[1].disabled = !d.neural;
-    if (d.neural) by("voice").value = "neural";
+    if (!v3 && d.neural) by("voice").value = "neural";
     by("devices").textContent =
       (d.neural
         ? "Piper installed"
@@ -552,13 +575,18 @@ fetch("/capabilities")
       (d.sync ? "Rhubarb lip sync" : "Amplitude mouth animation");
     if (v3) {
       by("voice").querySelector("[value=kokoro]").disabled = !d.kokoro;
-      if (d.kokoro) by("voice").value = "kokoro";
+      const preferred = savedVoice() || (d.kokoro ? "kokoro" : d.neural ? "neural" : "en");
+      if (!voiceChosen && [...by("voice").options].some(o => o.value === preferred)) {
+        by("voice").value = preferred;
+        if (preferred === "kokoro" && !d.kokoro)
+          message("Saved Kokoro voice unavailable. Run bash setup-v3.sh or explicitly select another voice.");
+      }
       by("devices").textContent =
         (!d.mixer
           ? "Run bash setup-v3.sh for the mixer or use V2."
           : d.kokoro
             ? "Kokoro available"
-            : "System voices · install Kokoro for multiple voices") +
+            : "For One Call Back voices, run bash setup-v3.sh and restart") +
         " / " +
         (d.sync ? "Rhubarb" : "Amplitude sync") +
         " / 48 kHz stereo";

@@ -12,6 +12,19 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     q.wait_for_function("by('devices').textContent.length>0")
     print(q.inner_text("#devices"), flush=True)
     assert q.evaluate("scenes[1].effect==='ring' && scenes[2].prop==='receiver'")
+    assert q.evaluate("""() => {
+        const a = direct(parse([
+          'Narrator: Dad answers his mobile.',
+          'Dad: Hello?',
+          'Kid: Can you hear me?',
+          'Narrator: Dad hangs up.',
+          'Narrator: The room goes quiet.'
+        ].join(String.fromCharCode(10)), true));
+        return a[0].handsetMotion === 'raise' && a[1].text === 'Hello?' &&
+          a[1].castVoice === 'Parent' && a[2].castVoice === 'Bright' &&
+          a[2].call === 'other mobile' && a[3].handsetMotion === 'lower' &&
+          a[4].call === 'none';
+    }""")
     q.select_option("#mode", "film")
     q.click("#plan")
     q.wait_for_function("scenes.length===43")

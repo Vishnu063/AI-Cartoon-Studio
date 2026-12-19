@@ -69,6 +69,23 @@ def synth(text, mode, role, speed, sync):
     return v.astype("float32"), cues
 
 
+def soften_sibilance(voice):
+    """Reduce brief, loud high-frequency bursts before music and effects."""
+    import numpy as np
+    from scipy.signal import butter, sosfiltfilt
+    from scipy.ndimage import gaussian_filter1d, maximum_filter1d
+
+    block = RATE // 100
+    if len(voice) < block:
+        return voice
+    high = sosfiltfilt(butter(2, 5450, fs=RATE, btype="highpass", output="sos"), voice)
+    padded = np.pad(high, (0, -len(high) % block))
+    rms = np.sqrt(np.mean(padded.reshape(-1, block) ** 2, axis=1))
+    gain = np.clip((0.032 / (maximum_filter1d(rms, 3) + 1e-5)) ** 0.61, 0.45, 1)
+    smooth = np.repeat(gaussian_filter1d(gain, 1.2), block)[:len(voice)]
+    return voice + high * (smooth - 1)
+
+
 def arrange(s, voice, index, music, fx):
     import numpy as np
     from scipy.signal import butter, sosfilt
@@ -158,6 +175,7 @@ def arrange(s, voice, index, music, fx):
         voice = 0.4 * voice + 0.7 * sosfilt(
             butter(2, [210, 5100], fs=RATE, btype="bandpass", output="sos"), voice
         )
+    voice = soften_sibilance(voice)
     envelope = np.sqrt(np.mean(voice.reshape(-1, 1600) ** 2, axis=1))
     duck = np.convolve(np.clip(envelope * 11, 0, 1), np.ones(9) / 9, "same")
     mix *= np.repeat(1 - 0.45 * duck, 1600)[:, None]

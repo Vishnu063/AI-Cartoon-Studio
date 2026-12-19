@@ -284,7 +284,7 @@ function face(id, t, m, v, a) {
     line(11, 29, 23, y, 3, navy);
   }
 }
-function actor(id, a, t, u, m, v, held = null) {
+function actor(id, a, t, u, m, v, held = null, phoneDrop = 0) {
   const spec = streetCast[id - (people.length - streetCast.length)];
   let [lx, ly, rx, ry, lean, dip = 0, speed = 0, prop] =
     actions[a] || actions.talk;
@@ -435,6 +435,38 @@ function actor(id, a, t, u, m, v, held = null) {
           : 0.05 * sin(t * 2),
     () => (spec ? streetFace(spec, t, m, v, a) : face(id, t, m, v, a)),
   );
+  // Draw the sleeve, device and curled fingers in the same moving head space.
+  if (held === "receiver" || held === "mobile call") {
+    const x = (spec ? 76 : 58) - 1.4 * sin(t * 2) + 23 * sin(phoneDrop * PI);
+    const y = (spec ? -130 : -120) + 2.3 * sin(t * 2) + 84 * phoneDrop;
+    arm(1, x, y);
+    pose(x, y, 0.22 + phoneDrop * 0.82, () => {
+      const glove = spec ? spec.p[0] : tone;
+      const outline = spec ? edge : navy;
+      if (held === "receiver") {
+        // Earpiece and microphone face inward, toward the cheek.
+        path("M-16 -39 Q12 -44 12 -26 L10 16 Q10 31 -18 29 L-19 12 L-4 11 L-3 -22 L-16 -22Z",
+          "#273655", outline, 3);
+        for (const dy of [-31, 21]) {
+          rect(-21, dy-10, 14, 21, 5, outline);
+          rect(-18, dy-7, 6, 15, 3, "#6ef7e7");
+        }
+        line(6,-27,6,-11,3,"#597299");
+      } else {
+        rect(-16,-37,31,59,6,outline);
+        rect(-13,-34,25,53,4,"#425678");
+        rect(-10,-31,10,13,3,outline);
+        dot(-5,-27,2,"#85e6eb");
+        line(8,-30,8,-12,2,"#8399bb");
+      }
+      for (let j=0;j<3;j++) {
+        const h = j*7-6;
+        line(14,h,-3+j*2,h+2,10,outline);
+        line(14,h,-3+j*2,h+2,5.5,glove);
+      }
+    });
+    return;
+  }
   ry += 6 * sin(t * 4);
   arm(1, rx, ry);
   if (

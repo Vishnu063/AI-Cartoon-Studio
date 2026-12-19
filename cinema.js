@@ -377,27 +377,62 @@ function enrich(s, i) {
 function direct(raw) {
   let place = "platform",
     other = "Orange hat",
-    lead = by("leadCast").value;
+    lead = by("leadCast").value,
+    pending = false,
+    active = "none";
+  if (lead === other) other = "Blue cap";
   return raw.map((o, i) => {
     let s = { ...o },
       txt = s.text.toLowerCase();
+    const label = txt.match(/^(kid|child|dad|father|parent|narrator|lead|other):\s*/);
+    if (label) {
+      s.text = s.text.slice(label[0].length).trim();
+      if (!s.text) throw Error("Add dialogue after the speaker label on line " + (i + 1));
+      txt = s.text.toLowerCase();
+      s.speaker = /dad|father|parent|other/.test(label[1]) ? "other"
+        : label[1] === "narrator" ? "narrator" : "lead";
+      if (/kid|child/.test(label[1])) s.castVoice = "Bright";
+    }
     if ((s.person === "Hero" && !txt.includes("hero")) || !s.person)
       s.person = lead;
     if (s.other && s.other !== "none") other = s.other;
     let prop = props.slice(1).find((k) => txt.includes(k)) || "none";
-    if (/picks? up.*(receiver|phone)|calling|phone call/.test(txt))
-      prop = "receiver";
+    const owner = s.speaker === "other" || /\b(dad|father|parent)\s+(picks|answers|holds|calls)/.test(txt) ? "other" : "lead";
+    const before = active;
+    const ringing = /\b(incoming call|(?:phone|mobile|booth) (?:is )?(?:rings|ringing|lights up))/.test(txt);
+    const pickup = /\b(pick(s|ed)? up|answer(s|ed)?|hold(s|ing)?|calls?|calling|phone call)\b/.test(txt);
+    if (/\b(hang(s|ing)? up|hung up|puts? down|line goes dead|call ends?|disconnects?)\b/.test(txt)) {
+      active = "none";
+      prop = "none";
+      pending = false;
+    } else if (pickup && !ringing && (/\b(receiver|phone|mobile|smartphone|calls?|calling)\b/.test(txt) || pending || before !== "none")) {
+      pending = false;
+      const handset = /receiver|landline|booth/.test(txt) ||
+        (place === "phone booth" && !/mobile|smartphone/.test(txt));
+      active = owner + (handset ? " receiver" : " mobile");
+      prop = handset ? "receiver" : "none";
+    } else if (ringing) {
+      pending = true;
+      active = "none";
+      prop = txt.includes("booth") ? "none" : "incoming";
+    }
+    if (choices.call.includes(s.call) && s.call !== "auto") active = s.call;
+    if (active !== "none") pending = false;
     if (/booth.*ring/.test(txt)) prop = "none";
     if (/shooting star/.test(txt)) prop = "meteor";
     if (/cross.*bridge/.test(txt)) prop = "bridge";
-    if (/station|platform|train/.test(txt)) place = "platform";
-    else if (/booth/.test(txt)) place = "phone booth";
+    if (/booth/.test(txt)) place = "phone booth";
+    else if (/station|platform|train/.test(txt)) place = "platform";
     else if (/rooftop|telescope/.test(txt)) place = "observatory";
     else if (/water tower/.test(txt)) place = "water tower";
     else if (/bridge/.test(txt)) place = "crossing";
     else if ((s.place && s.place !== "forest") || txt.includes("forest"))
       place = s.place;
-    const effect = /rings|ringing/.test(txt)
+    if (choices.prop.includes(s.prop)) prop = s.prop;
+    if (prop === "incoming") pending = true;
+    if (active !== "none" && prop === "phone") prop = "none";
+    if (prop === "receiver" && active === "none" && !s.call) active = "lead receiver";
+    const effect = ringing || /rings|ringing/.test(txt)
       ? "ring"
       : /run|sprint/.test(txt)
         ? "footsteps"
@@ -415,12 +450,18 @@ function direct(raw) {
       {
         ...s,
         place,
-        other: who === "other" ? other : s.other || "none",
+        other: who === "other" || active.startsWith("other ") || (before.startsWith("other ") && active === "none") ? other : s.other || "none",
+        call: active === "none" && before !== "none" && /hangs? up|hung up|line goes dead/.test(txt)
+          ? before : active,
+        handsetMotion: active === "none" && before !== "none" ? "lower"
+          : active !== "none" && active !== before ? "raise" : "hold",
         speaker: who,
         castVoice:
+          choices.castVoice.includes(s.castVoice) ? s.castVoice :
           who === "lead" ? "Young" : who === "other" ? "Parent" : "Narrator",
         prop,
         card: s.card || "",
+        delivery: s.delivery || (/!$/.test(txt) ? "urgent" : "natural"),
         camera: "auto",
         effect,
         crowd: /crowd|busy|passengers/.test(txt) ? "8" : "0",
@@ -441,6 +482,8 @@ function framed(s, k, info, num) {
     duo = s.other !== "none",
     fight = s.action === "fight",
     prop = s.prop,
+    call = !s.call || s.call === "auto"
+      ? (prop === "receiver" ? "lead receiver" : "none") : s.call,
     insert = ["incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
   let angle = s.camera;
   if (angle === "auto")
@@ -521,7 +564,7 @@ function framed(s, k, info, num) {
   } else if (s.place === "crossing" || prop === "bridge") bridge(t, u);
   else scenery(s, t, u);
   if (s.place === "phone booth")
-    booth(tall ? 640 : 859, t, prop !== "receiver");
+    booth(tall ? 640 : 859, t, !call.endsWith("receiver"));
   if (sets.indexOf(s.place) < 5 && ["rain", "snow"].includes(s.sky))
     for (let j = 0; j < 120; j++) {
       let x = rand(j) * 1550 - 150,
@@ -596,7 +639,9 @@ function framed(s, k, info, num) {
           }
           c.scale(side, 1);
           let id = people.indexOf(who);
-          let use = lead && prop === "receiver";
+          let use = call.startsWith(lead ? "lead " : "other ");
+          const held = use ? (call.endsWith("mobile") ? "mobile call" : "receiver")
+            : lead && prop !== "receiver" ? prop : null;
           actor(
             id,
             use ? "listen" : a,
@@ -604,9 +649,10 @@ function framed(s, k, info, num) {
             u,
             lead ? s.mood : s.reaction,
             talk ? info.mouth[k] : "X",
-            lead ? prop : null,
+            held,
+            s.handsetMotion === "raise" ? 1 - ease(t / 0.58)
+              : s.handsetMotion === "lower" ? ease((t - 0.32) / 0.76) : 0,
           );
-          if (use) receiver(id >= 31 ? 69 : 54, -120, -0.18, 0.75);
         });
       }
       if (duo && !fight) act(-1);

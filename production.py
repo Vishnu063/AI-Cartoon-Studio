@@ -199,7 +199,7 @@ def write_story(d):
         prompt = f"""Second-person cartoon. Premise: {d['topic'][:500]}. Write ONLY part {part+1} of {count}: {beat}. Prior events: {str(story[-4:])}.
 The protagonist has no name. Return JSON object with key scenes, 6 objects each with text (one 23-word spoken line in {'Hindi' if d['voice']=='hi' else 'English'}), place chosen from {d['places'][:500]}, action from {d['actions'][:1500]}, mood from happy, worried, serious, surprised, sad, angry, hopeful. No stage directions."""
         if d.get('cinematic'):
-            prompt += " Include a speaker field (lead, other or narrator), use a recurring second character, preserve locations and objects between shots and use short dialogue."
+            prompt += " Include a speaker field (lead, other or narrator), use a recurring second character, preserve locations and objects between shots and use short dialogue. The lead is the protagonist, other is the recurring supporting actor. Never speak role labels. For every shot include call (none, lead mobile, other mobile, lead receiver, other receiver). Maintain the same phone holder while listening or speaking until hangup. Use receiver only for a booth or landline. Include castVoice (Narrator for narration, Parent for father, Bright for a child, Young for protagonist), delivery (natural, urgent or gentle) and prop (none, incoming, telescope, timer, dial, meteor, bridge, train, photo, book, ball, watch, wheel, sword or spark). An incoming call is only shown before answering."
             if part + 1 == count:
                 prompt += " End with a payoff that resolves the original premise."
         req = Request(

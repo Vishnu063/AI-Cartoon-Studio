@@ -73,7 +73,8 @@
     "effect": "none",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "handsetMotion": "raise"
   },
   {
     "text": "Choose a date. You have sixty seconds.",
@@ -160,7 +161,7 @@
     "place": "observatory",
     "action": "listen",
     "mood": "worried",
-    "prop": "receiver",
+    "prop": "none",
     "card": "Hello?",
     "camera": "close",
     "pause": "hold",
@@ -168,7 +169,8 @@
     "effect": "phone",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "call": "lead mobile"
   },
   {
     "text": "And there it is.",
@@ -244,7 +246,8 @@
     "effect": "phone",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "call": "other mobile"
   },
   {
     "text": "That's you. You're nine.",
@@ -331,7 +334,7 @@
     "place": "observatory",
     "action": "question",
     "mood": "worried",
-    "prop": "receiver",
+    "prop": "none",
     "card": "",
     "camera": "close",
     "pause": "normal",
@@ -339,7 +342,8 @@
     "effect": "phone",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "call": "lead mobile"
   },
   {
     "text": "Forty seconds left. You tell him everything.",
@@ -407,7 +411,7 @@
     "place": "observatory",
     "action": "listen",
     "mood": "worried",
-    "prop": "receiver",
+    "prop": "none",
     "card": "",
     "camera": "push",
     "pause": "normal",
@@ -415,7 +419,8 @@
     "effect": "none",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "call": "lead mobile"
   },
   {
     "text": "I sold the car last week. To buy my kid a telescope.",
@@ -434,7 +439,8 @@
     "effect": "none",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "call": "lead mobile"
   },
   {
     "text": "Your stomach drops.",
@@ -548,7 +554,8 @@
     "effect": "none",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "call": "other mobile"
   },
   {
     "text": "Now you know who you need to talk to.",
@@ -719,7 +726,9 @@
     "effect": "impact",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "call": "lead receiver",
+    "handsetMotion": "lower"
   },
   {
     "text": "You sprint out of the booth. Same station. Same empty tracks.",
@@ -787,15 +796,17 @@
     "place": "platform",
     "action": "listen",
     "mood": "worried",
-    "prop": "incoming",
-    "card": "Dad",
+    "prop": "none",
+    "card": "",
     "camera": "wide",
     "pause": "normal",
     "delivery": "gentle",
     "effect": "phone",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "call": "lead mobile",
+    "handsetMotion": "raise"
   },
   {
     "text": "Stay where you are. I'll come get you.",
@@ -803,10 +814,10 @@
     "other": "none",
     "speaker": "narrator",
     "castVoice": "Parent",
-    "place": "phone booth",
-    "action": "smile",
+    "place": "platform",
+    "action": "listen",
     "mood": "happy",
-    "prop": "receiver",
+    "prop": "none",
     "card": "",
     "camera": "close",
     "pause": "dramatic",
@@ -814,6 +825,7 @@
     "effect": "phone",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "call": "lead mobile"
   }
 ]

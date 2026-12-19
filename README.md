@@ -1,6 +1,22 @@
-# AI Cartoon Studio V3
+# AI Cartoon Studio V3.1
 
 Make a narrated 2D story on your computer. The studio uses animated vector actors, illustrated sets and an editable timeline. It runs on localhost. No paid API key is required.
+
+## Phone scenes and recurring English voices
+
+Choose **One Call Back · Kokoro English** once after setup. The browser remembers your voice engine at this local address. Kokoro is the default when installed. A saved storyboard keeps its own engine and per-shot voices. System English and Hindi use different voices.
+
+In script mode put one line per shot. For example
+
+```text
+Narrator: Dad answers his mobile.
+Dad: Hello?
+Kid: Did you see the star?
+Dad: I saw it, buddy.
+Narrator: Dad hangs up.
+```
+
+Labels control casting and are removed from speech. Kid and Lead share the lead actor but use different voices. Dad uses the second actor. The planner tracks the phone separately from the speaker. Use **Who holds the phone** and **Phone movement** to fix an inference or select a handset manually. Auto retains the old receiver prop behavior. The local AI planner also accepts structured phone, delivery and voice choices. Review each shot before export, especially for ambiguous pronouns or several simultaneous actions.
 
 ## Start on macOS
 
@@ -32,4 +48,4 @@ Kokoro offers eight English voice presets. Mouth motion follows volume unless Rh
 
 ## Test
 
-Install Playwright in a development environment and run `python -m playwright install chromium`. With the studio running, use `PYTHONPATH=. python tests/planner.py` and `python tests/v3.py`. Set CHROME_PATH to use an existing Chromium executable. The browser test draws all example shots in both orientations and probes a short 1080p export with ffprobe.
+Install Playwright in a development environment and run `python -m playwright install chromium`. With the studio running, use `PYTHONPATH=. python tests/planner.py` and `PYTHONPATH=. python tests/voices.py` for fixture tests, then `python tests/v3.py`. Set CHROME_PATH to use an existing Chromium executable. The browser test draws all example shots in both orientations and probes a short 1080p export with ffprobe.
