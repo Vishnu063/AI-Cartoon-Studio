@@ -1,6 +1,17 @@
-# AI Cartoon Studio V4
+# AI Cartoon Studio V4.1
 
 Make a narrated 2D story on your computer. The studio uses animated vector actors, illustrated sets and an editable timeline. It runs on localhost. No paid API key is required.
+
+## One prompt to MP4
+
+Start the studio, leave **Auto · prompt to video** selected, type your idea and press **Create video**. Keep the tab open. The finished MP4 appears under **Last export** with playback and a download link. The initial format is 1080p at 30 fps.
+
+Try “A child runs into a tall building and waves. His father smiles.”
+
+- Auto checks the local Ollama server for the selected model or a supported installed alternative. For story expansion, install Ollama, run `ollama pull qwen2.5:3b` once and keep Ollama running. Use an idea of up to 500 characters.
+- With no local writer, Auto stages English sentences using built-in locations and action rules. It can miss details and does not invent a complete story. A label below the prompt identifies the planner used.
+- Labelled dialogue bypasses rewriting. Use one line per speaker. For longer AI episodes, select the eight-minute mode.
+- Kokoro provides the English ensemble when installed. Check the selected engine before rendering. System speech will sound different.
 
 ## Before export
 
@@ -56,4 +67,4 @@ Kokoro offers eight English voice presets. Without Rhubarb, mouth shapes are est
 
 ## Test
 
-Install Playwright in a development environment and run `python -m playwright install chromium`. With the studio running, use `PYTHONPATH=. python tests/planner.py` and `PYTHONPATH=. python tests/voices.py` for fixture tests, then `python tests/v3.py`. Set CHROME_PATH to use an existing Chromium executable. The browser test draws all example shots in both orientations and probes a short 1080p export with ffprobe.
+Install Playwright in a development environment and run `python -m playwright install chromium`. With the studio running, use `PYTHONPATH=. python tests/auto.py`, `PYTHONPATH=. python tests/planner.py` and `PYTHONPATH=. python tests/voices.py` for fixture tests, then `python tests/v3.py`. Set CHROME_PATH to use an existing Chromium executable. The browser test draws all example shots in both orientations and probes a short 1080p export with ffprobe.

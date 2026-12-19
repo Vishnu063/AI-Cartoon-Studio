@@ -1,4 +1,4 @@
-import production, soundtrack
+import production, soundtrack, autoplan
 """Local, single-user animation renderer. Python standard library + FFmpeg."""
 import array, json, math, os, shutil, subprocess, sys, tempfile, wave, webbrowser
 from pathlib import Path
@@ -130,6 +130,7 @@ class Handler(BaseHTTPRequestHandler):
                     finally:
                         os.chdir(previous)
                 return self.send(preview, "audio/wav")
+            elif self.path=='/auto': val=autoplan.plan(json.loads(raw))
             elif self.path=='/plan': val=production.write_story(json.loads(raw))
             elif self.path=='/speech': val=production.prepare(json.loads(raw))
             elif self.path=='/draft': val=draft(json.loads(raw))

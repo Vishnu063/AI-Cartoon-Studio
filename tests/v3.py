@@ -34,6 +34,12 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
         return a[0].prop === "turn telescope" && a[1].prop === "scope view" &&
           a[2].child === "lead" && a[2].castVoice === "Parent";
     }""")
+    assert q.input_value("#mode") == "auto"
+    assert q.input_value("#format") == "1080p"
+    q.fill("#idea", "Narrator: A child runs into a building and waves.\nDad: Hello!")
+    q.click("#plan")
+    q.wait_for_function("scenes.length===3 && scenes[2].castVoice==='Parent'")
+    assert q.evaluate("scenes[0].place==='lobby' && scenes[1].other==='Orange hat'")
     q.select_option("#mode", "film")
     q.click("#plan")
     q.wait_for_function("scenes.length===43")
@@ -43,8 +49,8 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     with q.expect_download(timeout=5000) as pic:
         q.click("#poster")
     assert pic.value.suggested_filename == "thumbnail.png"
-    q.select_option("#mode", "offline")
-    q.fill("#idea", "Blue cap runs to a busy station, the phone booth rings.")
+    q.select_option("#mode", "auto")
+    q.fill("#idea", "Narrator: A child waves.\nDad: Hello!")
     with q.expect_download(timeout=180000) as video:
         q.click("#make")
         q.wait_for_function("!busy", timeout=180000)
@@ -61,5 +67,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     assert (v["width"], v["height"], v["r_frame_rate"]) == (1920, 1080, "30/1")
     assert a["channels"] == 2 and a["sample_rate"] == "48000"
     assert abs(float(v["duration"]) - float(a["duration"])) < 0.1
+    assert q.is_visible("#movie")
+    assert q.get_attribute("#movieDownload", "href").startswith("blob:")
     assert not errors, errors
     print("Verified template, thumbnail, Full HD and stereo sync")

@@ -100,6 +100,49 @@ function floor(y, warm = false) {
   for (let j of [14, 49, 109, 213])
     line(-200, y + j, 1600, y + j, 2, "#0a122b80");
 }
+function lobby(t, u, entering) {
+  sky(true, t, 0);
+  rect(-200, -80, 1680, 560, 0, "#80c9fa26");
+  for (let i=-1; i<9; i++) {
+    const x = i * 160;
+    line(x, 0, x, 490, 13, "#1a2946");
+    line(x+6, 0, x+6, 490, 2, "#86b5c8");
+    shape([x+12,120,x+65,120,x+147,380,x+135,380], "#ffffff0c", null);
+  }
+  floor(470);
+  rect(-200,-60,1700,157,0,grad(0,95,"#151f3a","#384a67"));
+  rect(-200,94,1700,14,0,N);
+  for(let x=40;x<1490;x+=205) led(x,59,125,6,"#ffebbc");
+  for(const side of [-1,1]) {
+    const x = 640 + side * 450;
+    rect(x-102,97,204,385,3,"#27364f");
+    rect(x-93,101,180,370,0,grad(98,370,"#60728a","#384557"));
+    rect(x-74,207,148,265,3,N);
+    for (let d of [-1,1]) rect(x+3+(d<0?-69:0),216,65,254,0,grad(216,254,"#96bcca","#53617a"));
+    rect(x-37,162,74,32,8,N);
+    type("▲  1",x,185,19,M);
+    const px=x-side*147;
+    oval(px,486,58,12,"#08133070");
+    for (let j=-2;j<=2;j++) {
+      pose(px,424,j*.38,()=> {
+        line(0,0,0,-68,4,"#265b59");
+        oval(0,-65,14,48,j%2?"#288577":"#48b696");
+      });
+    }
+    path("M"+(px-32)+" 417 h64 l-9 67 h-46 Z","#cf7959",N,4);
+  }
+  const open = entering ? 115*ease(u*3) : 0;
+  for (const side of [-1,1]) {
+    const x=640+side*open+(side<0?-132:0);
+    rect(x,165,132,304,1,"#80daf02b");
+    for (const dx of [0,132]) line(x+dx,165,x+dx,469,6,"#23354a");
+    rect(x,299,132,15,0,"#ffffff55");
+    rect(x+(side<0?114:12),322,6,55,3,"#d3e4e9");
+  }
+  rect(494,130,292,37,6,N);
+  type("L O B B Y",640,156,20,W);
+}
+
 function station(t, u, train = false) {
   sky(false, t, -15 * u);
   rect(-100, 433, 1600, 78, 0, N);
@@ -300,6 +343,7 @@ const sets = [
   "observatory",
   "water tower",
   "crossing",
+  "lobby",
   ...places,
 ];
 const angles = [
@@ -403,6 +447,7 @@ function direct(raw) {
     if (label && label[1] === "lead") child = "none";
     if ((s.person === "Hero" && !txt.includes("hero")) || !s.person)
       s.person = lead;
+    if (s.other === s.person && s.other === "Orange hat") s.other = "Blue cap";
     if (s.other && s.other !== "none") other = s.other;
     let prop = props.slice(1).find((k) => txt.includes(k)) || "none";
     const owner = s.speaker === "other" || /\b(dad|father|parent)\s+(picks|answers|holds|calls)/.test(txt) ? "other" : "lead";
@@ -437,6 +482,9 @@ function direct(raw) {
     else if ((s.place && s.place !== "forest") || txt.includes("forest"))
       place = s.place;
     if (choices.prop.includes(s.prop)) prop = s.prop;
+    if (s.keepSet && sets.includes(s.place)) place = s.place;
+    if (/\b(?:building|lobby|skyscraper)\b/.test(txt) && !/server|basement/.test(txt) &&
+        (place === "tower" || !s.keepSet)) place = "lobby";
     if (["turn telescope", "telescope left"].includes(prop)) place = "observatory";
     if (/\bturn(?:s|ing)?\b.*\btelescope\b/.test(txt) || prop === "turn telescope") {
       prop = "turn telescope";
@@ -588,6 +636,7 @@ function framed(s, k, info, num) {
     }
   } else if (["platform", "phone booth"].includes(s.place))
     station(t, u, prop === "train");
+  else if (s.place === "lobby") lobby(t, u, ["walk","run","sprint"].includes(s.action));
   else if (s.place === "observatory") roof(t, u);
   else if (s.place === "water tower" || prop === "meteor") {
     sky(true, t);
@@ -669,9 +718,9 @@ function framed(s, k, info, num) {
               : 0;
         if (angle === "over shoulder" && duo && !talk && !tall) off = -260;
         const distance = !moving ? 0 : Math.min(
-          duo ? 148 : tall ? 205 : angle === "track" ? 740 : 476,
+          duo ? (tall ? 57 : 148) : tall ? 205 : angle === "track" ? 740 : 476,
           (info.frames / 30) * (a === "walk" ? 132 : 352));
-        let x = side * (off + (u - 0.5) * distance);
+        let x = side * (off + (u - (duo ? 1 : 0.5)) * distance);
         pose(x, 0, 0, () => {
           if (angle === "over shoulder" && duo && !talk && !tall) {
             c.translate(0, 125);
@@ -687,7 +736,7 @@ function framed(s, k, info, num) {
             : lead && prop !== "receiver" ? prop : null;
           actor(
             id,
-            use ? "listen" : a,
+            use ? "listen" : a === "listen" ? "stand" : a,
             t + 0.4 * side,
             u,
             lead ? s.mood : s.reaction,

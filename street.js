@@ -190,6 +190,12 @@ function streetFace(spec, t, m, v, a) {
         oval(0, 1 - open * 0.53, w * 0.77, open * 0.34, paper);
     } else if (m === "angry")
       path("M-20 6 Q-3 -16 20 4 Q1 0 -20 6", paper, edge, 3);
+    else if (a === "smile" && t < 0.72) {
+      const q = Math.min(1, Math.max(0, (t + 0.4) / 0.78));
+      path("M-16 0 Q0 " + (2 + 19 * q) + " 16 0", null, edge, 3);
+    }
+    else if (m === "curious" || m === "serious")
+      path("M-13 1 Q0 4 13 0", null, edge, 3);
     else if (sad || mad) path("M-13 5 Q0 -8 13 3", null, edge, 3);
     else path("M-21 -3 Q-3 1 21 -6 Q1 20 -21 -3", paper, edge, 2);
   });

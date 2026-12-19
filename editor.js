@@ -85,7 +85,7 @@ async function api(path, data, file = false) {
 function halt() {
   playing = false;
   audio?.pause();
-  if (v3) by("lineAudio").pause();
+  if (v3) { by("lineAudio").pause(); by("movie").pause(); }
   by("play").textContent = "▶ Play";
 }
 async function work(fn) {
@@ -299,6 +299,7 @@ function parse(text, script) {
   return result;
 }
 const hints = {
+  auto: "Describe the story and press Create video. A local writer can expand a short idea. Offline mode stages your English sentences as written.",
   offline:
     "English keywords · separate actions with commas. Mention a cast member to bring them into the scene.",
   ai: "Local Ollama writes a short episode from your idea.",
@@ -325,7 +326,18 @@ async function plan() {
   if (!topic && m !== "sample" && m !== "film")
     throw Error("Write your idea first.");
   message("Preparing storyboard…");
-  if (m === "film") {
+  if (v3) by("source").textContent = "";
+  if (m === "auto") {
+    await capabilitiesReady;
+    message("Planning shots, voices and camera angles…");
+    const result = await api("auto", {
+      topic, model: by("model").value.trim(), voice: by("voice").value,
+      places: sets.join(", "), actions: choices.action.join(", ")
+    });
+    arr = result.shots;
+    by("source").textContent = result.source + " · " + arr.length + " shots";
+    by("title").value = topic.split("\n")[0].slice(0,90);
+  } else if (m === "film") {
     arr = (await (await fetch("/one-call.json")).json()).map(enrich);
     by("title").value = "What if you could call the past?";
   } else if (m === "sample")
@@ -356,6 +368,7 @@ async function plan() {
 }
 async function prepare() {
   if (audio) return;
+  if (v3) await capabilitiesReady;
   if (v3 && by("voice").value === "kokoro" && by("voice").querySelector("[value=kokoro]").disabled)
     throw Error("Run bash setup-v3.sh and restart to use the One Call Back voices.");
   message(
@@ -452,14 +465,23 @@ async function render() {
   if (v3) reviewShots();
   let fps = +by("fps").value;
   await api("begin", fps);
-  let batch = [],
+  let batch = [], bytes = 0,
     n = total();
   for (let f = 0; f < n; f += rate / fps) {
     paint(f);
-    batch.push(await new Promise((ok) => cv.toBlob(ok, "image/jpeg", v3 ? 0.97 : 0.91)));
+    const jpeg = await new Promise((ok) => cv.toBlob(ok, "image/jpeg", v3 ? 0.97 : 0.91));
+    if (!jpeg) throw Error("Could not render frame " + f);
+    if (bytes + jpeg.size > 15000000 && batch.length) {
+      await api("frames", new Blob(batch));
+      batch = [];
+      bytes = 0;
+    }
+    batch.push(jpeg);
+    bytes += jpeg.size;
     if (batch.length >= 12 || f + rate / fps >= n) {
       await api("frames", new Blob(batch));
       batch = [];
+      bytes = 0;
       message(
         "Rendering shot " +
           (index + 1) +
@@ -472,7 +494,15 @@ async function render() {
       );
     }
   }
-  save(await api("finish", {}, true), "episode.mp4");
+  const film = await api("finish", {}, true);
+  if (v3) {
+    const movie = by("movie");
+    if (movie.src) URL.revokeObjectURL(movie.src);
+    movie.src = URL.createObjectURL(film);
+    by("movieDownload").href = movie.src;
+    by("result").hidden = false;
+  }
+  save(film, "episode.mp4");
   message("Exported " + clock(n) + " · " + cv.width + " × " + cv.height, 1);
   select(0);
 }
@@ -618,8 +648,9 @@ scenes = v3
   ? direct(parse(by("idea").value, false))
   : parse(by("idea").value, false);
 reset();
+if (v3) layout();
 message("Local studio ready · Save edits before replacing the timeline.");
-fetch("/capabilities")
+const capabilitiesReady = fetch("/capabilities")
   .then((r) => r.json())
   .then((d) => {
     by("voice").options[1].disabled = !d.neural;
@@ -648,6 +679,8 @@ fetch("/capabilities")
         (d.sync ? "Rhubarb" : "Audio-based mouth timing") +
         " / 48 kHz stereo";
     }
+  }).catch(() => {
+    if (v3) by("devices").textContent = "Could not check local voices. Restart the studio if audio fails.";
   });
 if (v3) {
   by("poster").onclick = () => {

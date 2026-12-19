@@ -196,7 +196,7 @@
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V4</small></h1>
+    <h1>AI Cartoon Studio <small> / V4.1</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><button id="open">Open</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -208,6 +208,7 @@
       <article>
         <h2>Describe your episode</h2>
         <select id="mode">
+          <option value="auto">Auto · prompt to video</option>
           <option value="offline">Offline · action prompt</option>
           <option value="ai">AI · short story</option>
           <option value="episode">AI · 8-minute story</option>
@@ -228,6 +229,7 @@
         <textarea id="idea" rows="3" aria-label="Story prompt">
 Blue cap runs to a busy station, the phone booth rings, Blue cap picks up the receiver, a shooting star appears over the water tower.</textarea>
         <small id="hint"></small>
+        <small id="source" role="status"></small>
         <div class="row">
           <button id="plan">Build storyboard</button
           ><button class="primary" id="make">Create video ↗</button>
@@ -255,7 +257,7 @@ Blue cap runs to a busy station, the phone booth rings, Blue cap picks up the re
             <option value="silent">No voice</option></select
           ><select id="format">
             <option>720p</option>
-            <option>1080p</option>
+            <option selected>1080p</option>
             <option>720p vertical</option>
             <option>1080p vertical</option></select
           ><select id="fps">
@@ -289,6 +291,11 @@ Blue cap runs to a busy station, the phone booth rings, Blue cap picks up the re
         <audio id="lineAudio" controls hidden style="width:100%"></audio>
         <div id="issues" aria-live="polite"></div>
         <p id="devices"></p>
+        <section id="result" hidden>
+          <h2>Last export</h2>
+          <video id="movie" controls playsinline style="width:100%;max-height:65vh"></video>
+          <a id="movieDownload" download="episode.mp4">Download MP4</a>
+        </section>
         <details>
           <summary>Local AI settings</summary>
           <p>Ollama model <input id="model" value="qwen2.5:3b" size="15" /></p>
