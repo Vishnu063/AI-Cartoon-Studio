@@ -182,6 +182,7 @@ function parse(text, script) {
   const parts = script
     ? text.split(/\n/)
     : text.split(/[,;.!\n]|\b(?:then|and)\b/i);
+  let lead = "Hero";
   let found = false;
   const result = parts
     .map((x) => x.trim())
@@ -193,7 +194,15 @@ function parse(text, script) {
         .toLowerCase()
         .replace(/\b[a-z]+\b/g, (w) => aliases[w] || w);
       place = find(places, str) || place;
-      other = find(people.slice(1), str) || other;
+      if (i === 0) {
+        lead =
+          people.find((k) => str.startsWith(k.toLowerCase() + " ")) || lead;
+      }
+      other =
+        find(
+          people.filter((x) => x !== lead),
+          str,
+        ) || other;
       sky = find(weather, str) || sky;
       let action = find(
         [...choices.action].sort((a, b) => b.length - a.length),
@@ -208,6 +217,7 @@ function parse(text, script) {
           other = "Asha";
       return scene(
         {
+          person: lead,
           place,
           other,
           sky,
@@ -431,9 +441,14 @@ by("file").onchange = (e) =>
 function gallery() {
   let old = c;
   c = by("gallery").getContext("2d");
-  people.slice(1).forEach((n, i) =>
+  [...people.slice(31), ...people.slice(1, 31)].forEach((n, i) =>
     pose(80 + (i % 5) * 160, 86 + Math.floor(i / 5) * 200, 0, () => {
-      face(i + 1, 0.2, "happy", "X", "talk");
+      if (i < streetCast.length)
+        pose(0, 7, 0, () => {
+          c.scale(0.72, 0.72);
+          streetFace(streetCast[i], 0.4, "happy", "X", "talk");
+        });
+      else face(people.indexOf(n), 0.2, "happy", "X", "talk");
       c.font = "24px sans-serif";
       c.textAlign = "center";
       c.fillStyle = "white";

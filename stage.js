@@ -124,6 +124,7 @@ const people = [
   ..."Asha Riya Neel Kabir Tara Dev Mira Isha Arjun Zoya Ayaan Noor Nila Rohan Kiran Sana Vihaan Meera Vikram Priya Adi Leela Veena Jai Om Pari Sam Anya Sid Ravi".split(
     " ",
   ),
+  ...streetCast.map((x) => x.name),
 ];
 const moods =
   "happy serious worried afraid surprised excited angry confused curious sad focused determined relieved hopeful shocked".split(
@@ -284,6 +285,7 @@ function face(id, t, m, v, a) {
   }
 }
 function actor(id, a, t, u, m, v) {
+  const spec = streetCast[id - (people.length - streetCast.length)];
   let [lx, ly, rx, ry, lean, dip = 0, speed = 0, prop] =
     actions[a] || actions.talk;
   let beat = sin(t * (speed === 4 ? 13 : 7)),
@@ -308,6 +310,14 @@ function actor(id, a, t, u, m, v) {
     }
     let kx = (x + d * 26) * 0.5 + 18 + Math.max(dip, 0) * 0.42,
       ky = y * 0.5 + 6;
+    if (spec) {
+      line(d * 17, 0, kx, ky, 23, edge);
+      line(kx, ky, x, y - 15, 22, edge);
+      line(d * 17, 0, kx, ky, 16, spec.p[0]);
+      line(kx, ky, x, y - 15, 15, spec.p[0]);
+      sneaker(x, y, spec.p[2], d);
+      continue;
+    }
     line(d * 17, 0, kx, ky, 34, navy);
     line(kx, ky, x, y, 26, navy);
     line(kx, ky, x, y, 16, id ? "#485371" : "#f4cf94");
@@ -362,6 +372,34 @@ function actor(id, a, t, u, m, v) {
       bend = Math.min(41, Math.sqrt(Math.max(0, 55 ** 2 - dist ** 2 / 4)));
     let ex = (x + sx) / 2 - ((d * (y - sy)) / dist) * bend,
       ey = (y + sy) / 2 + ((d * (x - sx)) / dist) * bend;
+    if (spec) {
+      let col = spec.p[3];
+      if (y > sy) {
+        ex = (sx + x) * 0.5 + d * bend * 0.78;
+        ey = (sy + y) * 0.5 + 8;
+      }
+      line(sx, sy, ex, ey, 33, edge);
+      line(ex, ey, x, y, 30, edge);
+      line(sx, sy, ex, ey, 26, col);
+      line(ex, ey, x, y, 23, col);
+      let r = Math.atan2(y - ey, x - ex);
+      pose(x, y, r, () => {
+        rect(-19, -14, 12, 28, 4, edge);
+        rect(-16, -11, 7, 22, 3, spec.p[1]);
+        shine(6, 0, 14, 15, spec.p[0], 3);
+        shine(2, -10, 8, 6, spec.p[0], 2);
+        if (["point", "press", "signal"].includes(a) && d === 1) {
+          line(12, 0, 35, 0, 14, edge);
+          line(12, 0, 35, 0, 9, spec.p[0]);
+        }
+        if (["wave", "greet", "high five"].includes(a) && d === 1)
+          for (let j = -1; j <= 1; j++) {
+            line(12, j * 7, 26, j * 13, 11, edge);
+            line(12, j * 7, 26, j * 13, 6, spec.p[0]);
+          }
+      });
+      return;
+    }
     line(sx, sy, ex, ey, 33, navy);
     line(sx, sy, ex, ey, 25, shirt);
     line(ex, ey, x, y, 24, navy);
@@ -370,21 +408,24 @@ function actor(id, a, t, u, m, v) {
     dot(x, y, 11, tone);
   }
   arm(-1, lx, ly + 5 * sin(t * 4));
-  rect(-40, -96, 80, 107, 19, navy);
-  rect(-35, -92, 70, 93, 14, shirt);
-  if (id % 3 === 0) {
-    line(-13, -84, 0, -57, 6, "#ffedc1");
-    line(14, -84, 0, -57, 6, "#ffedc1");
-  }
-  if (id % 3 === 1) rect(-34, -52, 68, 14, 0, "#fff0d1");
-  if (id % 3 === 2) line(0, -85, 0, -6, 5, "#fbd58c");
-  if (!id) {
-    star(18, -40, 15, brass);
-    rect(-44, -103, 87, 24, 11, scarf);
+  if (spec) streetBody(spec, t);
+  else {
+    rect(-40, -96, 80, 107, 19, navy);
+    rect(-35, -92, 70, 93, 14, shirt);
+    if (id % 3 === 0) {
+      line(-13, -84, 0, -57, 6, "#ffedc1");
+      line(14, -84, 0, -57, 6, "#ffedc1");
+    }
+    if (id % 3 === 1) rect(-34, -52, 68, 14, 0, "#fff0d1");
+    if (id % 3 === 2) line(0, -85, 0, -6, 5, "#fbd58c");
+    if (!id) {
+      star(18, -40, 15, brass);
+      rect(-44, -103, 87, 24, 11, scarf);
+    }
   }
   pose(
     a === "shake head" ? sin(t * 7) * 11 : 1,
-    -141,
+    spec ? -151 : -141,
     a === "nod"
       ? 0.22 * sin(t * 7)
       : a === "lower head"
@@ -392,7 +433,7 @@ function actor(id, a, t, u, m, v) {
         : a === "look up"
           ? -0.34
           : 0.05 * sin(t * 2),
-    () => face(id, t, m, v, a),
+    () => (spec ? streetFace(spec, t, m, v, a) : face(id, t, m, v, a)),
   );
   ry += 6 * sin(t * 4);
   arm(1, rx, ry);
@@ -602,6 +643,8 @@ function shot(s, local, info) {
     link = ["handshake", "high five", "pass", "hug", "help up"].includes(a),
     space = a === "hug" ? 69 : link ? 109 : 197;
   let scale = tall ? (duo || fight ? 0.51 : 0.85) : 1.23;
+  if (streetCast.some((x) => x.name === s.person || x.name === s.other))
+    scale *= s.action === "jump" ? 0.79 : s.camera === "close" ? 0.86 : 0.94;
   let moving = [
     "sprint",
     "run",

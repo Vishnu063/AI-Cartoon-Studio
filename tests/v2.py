@@ -17,16 +17,16 @@ with sync_playwright() as p:
         page.screenshot(path="/tmp/v2.png")
     page.click("#plan")
     assert page.evaluate("scenes.map(s=>s.action)") == ["run", "greet", "high five"]
-    assert page.evaluate("scenes[2].other==='Asha'")
+    assert page.evaluate("scenes[2].other==='Goggles' && scenes[0].person==='Blue cap'")
     page.select_option("#mode", "sample")
     page.click("#plan")
     page.wait_for_function("scenes.length===48")
     assert page.evaluate("scenes.every(x=>x.text.length>15)")
-    assert page.evaluate("people.length") == 31
+    assert page.evaluate("people.length") == 46
     assert page.evaluate("Object.keys(actions).length") >= 100
     page.evaluate("""()=>{
       Object.keys(actions).forEach((action,i)=>{
-        shot(scene({person:people[i%31],action,place:places[i%16],sky:weather[i%5],other:'Zoya',mood:moods[i%15],text:'hello'},i),9,{frames:60,mouth:'ABCDEFHGXX'})
+        shot(scene({person:people[i%46],action,place:places[i%16],sky:weather[i%5],other:'Zoya',mood:moods[i%15],text:'hello'},i),9,{frames:60,mouth:'ABCDEFHGXX'})
       })
     }""")
     page.select_option("#mode", "offline")

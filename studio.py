@@ -98,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Host')!=ORIGIN[7:]: return self.send_error(403)
         if self.path=='/capabilities':
             return self.send(json.dumps(dict(neural=production.MODEL.exists() and Path(str(production.MODEL)+'.json').exists() and __import__('importlib.util').util.find_spec('piper_tts') is not None,sync=bool(shutil.which('rhubarb')))).encode())
-        if self.path in ('/stage.js','/story.js','/primitives.js','/editor.js','/episode.txt'):
+        if self.path in ('/street.js','/stage.js','/story.js','/primitives.js','/editor.js','/episode.txt'):
             return self.send((ROOT/self.path[1:]).read_bytes(),'text/javascript; charset=utf-8' if self.path.endswith('js') else 'text/plain; charset=utf-8')
         if self.path=='/':return self.send((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/action.js': return self.send((ROOT/'action.js').read_bytes(),'text/javascript; charset=utf-8')

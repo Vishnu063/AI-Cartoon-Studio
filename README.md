@@ -1,5 +1,11 @@
 # AI Cartoon Studio V2
 
+## Street cast
+
+The first fifteen faces in **Browse the cast** are selectable as either actor. The solo sheet designs use appearance labels only — Blue cap, Goggles, Mint hair, Orange hat and Pink cap. The two groups add Zipp, Orbit, Pix, Bolt, Miso, Jett, Rio, Echo, Flux and Cosmo. Existing saved actors are preserved.
+
+Try **Offline** with “Mint hair runs through the forest, greets Echo on a rooftop, then high five at sunset.” Start the first clause with the main actor label. For AI stories, choose the actors on each shot after planning. The new cast uses vector adaptations with animated eyes, brows, speech shapes and articulated limbs. The character-sheet artwork is not required at runtime.
+
 Local 2D production for a recurring unnamed hero, 30 human supporting characters and a separate [Classic editor](CLASSIC.md). The browser draws articulated vector characters and Python builds speech tracks and sends frames to FFmpeg. The studio binds only to 127.0.0.1. No paid API is required.
 
 ## Quick start on macOS
