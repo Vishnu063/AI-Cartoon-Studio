@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>AI Cartoon Studio · 03</title>
+  <title>AI Cartoon Studio · 04</title>
   <style>
     * {
       box-sizing: border-box;
@@ -196,7 +196,7 @@
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V3</small></h1>
+    <h1>AI Cartoon Studio <small> / V4</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><button id="open">Open</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -282,6 +282,12 @@ Blue cap runs to a busy station, the phone booth rings, Blue cap picks up the re
           <button id="poster">Thumbnail</button
           ><button id="pack">YouTube draft</button>
         </div>
+        <div class="row">
+          <button id="audition">Hear this line</button>
+          <button id="review">Check storyboard</button>
+        </div>
+        <audio id="lineAudio" controls hidden style="width:100%"></audio>
+        <div id="issues" aria-live="polite"></div>
         <p id="devices"></p>
         <details>
           <summary>Local AI settings</summary>

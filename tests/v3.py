@@ -25,6 +25,15 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
           a[2].call === 'other mobile' && a[3].handsetMotion === 'lower' &&
           a[4].call === 'none';
     }""")
+    assert q.evaluate("""() => {
+        const a = direct(parse([
+          "Kid: Turn the telescope around.",
+          "Kid: Look above the water tower.",
+          "Dad: I saw it!"
+        ].join(String.fromCharCode(10)), true));
+        return a[0].prop === "turn telescope" && a[1].prop === "scope view" &&
+          a[2].child === "lead" && a[2].castVoice === "Parent";
+    }""")
     q.select_option("#mode", "film")
     q.click("#plan")
     q.wait_for_function("scenes.length===43")

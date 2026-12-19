@@ -141,7 +141,7 @@ function streetFace(spec, t, m, v, a) {
     joy = ["happy", "excited", "relieved", "hopeful"].includes(m);
   let shock = ["surprised", "shocked", "afraid"].includes(m);
   let blink =
-    cos(t * 3.1 + i * 0.7) > 0.991 ||
+    cos(t * 2.35 + i * 0.7 + 1.8 + 0.21 * sin(t * 1.3)) > 0.993 ||
     a === "sleep" ||
     a === "laugh" ||
     (m === "excited" && sin(t * 4) > 0.65);
@@ -154,12 +154,13 @@ function streetFace(spec, t, m, v, a) {
       path("M" + (x - w) + " 0 q" + w + " -25 " + 2 * w + " 0", null, edge, 5);
     else {
       shine(x, y, w, h, paper, 2.5);
-      let px = x + (d < 0 ? 6 : -2) + 3 * sin(t * 1.5),
-        py = y + (sad ? -4 : 2);
+      let px = x + (d < 0 ? 6 : -2) + 2.5 * Math.tanh(4 * sin(t * 1.7 + i)),
+        py = y + (a === "look up" ? -9 : a === "lower head" ? 8 : sad ? -4 : 2);
       oval(px, py, shock ? 5 : 8, shock ? 9 : 13, edge);
       oval(px - 2, py - 6, 2.5, 3.5, "white");
     }
     let angle = mad ? -0.48 : sad ? 0.39 : 0.03;
+    if (["D", "E", "C"].includes(v)) h += 3 + sin(t * 7);
     pose(x, -h - 13, d * -angle, () =>
       path("M-18 3 Q-4 -9 17 0", null, edge, 5),
     );

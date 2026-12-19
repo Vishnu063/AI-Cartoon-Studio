@@ -117,6 +117,19 @@ class Handler(BaseHTTPRequestHandler):
             raw=self.rfile.read(n)
             val={}
             if self.path=='/mix': val=soundtrack.mix(json.loads(raw))
+            elif self.path=='/audition':
+                # Isolate preview files so an existing movie keeps its soundtrack.
+                data = json.loads(raw)
+                previous = Path.cwd()
+                with tempfile.TemporaryDirectory() as tmp:
+                    try:
+                        os.chdir(tmp)
+                        soundtrack.mix(dict(shots=[data["shot"]], voice=data["voice"],
+                                            score="Off", effects=data.get("effects", True)))
+                        preview = Path("track.wav").read_bytes()
+                    finally:
+                        os.chdir(previous)
+                return self.send(preview, "audio/wav")
             elif self.path=='/plan': val=production.write_story(json.loads(raw))
             elif self.path=='/speech': val=production.prepare(json.loads(raw))
             elif self.path=='/draft': val=draft(json.loads(raw))
@@ -126,7 +139,7 @@ class Handler(BaseHTTPRequestHandler):
                     proc.kill()
                     proc.wait()
                 rate=int(raw) if raw in [b'30',b'15',b'12'] else FPS
-                proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','image2pipe','-framerate',str(rate),'-vcodec','mjpeg','-i','-','-i','track.wav','-c:v','libx264','-preset','veryfast','-threads','3','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-b:a','256k','-movflags','+faststart','film.mp4'],stdin=subprocess.PIPE)
+                proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','image2pipe','-framerate',str(rate),'-vcodec','mjpeg','-i','-','-i','track.wav','-c:v','libx264','-preset','veryfast','-threads','3','-crf','16','-pix_fmt','yuv420p','-c:a','aac','-b:a','256k','-movflags','+faststart','film.mp4'],stdin=subprocess.PIPE)
             elif self.path=='/frames': proc.stdin.write(raw)
             elif self.path=='/finish':
                 proc.stdin.close()

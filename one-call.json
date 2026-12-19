@@ -247,7 +247,8 @@
     "transition": "cut",
     "crowd": "0",
     "seed": 1,
-    "call": "other mobile"
+    "call": "other mobile",
+    "child": "lead"
   },
   {
     "text": "That's you. You're nine.",
@@ -266,7 +267,8 @@
     "effect": "none",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "child": "lead"
   },
   {
     "text": "And suddenly you remember this night.",
@@ -323,7 +325,8 @@
     "effect": "none",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "child": "lead"
   },
   {
     "text": "Sorry, who's this?",
@@ -535,7 +538,8 @@
     "effect": "none",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "child": "lead"
   },
   {
     "text": "If we can't see it from here, can we try the bridge in the morning?",
@@ -555,7 +559,8 @@
     "transition": "cut",
     "crowd": "0",
     "seed": 1,
-    "call": "other mobile"
+    "call": "other mobile",
+    "child": "lead"
   },
   {
     "text": "Now you know who you need to talk to.",
@@ -620,18 +625,19 @@
     "other": "none",
     "speaker": "lead",
     "castVoice": "Young",
-    "place": "phone booth",
+    "place": "observatory",
     "action": "listen",
     "mood": "determined",
-    "prop": "receiver",
+    "prop": "turn telescope",
     "card": "",
-    "camera": "close",
+    "camera": "object",
     "pause": "normal",
     "delivery": "urgent",
     "effect": "none",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "call": "none"
   },
   {
     "text": "Look right above the water tower. Right now!",
@@ -639,18 +645,19 @@
     "other": "none",
     "speaker": "lead",
     "castVoice": "Young",
-    "place": "phone booth",
+    "place": "water tower",
     "action": "listen",
     "mood": "determined",
-    "prop": "receiver",
+    "prop": "scope view",
     "card": "",
-    "camera": "pull",
+    "camera": "object",
     "pause": "normal",
     "delivery": "urgent",
     "effect": "none",
     "transition": "cut",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "call": "none"
   },
   {
     "text": "For one terrible second, the sky stays empty.",
@@ -680,7 +687,7 @@
     "place": "observatory",
     "action": "wave",
     "mood": "excited",
-    "prop": "telescope",
+    "prop": "telescope left",
     "card": "",
     "camera": "wide",
     "pause": "normal",
@@ -688,7 +695,8 @@
     "effect": "chime",
     "transition": "flash",
     "crowd": "0",
-    "seed": 1
+    "seed": 1,
+    "child": "lead"
   },
   {
     "text": "I saw it, buddy.",
@@ -699,7 +707,7 @@
     "place": "observatory",
     "action": "listen",
     "mood": "happy",
-    "prop": "telescope",
+    "prop": "telescope left",
     "card": "",
     "camera": "push",
     "pause": "hold",
@@ -736,8 +744,8 @@
     "other": "none",
     "speaker": "narrator",
     "castVoice": "Narrator",
-    "place": "phone booth",
-    "action": "run",
+    "place": "platform",
+    "action": "sprint",
     "mood": "worried",
     "prop": "none",
     "card": "",
@@ -816,10 +824,10 @@
     "castVoice": "Parent",
     "place": "platform",
     "action": "listen",
-    "mood": "happy",
+    "mood": "relieved",
     "prop": "none",
     "card": "",
-    "camera": "close",
+    "camera": "portrait",
     "pause": "dramatic",
     "delivery": "gentle",
     "effect": "phone",

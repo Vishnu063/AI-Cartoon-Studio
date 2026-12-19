@@ -18,6 +18,16 @@ class VoiceTest(unittest.TestCase):
         self.assertLess(np.std(audio.soften_sibilance(high)), 0.65 * np.std(high))
         self.assertTrue(np.isfinite(audio.soften_sibilance(low[:7777])).all())
 
+    def test_audio_shapes(self):
+        t = np.arange(1600) / 48000
+        line = np.concatenate([np.zeros_like(t), 0.2 * np.sin(2*np.pi*9000*t),
+                               0.2 * np.sin(2*np.pi*500*t), np.zeros_like(t)])
+        shapes = audio.speech_shapes(line)
+        self.assertEqual(len(shapes), 4)
+        self.assertEqual(shapes[:2], "XG")
+        self.assertEqual(shapes[2], "E")  # smooth, low-frequency vowel estimate
+        self.assertEqual(shapes[3], "X")
+
     def test_roles_and_mix(self):
         roles = ["Narrator", "Parent", "Bright", "Young"]
         shots = [dict(text="Hello", castVoice=role) for role in roles]

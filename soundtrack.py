@@ -86,6 +86,29 @@ def soften_sibilance(voice):
     return voice + high * (smooth - 1)
 
 
+def speech_shapes(raw):
+    """Estimate jaw opening and frication at 30 fps when Rhubarb is absent."""
+    import numpy as np
+    from scipy.ndimage import gaussian_filter1d
+
+    rows = raw.reshape(-1, RATE // 30)
+    power = np.mean(rows ** 2, axis=1)
+    rms = np.sqrt(power)
+    # Use each line's active level, independent of the score and effects.
+    active = rms[rms > 0.012]
+    if not len(active):
+        return "X" * len(rows)
+    scale = max(0.045, np.percentile(active, 85))
+    envelope = gaussian_filter1d(rms / scale, 0.68)
+    brightness = np.mean(np.diff(rows, axis=1) ** 2, axis=1) / (power + 1e-8)
+    shapes = []
+    for level, amp, bright in zip(envelope, rms, brightness):
+        shapes.append("X" if amp < 0.009 else "G" if bright > 0.42 else
+                      "B" if level < 0.30 else "E" if bright < 0.005 and level > 0.5 else
+                      "C" if level < 0.84 else "D")
+    return "".join(shapes)
+
+
 def arrange(s, voice, index, music, fx):
     import numpy as np
     from scipy.signal import butter, sosfilt
@@ -177,8 +200,12 @@ def arrange(s, voice, index, music, fx):
         )
     voice = soften_sibilance(voice)
     envelope = np.sqrt(np.mean(voice.reshape(-1, 1600) ** 2, axis=1))
-    duck = np.convolve(np.clip(envelope * 11, 0, 1), np.ones(9) / 9, "same")
-    mix *= np.repeat(1 - 0.45 * duck, 1600)[:, None]
+    from scipy.ndimage import gaussian_filter1d, maximum_filter1d
+    # Start ducking ahead of speech and recover smoothly between phrases.
+    activity = maximum_filter1d(np.clip(envelope * 11, 0, 1), 7, origin=1)
+    duck = gaussian_filter1d(activity, 2)
+    gain = np.interp(np.arange(len(voice)) / 1600, np.arange(len(duck)), duck)
+    mix *= (1 - 0.53 * gain[:, None])
     mix[-4800:] *= np.linspace(1, 0, 4800)[:, None]
     mix += voice[:, None]
     return np.clip(mix, -0.98, 0.98), envelope
@@ -230,6 +257,8 @@ def mix(d):
 
     shots = d["shots"]
     mode = d["voice"]
+    if mode not in ("kokoro", "hi", "en", "neural", "silent"):
+        raise ValueError("Choose a supported voice engine.")
     if not 1 <= len(shots) <= 120 or any(
         not s["text"].strip() or len(s["text"]) > 400 for s in shots
     ):
@@ -306,11 +335,8 @@ def mix(d):
                     for j in range(lo, min(hi, frames)):
                         vis[j] = cue["value"]
             else:
-                vis = [
-                    "X" if v < 0.017 else "B" if v < 0.06 else "C" if v < 0.12 else "D"
-                    for v in levels
-                ]
+                vis = speech_shapes(raw)
             result.append(dict(frames=frames, mouth="".join(vis), spoken=len(v) / RATE))
             written += frames
     master()
-    return dict(shots=result, tempo=tempo, sync="Rhubarb" if sync else "Amplitude")
+    return dict(shots=result, tempo=tempo, sync="Rhubarb" if sync else "Audio estimate")

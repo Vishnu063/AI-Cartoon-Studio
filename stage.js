@@ -284,16 +284,23 @@ function face(id, t, m, v, a) {
     line(11, 29, 23, y, 3, navy);
   }
 }
-function actor(id, a, t, u, m, v, held = null, phoneDrop = 0) {
+function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null) {
   const spec = streetCast[id - (people.length - streetCast.length)];
   let [lx, ly, rx, ry, lean, dip = 0, speed = 0, prop] =
     actions[a] || actions.talk;
+  const moving = ["walk", "run", "chase", "hurry", "sprint"].includes(a);
+  const running = moving && a !== "walk";
+  // Travel in pelvis units. During stance, cancel horizontal ground speed.
+  const stride = running ? 224 : 148;
+  const cycle = (travel ?? t * (running ? 352 : 132)) / stride;
+  const swing = cos(2 * PI * cycle);
   let beat = sin(t * (speed === 4 ? 13 : 7)),
     step = speed ? beat : 0,
     hop = dip < 0 ? dip * Math.abs(sin(PI * u)) : dip;
   if (a === "jump") hop = -104 * 4 * u * (1 - u);
   let lift = hop - (speed ? 9 * Math.abs(step) : 2 * sin(t * 3));
-  oval(0, 1, 83, 11, "#0a112843");
+  if (moving) lift = (running ? 9 : 4) * cos(4 * PI * cycle) - (running ? 5 : 0);
+  oval(0, 1, 83 + lift * 0.4, 11, "#0a112843");
   c.translate(0, -120 + lift);
   if (speed === 6) c.scale(cos(t * 4), 1);
   let shirt = id ? colors[id % 8] : "#13737b",
@@ -304,18 +311,35 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0) {
         108 -
         Math.max(0, lift) -
         (speed ? Math.max(0, cos(t * 7) * d) * 36 : 0);
+    let tilt = 0;
+    if (moving) {
+      const phase = ((cycle + (d < 0 ? 0.5 : 0)) % 1 + 1) % 1;
+      const stance = running ? 0.37 : 0.56;
+      const air = Math.max(0, (phase - stance) / (1 - stance));
+      const arc = sin(PI * air);
+      x = d * 10 + stride * (stance / 2 - Math.min(stance, phase)
+        + stance * air * air * (3 - 2 * air));
+      y = 115 - lift - (running ? 54 : 25) * arc * arc;
+      tilt = arc * (running ? 0.65 : 0.32) * cos(PI * air);
+    }
     if (speed === 5 && d === 1) {
       x = 99;
       y = 25 - 72 * Math.max(0, beat);
     }
     let kx = (x + d * 26) * 0.5 + 18 + Math.max(dip, 0) * 0.42,
       ky = y * 0.5 + 6;
+    if (moving) {
+      const dx = x - d * 17, dy = y - 15, length = Math.hypot(dx, dy) || 1;
+      const bend = Math.sqrt(Math.max(0, 58 ** 2 - length ** 2 / 4));
+      kx = d * 17 + dx / 2 + dy * bend / length;
+      ky = dy / 2 - dx * bend / length;
+    }
     if (spec) {
       line(d * 17, 0, kx, ky, 23, edge);
       line(kx, ky, x, y - 15, 22, edge);
       line(d * 17, 0, kx, ky, 16, spec.p[0]);
       line(kx, ky, x, y - 15, 15, spec.p[0]);
-      sneaker(x, y, spec.p[2], d);
+      pose(x, y, tilt, () => sneaker(0, 0, spec.p[2], moving ? 1 : d));
       continue;
     }
     line(d * 17, 0, kx, ky, 34, navy);
@@ -349,7 +373,13 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0) {
   }
   if (["wave", "beckon", "signal", "greet", "high five"].includes(a))
     rx += 19 * beat;
-  if (speed && speed < 5) {
+  if (moving) {
+    const reach = running ? 62 : 48;
+    rx = 25 - reach * swing;
+    lx = -25 + reach * swing;
+    ry = (running ? -56 : 5) - 26 * Math.max(0, -swing);
+    ly = (running ? -56 : 5) - 26 * Math.max(0, swing);
+  } else if (speed && speed < 5) {
     rx += step * 37;
     lx -= step * 37;
     ry -= step * 21;
@@ -372,9 +402,13 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0) {
       bend = Math.min(41, Math.sqrt(Math.max(0, 55 ** 2 - dist ** 2 / 4)));
     let ex = (x + sx) / 2 - ((d * (y - sy)) / dist) * bend,
       ey = (y + sy) / 2 + ((d * (x - sx)) / dist) * bend;
+    if (moving) {
+      ex = sx + (x - sx) * 0.36 - (running ? 24 : 9);
+      ey = sy + (running ? 42 : 45);
+    }
     if (spec) {
       let col = spec.p[3];
-      if (y > sy) {
+      if (!moving && y > sy) {
         ex = (sx + x) * 0.5 + d * bend * 0.78;
         ey = (sy + y) * 0.5 + 8;
       }

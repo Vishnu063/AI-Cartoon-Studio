@@ -330,6 +330,9 @@ const props = [
   "none",
   "receiver",
   "telescope",
+  "scope view",
+  "turn telescope",
+  "telescope left",
   "dial",
   "timer",
   "incoming",
@@ -378,7 +381,9 @@ function direct(raw) {
   let place = "platform",
     other = "Orange hat",
     lead = by("leadCast").value,
+    reversed = false,
     pending = false,
+    child = "none",
     active = "none";
   if (lead === other) other = "Blue cap";
   return raw.map((o, i) => {
@@ -393,6 +398,9 @@ function direct(raw) {
         : label[1] === "narrator" ? "narrator" : "lead";
       if (/kid|child/.test(label[1])) s.castVoice = "Bright";
     }
+    if (s.child && ["none","lead","other"].includes(s.child)) child = s.child;
+    else if (s.castVoice === "Bright" && ["lead","other"].includes(s.speaker)) child = s.speaker;
+    if (label && label[1] === "lead") child = "none";
     if ((s.person === "Hero" && !txt.includes("hero")) || !s.person)
       s.person = lead;
     if (s.other && s.other !== "none") other = s.other;
@@ -429,7 +437,14 @@ function direct(raw) {
     else if ((s.place && s.place !== "forest") || txt.includes("forest"))
       place = s.place;
     if (choices.prop.includes(s.prop)) prop = s.prop;
+    if (["turn telescope", "telescope left"].includes(prop)) place = "observatory";
+    if (/\bturn(?:s|ing)?\b.*\btelescope\b/.test(txt) || prop === "turn telescope") {
+      prop = "turn telescope";
+      reversed = true;
+    } else if (prop === "telescope" && reversed) prop = "telescope left";
+    if (reversed && /look.*water tower/.test(txt) && prop !== "meteor") prop = "scope view";
     if (prop === "incoming") pending = true;
+    if (prop === "scope view") place = "water tower";
     if (active !== "none" && prop === "phone") prop = "none";
     if (prop === "receiver" && active === "none" && !s.call) active = "lead receiver";
     const effect = ringing || /rings|ringing/.test(txt)
@@ -456,13 +471,14 @@ function direct(raw) {
         handsetMotion: active === "none" && before !== "none" ? "lower"
           : active !== "none" && active !== before ? "raise" : "hold",
         speaker: who,
+        child: s.child || child,
         castVoice:
           choices.castVoice.includes(s.castVoice) ? s.castVoice :
           who === "lead" ? "Young" : who === "other" ? "Parent" : "Narrator",
         prop,
         card: s.card || "",
         delivery: s.delivery || (/!$/.test(txt) ? "urgent" : "natural"),
-        camera: "auto",
+        camera: choices.camera.includes(o.shotCamera) ? o.shotCamera : "auto",
         effect,
         crowd: /crowd|busy|passengers/.test(txt) ? "8" : "0",
         pause: /[?!]$/.test(txt) ? "hold" : "normal",
@@ -484,7 +500,7 @@ function framed(s, k, info, num) {
     prop = s.prop,
     call = !s.call || s.call === "auto"
       ? (prop === "receiver" ? "lead receiver" : "none") : s.call,
-    insert = ["incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
+    insert = ["scope view", "turn telescope", "incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
   let angle = s.camera;
   if (angle === "auto")
     angle = insert
@@ -555,7 +571,22 @@ function framed(s, k, info, num) {
   c.translate(w / 2, 360);
   c.scale(z, z);
   c.translate(-640 + dx, -360 + dy);
-  if (["platform", "phone booth"].includes(s.place))
+  if (prop === "scope view") {
+    const radius = tall ? 190 : 340;
+    sky(true, t, 100 * (1 - n));
+    pose(-80 + radius * (1 - n), 110 * (1 - n), 0, () => tower(t));
+    c.save();
+    c.beginPath();
+    c.rect(-40, -20, 1360, 770);
+    c.arc(640, 333, radius, 0, 2 * PI);
+    c.fillStyle = "#050b20ef";
+    c.fill("evenodd");
+    c.restore();
+    for (let sign of [-1, 1]) {
+      line(640 + sign * radius * 0.82, 333, 640 + sign * radius * 0.95, 333, 4, W);
+      line(640, 333 + sign * radius * 0.82, 640, 333 + sign * radius * 0.95, 4, W);
+    }
+  } else if (["platform", "phone booth"].includes(s.place))
     station(t, u, prop === "train");
   else if (s.place === "observatory") roof(t, u);
   else if (s.place === "water tower" || prop === "meteor") {
@@ -563,7 +594,7 @@ function framed(s, k, info, num) {
     tower(t);
   } else if (s.place === "crossing" || prop === "bridge") bridge(t, u);
   else scenery(s, t, u);
-  if (s.place === "phone booth")
+  if (s.place === "phone booth" && prop !== "scope view")
     booth(tall ? 640 : 859, t, !call.endsWith("receiver"));
   if (sets.indexOf(s.place) < 5 && ["rain", "snow"].includes(s.sky))
     for (let j = 0; j < 120; j++) {
@@ -571,6 +602,10 @@ function framed(s, k, info, num) {
         y = ((j * 191 + t * (s.sky === "rain" ? 555 : 75)) % 760) - 30;
       line(x, y, x - 3, y + (s.sky === "rain" ? 19 : 2), 2, "#dcf3ff95");
     }
+  if (prop === "turn telescope") {
+    const size = tall ? 1.35 : 2.26;
+    telescope(640, 389, -0.42 - (PI - 0.84) * ease((u - 0.12) / 0.76), size);
+  }
   if (!insert) {
     let extras = Number(s.crowd);
     for (let j = 0; j < extras; j++) {
@@ -601,8 +636,10 @@ function framed(s, k, info, num) {
     if (s.action === "jump") sz *= 0.83;
     if (z > 1.25) sz *= 0.91;
     let y = angle === "bird view" ? 540 : 561;
-    if (prop === "telescope")
-      telescope(duo ? 640 : 856, 419, -0.56 + 0.09 * sin(t), 0.87);
+    const scope = prop === "telescope" || prop === "telescope left";
+    if (scope)
+      telescope(duo ? 640 : tall ? 747 : 856, tall && duo ? 487 : 419,
+        prop === "telescope left" ? -PI + 0.42 : -0.42, tall ? (duo ? 0.43 : 0.61) : 0.87);
     pose(640, y, 0, () => {
       c.scale(sz, sz);
       if (angle === "reverse") c.scale(-1, 1);
@@ -626,18 +663,24 @@ function framed(s, k, info, num) {
             ? -space
             : !tall &&
                 ["telescope", "phone booth"].includes(
-                  prop === "telescope" ? prop : s.place,
+                  scope ? "telescope" : s.place,
                 )
               ? -134
               : 0;
         if (angle === "over shoulder" && duo && !talk && !tall) off = -260;
-        let x = side * (off + (moving ? (u - 0.5) * (tall ? 104 : 268) : 0));
+        const distance = !moving ? 0 : Math.min(
+          duo ? 148 : tall ? 205 : angle === "track" ? 740 : 476,
+          (info.frames / 30) * (a === "walk" ? 132 : 352));
+        let x = side * (off + (u - 0.5) * distance);
         pose(x, 0, 0, () => {
           if (angle === "over shoulder" && duo && !talk && !tall) {
             c.translate(0, 125);
             c.scale(1.48, 1.48);
           }
+          const child = (lead && s.child === "lead") ||
+            (!lead && s.child === "other");
           c.scale(side, 1);
+          if (child) c.scale(0.8, 0.8);
           let id = people.indexOf(who);
           let use = call.startsWith(lead ? "lead " : "other ");
           const held = use ? (call.endsWith("mobile") ? "mobile call" : "receiver")
@@ -652,6 +695,7 @@ function framed(s, k, info, num) {
             held,
             s.handsetMotion === "raise" ? 1 - ease(t / 0.58)
               : s.handsetMotion === "lower" ? ease((t - 0.32) / 0.76) : 0,
+            moving ? u * distance : null,
           );
         });
       }

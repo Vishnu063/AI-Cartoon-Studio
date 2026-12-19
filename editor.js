@@ -39,6 +39,7 @@ if (v3) {
   Object.assign(choices, {
     place: sets,
     camera: angles,
+    child: ["none", "lead", "other"],
     prop: props,
     handsetMotion: ["hold", "raise", "lower"],
     call: ["auto", "none", "lead receiver", "other receiver", "lead mobile", "other mobile"],
@@ -50,6 +51,7 @@ if (v3) {
     transition: ["cut", "fade", "flash"],
   });
   labels.push(
+    "Child proportions",
     "Prop or insert",
     "Phone movement",
     "Who holds the phone",
@@ -83,6 +85,7 @@ async function api(path, data, file = false) {
 function halt() {
   playing = false;
   audio?.pause();
+  if (v3) by("lineAudio").pause();
   by("play").textContent = "▶ Play";
 }
 async function work(fn) {
@@ -121,6 +124,7 @@ function options() {
         reset(index);
         return;
       }
+      if (v3) by("issues").replaceChildren();
       if (k === "action" || k === "person") rail();
       paint(frame);
     };
@@ -140,7 +144,10 @@ function focusShot() {
   let s = scenes[index];
   by("number").textContent = "Shot " + (index + 1) + " / " + scenes.length;
   by("words").value = s.text;
-  if (v3) by("card").value = s.card;
+  if (v3) {
+    by("card").value = s.card;
+    by("lineAudio").hidden = true;
+  }
   for (let k in choices) by(k).value = s[k];
   let rail = by("rail");
   [...rail.children].forEach((el, i) =>
@@ -179,6 +186,10 @@ function select(i) {
   );
 }
 function reset(i = 0) {
+  if (v3) {
+    by("issues").replaceChildren();
+    by("lineAudio").hidden = true;
+  }
   halt();
   if (audio) URL.revokeObjectURL(audio.src);
   audio = null;
@@ -391,15 +402,61 @@ function save(blob, file) {
   a.textContent = "Download " + file;
   a.click();
 }
+function reviewShots() {
+  const area = by("issues");
+  area.replaceChildren();
+  const found = [];
+  scenes.forEach((s, i) => {
+    const issue = text => found.push({ i, text });
+    if (!s.text.trim()) issue("Add a spoken line.");
+    if ((s.speaker === "other" || s.call?.startsWith("other ")) && s.other === "none")
+      issue("Select a second actor.");
+    if (s.person === s.other) issue("Both roles use the same character.");
+    if (s.call?.startsWith("lead ") && ["book", "phone", "photo", "ball", "sword"].includes(s.prop))
+      issue("The phone and prop need the same hand.");
+    if (s.handsetMotion !== "hold" && (s.call === "none" || (s.call === "auto" && s.prop !== "receiver")))
+      issue("Select a phone holder for this movement.");
+    if (s.prop === "incoming" && s.speaker !== "narrator")
+      issue("Answer the phone before showing dialogue.");
+    if (i > 0 && s.place !== scenes[i-1].place && s.call?.endsWith("receiver") &&
+        s.call === scenes[i-1].call && s.person === scenes[i-1].person)
+      issue("Check the landline location after this cut.");
+  });
+  if (!found.length) area.textContent = "No cast or phone conflicts detected.";
+  for (const {i, text} of found) {
+    const b = document.createElement("button");
+    b.textContent = "Shot " + (i + 1) + " · " + text;
+    b.onclick = () => select(i);
+    area.append(b);
+  }
+}
+if (v3) {
+  by("review").onclick = reviewShots;
+  by("audition").onclick = () => work(async () => {
+    const voice = by("voice").value;
+    if (voice === "silent") throw Error("Choose a voice to hear the line.");
+    message("Preparing voice preview…");
+    const blob = await api("audition", {
+      shot: scenes[index], voice, effects: by("effects").checked
+    }, true);
+    const player = by("lineAudio");
+    if (player.src) URL.revokeObjectURL(player.src);
+    player.src = URL.createObjectURL(blob);
+    player.hidden = false;
+    message("Shot " + (index + 1) + " · voice preview without music");
+    await player.play().catch(() => {});
+  });
+}
 async function render() {
   await prepare();
+  if (v3) reviewShots();
   let fps = +by("fps").value;
   await api("begin", fps);
   let batch = [],
     n = total();
   for (let f = 0; f < n; f += rate / fps) {
     paint(f);
-    batch.push(await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.91)));
+    batch.push(await new Promise((ok) => cv.toBlob(ok, "image/jpeg", v3 ? 0.97 : 0.91)));
     if (batch.length >= 12 || f + rate / fps >= n) {
       await api("frames", new Blob(batch));
       batch = [];
@@ -588,7 +645,7 @@ fetch("/capabilities")
             ? "Kokoro available"
             : "For One Call Back voices, run bash setup-v3.sh and restart") +
         " / " +
-        (d.sync ? "Rhubarb" : "Amplitude sync") +
+        (d.sync ? "Rhubarb" : "Audio-based mouth timing") +
         " / 48 kHz stereo";
     }
   });

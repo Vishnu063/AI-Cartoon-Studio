@@ -1,6 +1,14 @@
-# AI Cartoon Studio V3.1
+# AI Cartoon Studio V4
 
 Make a narrated 2D story on your computer. The studio uses animated vector actors, illustrated sets and an editable timeline. It runs on localhost. No paid API key is required.
+
+## Before export
+
+- **Hear this line** previews the current speaker with the selected delivery and enabled sound cue, without music. The preview uses a separate temporary soundtrack.
+- **Check storyboard** flags missing cast members, competing props, and selected phone continuity issues. Click a warning to visit its shot. Export also runs these checks. They inspect scene settings and cannot detect every visual error.
+- **Child proportions** keeps the younger actor smaller during reactions. Set **Prop or insert** to **turn telescope**, **scope view** or **telescope left** for a sequence of matched shots.
+- Walking and running use the distance covered in the shot to time foot contact. Short travel distances can limit stride count.
+- V4 uses the existing setup-v3.sh installer. Reuse your existing environment if the voice model is installed.
 
 ## Phone scenes and recurring English voices
 
@@ -44,7 +52,7 @@ Open [Studio](http://127.0.0.1:8765/). The [V2 editor](http://127.0.0.1:8765/v2)
 
 The director selects from built-in assets. New settings, complex physical interactions and unique props need artwork or code. Two principal actors can perform together with background extras. Check contact, continuity, caption placement and vertical crops before export. The editable example adapts a hand-directed short and uses the shared renderer.
 
-Kokoro offers eight English voice presets. Mouth motion follows volume unless Rhubarb is installed. The procedural score and effects mix to 48 kHz stereo with two-pass loudness normalization targeting −14 LUFS. Use music Off and disable effects for clean dialogue.
+Kokoro offers eight English voice presets. Without Rhubarb, mouth shapes are estimated from energy and high-frequency changes in the dry voice track. This is approximate and does not identify individual phonemes. The procedural score and effects mix to 48 kHz stereo with two-pass loudness normalization targeting −14 LUFS. Use music Off and disable effects for clean dialogue.
 
 ## Test
 
