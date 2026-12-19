@@ -115,3 +115,80 @@ function voyageInsert(prop,t,u,tall){
    halo(-430, -85,51,G);dot(-430,-85,10,W)
  })
 }
+
+// A stable description determines terrain and landmark placement across cuts.
+function worldSet(description,t,u,track) {
+  const has = re => re.test(description);
+  const dark = has(/night|moon|stars/), warm = has(/sunset|dusk|dawn/);
+  const snow = has(/snow|arctic|ice|winter/), sand = has(/desert|dune|mars/);
+  const city = has(/city|town|street|skyline/), woods = has(/forest|pine|jungle/);
+  const seed = Array.from(description).reduce((n,x)=>(31*n+x.charCodeAt(0))%65521,1);
+  const r = i => rand(i+seed);
+  const drift = track ? 240*u : 0;
+  rect(-500,-400,2300,1500,0,grad(-80,550,...(dark?["#071432","#39467e","#df95a5"]:warm?["#5a438e","#ff9776","#ffdf93"]:["#328bce","#99e0ef","#fff2c9"])));
+  if(dark)for(let i=0;i<130;i++)dot(r(i)*1500-100,r(i+350)*335,1+r(i+250),W);
+  halo(968,148,165,G);dot(968,148,56,dark?W:"#fff0ac");
+  for(let layer=0;layer<3;layer++){
+    const col=(dark?["#434377","#302f59","#1b2443"]:snow?["#afc9eb","#7b9abf","#43698c"]:sand?["#f0b068","#d3774d","#a54a3a"]:["#85abb9","#4d8499","#265b70"])[layer];
+    for(let i=0;i<16;i++){
+      const x=i*145-285-drift*(.14+.21*layer);
+      const y=130+layer*92+r(i+layer*37)*132;
+      if(city){
+        rect(x,y,150,600,4,col);
+        for(let j=0;j<40;j++)if(r(i*43+j)>.32)rect(x+12+j%5*28,y+18+Math.floor(j/5)*27,13,14,2,dark?G:"#cee4ed88");
+      }else{
+        shape([x-260,560,x-76,y+85,x,y,x+90,y+72,x+270,560],col,null);
+        shape([x,y,x+90,y+72,x+160,220+y,x+14,y+68],dark?"#131e4266":"#fff9e233",null);
+        if(snow)shape([x-51,y+57,x,y,x+70,y+56,x+12,y+36,x-8,y+49],W,null);
+      }
+    }
+  }
+  if(has(/lake|river|ocean/)){
+    rect(-300,397,1900,120,0,grad(397,120,"#54bec7","#164377"));
+    for(let i=0;i<96;i++){const x=r(i)*1520-150+sin(t+i)*11,y=399+r(i+223)*99;line(x,y,x+32,y,2,"#fff3c595")}
+  }
+  if(woods)for(let i=0;i<28;i++){
+    const x=i*76-300-drift*.8, y=208+r(i)*175;
+    line(x,y,x,510,14,"#343348");
+    for(let j=0;j<3;j++)shape([x,y+38*j,x-48-9*j,y+115+j*43,x+48+9*j,y+115+j*43],dark?"#111f38":"#12535a",null);
+  }
+  if(has(/tower|antenna/)){
+    for(let d of [-1,1])line(291,99,291+d*51,515,10,N);
+    for(let i=0;i<9;i++)line(291-i*5,105+i*43,296+i*5,148+i*43,5,N);
+    halo(291,96,32+12*sin(t*5),R);dot(291,96,7,R);
+  }
+  rect(-400,498,2100,530,0,grad(498,260,...(snow?["#f3fcff","#91afce"]:sand?["#ffcc79","#bc633e"]:city?["#74789a","#373751"]:["#70aa75","#275668"])));
+  for(let i=0;i<110;i++)oval(r(i)*1900-300-drift,507+r(i+100)*220,3+r(i+200)*23,2,"#16265030");
+  if(dark)rect(-400,490,2100,600,0,"#11163970");
+  if(has(/rain|storm/))storm(t);
+  if(snow)for(let i=0;i<120;i++)dot(r(i)*1700-180+30*sin(t+i),(r(i+185)*820+t*68)%820-30,1+i%3,W);
+}
+
+// One object in shared pelvis space. Both wrists contact it during the middle hold.
+function transfer(u,reverse) {
+  const give=ease((u-.1)/.34), take=ease((u-.56)/.34);
+  const x=42*(give+take-1)*(reverse?-1:1), y=-159-23*(give-take);
+  return {x,y,grip(lead){
+    const giver=lead!==reverse, f=giver?1-take:give;
+    const side=lead?1:-1;
+    return {x:60*(1-f)+(109+side*x-20)*f, y:-125*(1-f)+(y+5)*f};
+  }};
+}
+
+// Custom art is decoded locally once per location and stays out of audio requests.
+const worldArt = new Map();
+async function decodeWorld(src) {
+  if (typeof src !== "string" || !/^data:image\/jpeg;base64,/.test(src) || src.length>8000000)
+    throw Error("Invalid location image.");
+  const image = new Image();
+  image.src=src;
+  await image.decode();
+  return image;
+}
+function drawWorld(s,t,u,track) {
+  const image=worldArt.get(s.setting);
+  if (!image) return worldSet(s.setting || "forest",t,u,track);
+  const scale=Math.max(1280/image.width,720/image.height)*(track?1.15:1);
+  const w=image.width*scale,h=image.height*scale;
+  c.drawImage(image,(1280-w)/2+(track?150*(.5-u):0),(720-h)/2,w,h);
+}

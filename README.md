@@ -1,6 +1,21 @@
-# AI Cartoon Studio V5
+# AI Cartoon Studio V5.1
 
 Make a narrated 2D story on your computer. The studio uses animated vector actors, illustrated sets and an editable timeline. It runs on localhost. No paid API key is required.
+
+## V5.1 locations, interactions and narration
+
+Select **V5.1 · First Throw**, choose **One Call Back · Kokoro English**, and select **Create video**. For new scripts the Kokoro narrator dropdown remembers your choice locally. Dialogue keeps its own voices. Run `bash setup-v3.sh` and restart if Kokoro is missing.
+
+Paste these lines in Story to try a different setting.
+
+```text
+[world desert tower dusk | pass | worried] Narrator: You hand her the ball.
+[world desert tower dusk | return | surprised] Narrator: She gives it straight back.
+```
+
+Use **world** followed by up to 100 characters. Combine snow, forest, desert, city, lake, tower, sunset, night or rain. Unrecognized terms vary the layout but do not generate new object types. Use exactly the same description to repeat the location. The optional **Backdrop for this location** input applies a PNG, JPEG or WebP to every shot with the same generated location. Keep the ground near 78% of image height. Images are resized to at most 2560 pixels on the longest side, converted to JPEG, and embedded once per location in saved storyboard JSON. Restore the generated backdrop to clear the override. A custom backdrop is a flat image, with no automatic occlusion or collision detection.
+
+**pass** moves a ball from Lead to Other. **return** reverses it. The actor holds it across subsequent shots in the same location until the next transfer, new tool, cutaway or location change. Use Narrator for these two actions. Both actors use adult proportions during handoffs.
 
 ## V5 directed stories
 

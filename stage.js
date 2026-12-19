@@ -110,6 +110,7 @@ take photo|24 -118 65 -115 -3 0 0 phone
 text|-6 -46 30 -57 14 0 0 phone
 high five|-37 -15 99 -146 7
 handshake|-47 -4 111 -46 4
+return|-4 -17 90 -55 6
 pass|-4 -17 113 -55 6 0 0 ball
 receive|67 -48 89 -60 5 12
 help up|-71 -21 84 17 30 26
@@ -284,7 +285,7 @@ function face(id, t, m, v, a) {
     line(11, 29, 23, y, 3, navy);
   }
 }
-function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null) {
+function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, grip = null) {
   const spec = streetCast[id - (people.length - streetCast.length)];
   const hoodie = spec?.name === "Yellow hoodie";
   let [lx, ly, rx, ry, lean, dip = 0, speed = 0, prop] =
@@ -364,7 +365,8 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null) {
   const gesture = sin(PI*u)**2;
   if (studying) lean += 8*gesture;
   if (a === "talk") {rx += 14*gesture; ry -= 18*gesture + 6*sin(7*t);}
-  c.rotate(((lean + sin(t * 3) * 3) * PI) / 180);
+  const torso = ((lean + sin(t * 3) * 3) * PI) / 180;
+  c.rotate(torso);
   if (!id)
     shape(
       [
@@ -508,6 +510,12 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null) {
     () => (spec ? streetFace(spec, t, m, v, a) : face(id, t, m, v, a)),
   );
   // Draw the sleeve, device and curled fingers in the same moving head space.
+  if (grip) {
+    // Undo the animated torso rotation and pelvis offset before solving the elbow.
+    const y = grip.y+120-lift;
+    arm(1,grip.x*cos(torso)+y*sin(torso),y*cos(torso)-grip.x*sin(torso));
+    return;
+  }
   if (held === "receiver" || held === "mobile call") {
     const x = (spec ? 76 : 58) - 1.4 * sin(t * 2) + 23 * sin(phoneDrop * PI);
     const y = (spec ? -130 : -120) + 2.3 * sin(t * 2) + 84 * phoneDrop;
@@ -557,6 +565,13 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null) {
         line(-19,5+j*6,-7,3+j*6,5,spec ? spec.p[0] : tone);
       }
     });
+    return;
+  }
+  if (held === "ball" && !moving && !["throw","bounce","toss"].includes(a)) {
+    const y=-38+2*sin(t*3);
+    arm(1,48,y+7);
+    pose(67,y,0,()=>item("ball",t,u,a));
+    for(let j=0;j<3;j++)line(46,y+3+5*j,56,y+1+5*j,5,spec?spec.p[0]:tone);
     return;
   }
   ry += 6 * sin(t * 4);

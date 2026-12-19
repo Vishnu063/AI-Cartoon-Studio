@@ -14,6 +14,8 @@ Return ONLY one line per shot in exactly this format, without headings, markdown
 
 Replace each placeholder using the following exact lowercase vocabulary.
 Places: deck, cabin, island, reef, beacon, forest, lobby, home, school, street, office, platform, observatory, ridge, hospital.
+For a generated location, replace the place with world followed by a short combination of snow, forest, desert, city, lake, tower, sunset, night or rain. Example: [world snow forest tower sunset | walk | worried] Narrator: Your tracks end here. Repeat the exact location wording for continuity. Only combine compatible terrain.
+For a ball exchange only, Narrator can use pass (Lead hands Other a red ball) or return (Other hands it back). Alternate directions and keep both characters at the same location.
 Actions: stand, talk, run, walk, point, wave, nod, jump, smile, cheer.
 Moods: happy, serious, worried, afraid, surprised, excited, angry, confused, curious, sad, focused, determined, relieved, hopeful, shocked.
 Special actions for Lead or Narrator only: compass (lead raises compass), radio (lead raises radio).

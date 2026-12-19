@@ -150,7 +150,7 @@ def sequence(topic):
     """Compile explicit V5 beats. Only the dialogue goes to speech synthesis."""
     rows = []
     locations = "deck island cabin reef beacon forest lobby home school street office platform observatory ridge hospital".split()
-    moves = "stand talk run walk point wave nod jump smile cheer".split()
+    moves = "stand talk run walk point wave nod jump smile cheer pass return".split()
     details = {"chart", "ship", "light", "needle"}
     tools = {"radio", "compass"}
     moods = "happy serious worried afraid surprised excited angry confused curious sad focused determined relieved hopeful shocked".split()
@@ -164,10 +164,18 @@ def sequence(topic):
         if len(fields) != 3:
             raise ValueError(f"Line {i}: expected three directions.")
         place, action, mood = fields
-        for value, options in zip(fields, [locations, moves + sorted(details | tools), moods]):
+        setting = place[6:].strip() if place.startswith("world ") else ""
+        if setting:
+            if len(setting)>100:
+                raise ValueError(f"Line {i}: use up to 100 characters for a world.")
+            place = "world"
+        for value, options in zip((place,action,mood), [locations + (["world"] if setting else []), moves + sorted(details | tools), moods]):
             if value not in options:
                 raise ValueError(f"Line {i}: '{value}' must be one of {', '.join(options)}.")
         who = m[2].lower()
+        exchange = action in ("pass","return")
+        if exchange and who != "narrator":
+            raise ValueError(f"Line {i}: use Narrator for a ball exchange.")
         if action in details and who != "narrator" or action in tools and who == "other":
             raise ValueError(f"Line {i}: use Narrator for inserts and Lead or Narrator for tools.")
         prev = rows[-1] if rows else {}
@@ -179,21 +187,39 @@ def sequence(topic):
                   "pull" if prev.get("camera") == "push" else "push")
         urgent = mood in ("shocked", "afraid", "angry", "excited")
         quiet = mood in ("worried", "sad", "relieved")
-        rows.append(dict(v5=True, place=place, speaker=who, text=m[3].strip(),
+        rows.append(dict(v5=True, setting=setting, place=place, speaker=who, text=m[3].strip(),
                          action=action if action in moves and who != "other" else "stand",
                          reply=action if who == "other" else "stand",
                          reaction=mood if who == "other" else "curious",
                          mood=mood if who != "other" else "curious",
                          prop=action if action in details | tools else "none",
-                         camera=camera, castVoice={"lead":"Young","other":"Parent","narrator":"Narrator"}[who],
+                         camera="two shot" if exchange else camera, castVoice={"lead":"Young","other":"Parent","narrator":"Narrator"}[who],
                          effect={"radio":"squelch","run":"footsteps","light":"chime","chart":"keys"}.get(action,"none"),
                          pause="hold" if mood in ("shocked","relieved") else "short" if urgent else "normal",
                          delivery="urgent" if urgent else "gentle" if quiet else "natural",
                          transition="fade" if not prev else "cut"))
     for i, row in enumerate(rows):
-        if any(x["place"] == row["place"] and x["speaker"] == "other"
+        if any(x["place"] == row["place"] and x["setting"] == row["setting"] and (x["speaker"] == "other" or x["action"] in ("pass","return"))
                for x in rows[max(0,i-1):i+2]):
             row["other"] = "Orange hat"
             if row["camera"] == "wide":
                 row["camera"] = "two shot"
+    # Carry a single ball forward within a setting until a different insert or tool.
+    holder = None
+    for i,row in enumerate(rows):
+        if i and any(row[k] != rows[i-1][k] for k in ("place","setting")):
+            holder = None
+        if row["action"] in ("pass","return"):
+            incoming = "ball" if row["action"] == "pass" else "partner ball"
+            if holder and holder != incoming:
+                raise ValueError(f"Shot {i+1}: the ball is already with the recipient. Reverse the pass.")
+            if i and not holder and rows[i-1].get("other") and rows[i-1]["prop"] == "none" and all(row[k]==rows[i-1][k] for k in ("place","setting")):
+                rows[i-1]["prop"] = incoming
+            holder = "partner ball" if incoming == "ball" else "ball"
+        elif row["prop"] != "none":
+            holder = None
+        elif holder:
+            row["prop"] = holder
+            if holder == "partner ball":
+                row["other"] = "Orange hat"
     return rows

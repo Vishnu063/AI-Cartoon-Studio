@@ -64,6 +64,38 @@ if (v3) {
   );
   for (const v of people) by("leadCast").add(new Option(v, v));
   by("leadCast").value = "Yellow hoodie";
+  for (const voice of casting) by("narration").add(new Option(voice,voice));
+  try {
+    const voice = localStorage.getItem("studio-narration");
+    if (casting.includes(voice)) by("narration").value = voice;
+  } catch {}
+  by("narration").onchange = () => {
+    try { localStorage.setItem("studio-narration",by("narration").value); } catch {}
+  };
+  by("backdrop").onchange = e => work(async () => {
+    const file=e.target.files[0];
+    if (!file) return;
+    e.target.value="";
+    const s=scenes[index];
+    if (!s.setting || s.place !== "world") throw Error("Enter a generated location first.");
+    if (!["image/png","image/jpeg","image/webp"].includes(file.type)) throw Error("Choose PNG, JPEG or WebP.");
+    const bitmap=await createImageBitmap(file);
+    const canvas=document.createElement("canvas");
+    const scale=Math.min(1,2560/Math.max(bitmap.width,bitmap.height));
+    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+    canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
+    bitmap.close();
+    worldArt.set(s.setting,await decodeWorld(canvas.toDataURL("image/jpeg",.92)));
+    paint(frame);
+    message("Backdrop applied to all shots at "+s.setting);
+  });
+  by("clearArt").onclick=()=>{worldArt.delete(scenes[index].setting);paint(frame);};
+  by("setting").oninput = e => {
+    scenes[index].setting = e.target.value.trim().toLowerCase();
+    by("place").value = scenes[index].place = "world";
+    paint(frame);
+  };
   by("card").oninput = (e) => {
     scenes[index].card = e.target.value;
     paint(frame);
@@ -145,6 +177,7 @@ function focusShot() {
   by("number").textContent = "Shot " + (index + 1) + " / " + scenes.length;
   by("words").value = s.text;
   if (v3) {
+    by("setting").value = s.setting || "";
     by("card").value = s.card;
     by("lineAudio").hidden = true;
   }
@@ -299,6 +332,7 @@ function parse(text, script) {
   return result;
 }
 const hints = {
+  relay: "A generated landscape and a two-way ball exchange. Select Kokoro for distinct voices.",
   voyage: "Load The Wrong Light. Switch to Story to edit and render your own script.",
   auto: "Paste one line per shot. Use Narrator:, Kid: or Dad: for voices. Put unspoken visual directions in [brackets] before a line.",
   offline:
@@ -317,8 +351,8 @@ async function plan() {
   let m = by("mode").value,
     topic = by("idea").value.trim(),
     arr;
-  if (m === "voyage") {
-    topic = by("idea").value = await (await fetch("/voyage.txt")).text();
+  if (m === "voyage" || m === "relay") {
+    topic = by("idea").value = await (await fetch("/"+m+".txt")).text();
     by("mode").value = m = "auto";
     by("mode").onchange();
   }
@@ -344,6 +378,8 @@ async function plan() {
   if (!arr.length || arr.length > 400)
     throw Error("Choose between 1 and 400 shots.");
   scenes = v3 && m !== "film" ? direct(arr) : arr;
+  if (v3 && m === "auto" && casting.includes(by("narration").value))
+    for (const s of scenes) if (s.speaker === "narrator") s.castVoice=by("narration").value;
   reset();
   message(arr.length + " shots ready · Play to time narration.");
 }
@@ -405,6 +441,8 @@ function reviewShots() {
     if (!s.text.trim()) issue("Add a spoken line.");
     if ((s.speaker === "other" || s.call?.startsWith("other ")) && s.other === "none")
       issue("Select a second actor.");
+    if (["pass","return"].includes(s.action) && s.other === "none")
+      issue("Select a second actor for the ball exchange.");
     if (s.person === s.other) issue("Both roles use the same character.");
     if (s.call?.startsWith("lead ") && ["book", "phone", "photo", "ball", "sword"].includes(s.prop))
       issue("The phone and prop need the same hand.");
@@ -564,6 +602,8 @@ by("save").onclick = () =>
                 score: by("score").value,
                 effects: by("effects").checked,
                 title: by("title").value,
+                art: [...worldArt].filter(([key])=>scenes.some(s=>s.place==="world" && s.setting===key))
+                                  .map(([key,image])=>[key,image.src]),
               }
             : {}),
           format: by("format").value,
@@ -587,6 +627,12 @@ by("file").onchange = (e) =>
       throw Error("Invalid storyboard");
     if (v3 && v.voice === "kokoro" && by("voice").querySelector("[value=kokoro]").disabled)
       throw Error("This storyboard requires Kokoro. Run bash setup-v3.sh and restart.");
+    if(v3) {
+      const loaded=new Map();
+      for(const [key,src] of v.art || []) loaded.set(key,await decodeWorld(src));
+      worldArt.clear();
+      for(const [key,image] of loaded) worldArt.set(key,image);
+    }
     scenes = v.scenes.map(v3 ? enrich : scene);
     if (v3) {
       by("title").value = v.title || "New episode";

@@ -42,5 +42,27 @@ class Planner(unittest.TestCase):
         self.assertEqual(len(plan(dict(topic="[deck | stand | happy] Narrator: A new day.\n"*400))["shots"]),400)
 
 
+    def test_handoff(self):
+        from pathlib import Path
+        rows = plan(dict(topic=(Path(__file__).resolve().parents[1] / "relay.txt").read_text()))["shots"]
+        self.assertEqual(rows[0]["setting"], "snow forest lake tower sunset")
+        self.assertEqual(rows[1]["prop"], "ball")
+        self.assertEqual(rows[2]["camera"], "two shot")
+        self.assertEqual(rows[3]["action"], "return")
+        self.assertEqual(rows[4]["prop"], "ball")
+
+    def test_invalid_pass(self):
+        with self.assertRaisesRegex(ValueError, "Reverse"):
+            plan(dict(topic="[deck | pass | happy] Narrator: Here.\n"*2))
+
+    def test_change_location(self):
+        rows = plan(dict(topic="[world city | pass | happy] Narrator: Here.\n"
+                               "[world city | smile | happy] Other: Thanks.\n"
+                               "[world lake | stand | sad] Lead: Goodbye."))["shots"]
+        self.assertEqual(rows[1]["prop"], "partner ball")
+        self.assertEqual(rows[2]["prop"], "none")
+        self.assertNotIn("other", rows[2])
+
+
 if __name__ == "__main__":
     unittest.main()

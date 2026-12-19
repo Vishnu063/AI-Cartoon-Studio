@@ -349,7 +349,7 @@ const sets = [
   "water tower",
   "crossing",
   "lobby",
-  "deck", "reef", "beacon", "island", "cabin",
+  "world", "deck", "reef", "beacon", "island", "cabin",
   ...places,
 ];
 const angles = [
@@ -395,6 +395,7 @@ const props = [
   "bridge",
   "book",
   "ball",
+  "partner ball",
   "watch",
   "phone",
   "photo",
@@ -430,6 +431,7 @@ function enrich(s, i) {
   for (let key in choices)
     if (choices[key].includes(s[key])) base[key] = s[key];
     else if (!choices[key].includes(base[key])) base[key] = choices[key][0];
+  base.setting = String(s.setting || "").slice(0,100);
   base.card = String(s.card || "").slice(0, 32);
   return base;
 }
@@ -562,7 +564,7 @@ function framed(s, k, info, num) {
     call = !s.call || s.call === "auto"
       ? (prop === "receiver" ? "lead receiver" : "none") : s.call,
     insert = ["ship","light","chart","needle","scope view", "turn telescope", "incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
-  let angle = s.camera;
+  let angle = duo && ["pass","return"].includes(s.action) ? "two shot" : s.camera;
   if (angle === "auto")
     angle = insert
       ? "object"
@@ -653,6 +655,7 @@ function framed(s, k, info, num) {
   c.scale(z, z);
   c.translate(-640 + dx, -360 + dy);
   if (["ship","light","chart","needle"].includes(prop)) voyageInsert(prop,t,u,tall);
+  else if (s.place === "world") drawWorld(s, t,u,angle==="track");
   else if (["deck","reef","beacon","island","cabin"].includes(s.place)) voyageSet(s.place,t,u);
   else if (prop === "scope view") {
     const radius = tall ? 190 : 340;
@@ -708,7 +711,10 @@ function framed(s, k, info, num) {
       });
     }
     if (extras) rect(-180, -80, 1700, 920, 0, "#08153444");
+    const exchange = duo && ["pass","return"].includes(s.action)
+      ? transfer(u,s.action==="return") : null;
     const linked = [
+      "return",
       "pass",
       "high five",
       "hug",
@@ -729,10 +735,11 @@ function framed(s, k, info, num) {
       if (angle === "reverse") c.scale(-1, 1);
       if (fight) beast(174, 0, t, Math.max(0, cos(t * 6)) ** 9);
       function act(side) {
+        if (focus && side !== focus && !linked) return;
         let lead = side === 1,
           who = lead ? s.person : s.other,
           talk = s.speaker === (lead ? "lead" : "other");
-        let a = lead
+        let a = exchange ? (lead ? "pass" : "receive") : lead
           ? s.action
           : linked
             ? s.action === "pass"
@@ -768,11 +775,11 @@ function framed(s, k, info, num) {
           const child = (lead && s.child === "lead") ||
             (!lead && s.child === "other");
           c.scale(side, 1);
-          if (child) c.scale(0.8, 0.8);
+          if (child && !exchange) c.scale(0.8, 0.8);
           let id = people.indexOf(who);
           let use = call.startsWith(lead ? "lead " : "other ");
           const held = use ? (call.endsWith("mobile") ? "mobile call" : "receiver")
-            : lead && prop !== "receiver" ? prop : null;
+            : prop === "partner ball" ? (lead ? null : "ball") : lead && prop !== "receiver" ? prop : null;
           actor(
             id,
             use ? "listen" : a === "listen" ? "stand" : a,
@@ -784,13 +791,14 @@ function framed(s, k, info, num) {
             s.handsetMotion === "raise" ? 1 - ease(t / 0.58)
               : s.handsetMotion === "lower" ? ease((t - 0.32) / 0.76) : 0,
             entering ? advance * 365 : moving ? u * distance : null,
+            exchange?.grip(lead),
           );
         });
       }
       if (duo && !fight) act(-1);
       act(1);
-      if (s.action === "pass" && duo)
-        pose(-19 + 38 * u, -176 - 30 * sin(PI * u), 0, () =>
+      if (exchange)
+        pose(exchange.x, exchange.y, 0, () =>
           item("ball", t, u, ""),
         );
     });

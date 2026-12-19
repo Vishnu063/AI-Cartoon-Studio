@@ -196,7 +196,7 @@
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V5</small></h1>
+    <h1>AI Cartoon Studio <small> / V5.1</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><button id="open">Open</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -209,6 +209,7 @@
         <h2>Paste your story</h2>
         <select id="mode">
           <option value="auto">Story · paste your script</option>
+          <option value="relay">V5.1 · First Throw</option>
           <option value="voyage">V5 · The Wrong Light</option>
           <option value="offline">Offline · action prompt</option>
           <option value="film">One Call Back · 43-shot example</option>
@@ -229,6 +230,7 @@
 Narrator: A child runs into a tall building.
 Narrator: The child waves.
 Narrator: His father smiles.</textarea>
+        <label>Kokoro narrator for new scripts<select id="narration"></select></label>
         <small id="hint"></small>
         <small id="source" role="status"></small>
         <div class="row">
@@ -314,6 +316,9 @@ Narrator: His father smiles.</textarea>
           style="display: block; width: 100%; margin-bottom: 10px"
           maxlength="32"
       /></label>
+      <label>Generated location <input id="setting" maxlength="100" placeholder="snow forest lake tower sunset"></label>
+      <label>Backdrop for this location<input id="backdrop" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <button id="clearArt">Restore generated backdrop</button>
       <div class="grid" id="fields"></div>
       <div class="row">
         <button id="prev">← Previous</button><button id="next">Next →</button

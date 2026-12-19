@@ -1,0 +1,6 @@
+[world snow forest lake tower sunset | walk | worried] Narrator: The last time you saw your brother, you were six.
+[world snow forest lake tower sunset | talk | curious] Lead: Do you still remember our secret?
+[world snow forest lake tower sunset | pass | hopeful] Narrator: You hand him the ball.
+[world snow forest lake tower sunset | return | relieved] Narrator: He gives it right back.
+[world snow forest lake tower sunset | smile | happy] Other: You always get the first throw.
+[world snow forest lake tower sunset | smile | relieved] Narrator: Twelve years later, he still remembers.
