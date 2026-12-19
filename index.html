@@ -1,0 +1,915 @@
+<!doctype html><meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+/><title>AI Cartoon Studio</title>
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background: #121421;
+    color: #f4f4fc;
+    font: 15px system-ui;
+  }
+  header,
+  main,
+  footer {
+    max-width: 1450px;
+    margin: auto;
+    padding: 20px 4%;
+  }
+  header,
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  header {
+    border-bottom: 1px solid #303449;
+  }
+  b {
+    font-size: 20px;
+    letter-spacing: -0.6px;
+  }
+  i {
+    font-style: normal;
+    color: #202137;
+    background: #acffcb;
+    padding: 7px 11px;
+    border-radius: 12px;
+    font-weight: 900;
+  }
+  button,
+  select,
+  input,
+  textarea {
+    border: 1px solid #3b4057;
+    background: #25283c;
+    color: inherit;
+    border-radius: 9px;
+    padding: 10px 12px;
+    font: inherit;
+    max-width: 100%;
+  }
+  button {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  button:hover {
+    border-color: #a7ffcb;
+  }
+  .primary {
+    background: #abffce;
+    color: #11271f;
+    border: 0;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .muted,
+  small,
+  label {
+    color: #bcc1da;
+    font-size: 13px;
+  }
+  main {
+    display: grid;
+    grid-template-columns: 1.7fr 1fr;
+    gap: 24px;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    max-height: 57vh;
+    object-fit: contain;
+    background: #0c0e19;
+    border-radius: 14px;
+    margin: 16px 0;
+  }
+  section,
+  aside,
+  details {
+    background: #1b1e30;
+    border: 1px solid #30354b;
+    border-radius: 16px;
+    padding: 18px;
+  }
+  textarea {
+    width: 100%;
+    resize: vertical;
+    line-height: 1.55;
+  }
+  h3 {
+    margin: 0 0 12px;
+  }
+  #list {
+    max-height: 53vh;
+    overflow: auto;
+    margin: 12px 0;
+  }
+  .card {
+    padding: 12px;
+    border: 1px solid #393d55;
+    border-radius: 12px;
+    margin-bottom: 10px;
+  }
+  .active {
+    border-color: #acffcb;
+  }
+  .card textarea {
+    margin: 10px 0 0;
+    background: #151828;
+  }
+  .card select,
+  .card button {
+    padding: 6px;
+    font-size: 13px;
+  }
+  .card .row {
+    gap: 6px;
+  }
+  details {
+    margin-top: 16px;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  input[type="range"],
+  input[type="checkbox"] {
+    accent-color: #acffcb;
+  }
+  #status {
+    color: #acffcb;
+    overflow-wrap: anywhere;
+    margin: 12px 0;
+  }
+  #name {
+    background: transparent;
+    font-size: 19px;
+    font-weight: 650;
+    width: 100%;
+  }
+  body.busy main,
+  body.busy header {
+    pointer-events: none;
+    opacity: 0.75;
+  }
+  footer {
+    padding-top: 0;
+  }
+  a {
+    color: #acffcb;
+  }
+  @media (max-width: 860px) {
+    main {
+      grid-template-columns: 1fr;
+    }
+    header,
+    main {
+      padding: 12px;
+    }
+  }
+</style>
+<header>
+  <i>✦</i><b class="grow">AI Cartoon Studio</b><button id="load">Open</button
+  ><input id="file" type="file" accept=".json" hidden /><button id="save">
+    Save project</button
+  ><button class="primary" id="export">Export MP4 ↗</button>
+</header>
+<main>
+  <div>
+    <section>
+      <div class="row">
+        <input id="name" class="grow" value="The last star in Pune" /><select
+          id="ratio"
+        >
+          <option value="wide">16:9 · YouTube</option>
+          <option value="tall">9:16 · Shorts</option>
+        </select>
+      </div>
+      <canvas id="film" width="1280" height="720"></canvas>
+      <div class="row">
+        <button id="play">▶ Preview</button
+        ><input type="range" id="scrub" class="grow" value="0" min="0" /><small
+          id="time"
+        ></small>
+      </div>
+      <div id="status" role="status">
+        Ready · Select a scene or play the story.
+      </div>
+      <div class="row">
+        <select id="voice">
+          <option value="en">English</option>
+          <option value="hi">Hindi</option>
+          <option value="silent">Silent narration</option></select
+        ><select id="size">
+          <option value="1080">1080p</option>
+          <option value="720">720p</option></select
+        ><label><input type="checkbox" checked id="music" /> Music</label
+        ><label><input type="checkbox" checked id="subs" /> Captions</label
+        ><button id="cast">View cast · 30</button>
+        <dialog
+          id="atlas"
+          style="background: #25283c; border: 0; border-radius: 15px"
+        >
+          <form method="dialog"><button>Close</button></form>
+          <img
+            src="/cast.png"
+            alt="Robot cast concept sheet"
+            style="max-width: 80vw; max-height: 75vh"
+          />
+        </dialog>
+        <button id="poster">PNG frame</button>
+      </div>
+    </section>
+    <details open>
+      <summary>New story from a script</summary>
+      <p class="muted">
+        One scene per line. Building scenes replaces the timeline.
+      </p>
+      <textarea
+        id="script"
+        rows="3"
+        placeholder="Paste your narration here…"
+      ></textarea
+      ><button id="build">Build scenes</button>
+    </details>
+    <details>
+      <summary>AI story from a topic · optional Ollama</summary>
+      <p class="muted">
+        Requires a running local Ollama model. Replaces the timeline.
+      </p>
+      <div class="row">
+        <input
+          id="topic"
+          placeholder="What if rain fell upwards?"
+          class="grow"
+        /><input id="model" size="13" value="qwen2.5:3b" /><button id="draft">
+          Write scenes
+        </button>
+      </div>
+    </details>
+  </div>
+  <aside>
+    <div class="row">
+      <b class="grow">Storyboard</b><small id="count"></small
+      ><button id="add">＋ Scene</button>
+    </div>
+    <div id="list"></div>
+    <div class="row">
+      <label
+        >Companion
+        <select id="prop">
+          <option>star</option>
+          <option>heart</option>
+          <option>coin</option>
+          <option>none</option>
+        </select></label
+      ><button id="sample">Restore demo</button>
+    </div>
+  </aside>
+</main>
+<footer class="muted">
+  Local workspace · Save a project before closing the tab.
+  <span id="download"></span>
+</footer>
+<script>
+  const $ = (id) => document.getElementById(id),
+    cv = $("film"),
+    c = cv.getContext("2d"),
+    { sin, cos, PI } = Math;
+  const demo = [
+    [
+      "night",
+      "gasp",
+      "At midnight, the last star over Pune fell straight into Pip’s hands.",
+    ],
+    [
+      "room",
+      "talk",
+      "It was cold. And every time Pip tried to switch it on, it sneezed.",
+    ],
+    [
+      "city",
+      "walk",
+      "He carried it through the city, looking for a socket big enough for the sky.",
+    ],
+    [
+      "park",
+      "wave",
+      "At the park, a little firefly blinked hello. The star blinked back.",
+    ],
+    [
+      "park",
+      "jump",
+      "Pip had an idea. He waved both arms and called every firefly in the park.",
+    ],
+    [
+      "night",
+      "wave",
+      "One by one, a thousand tiny lights made a staircase to the sky.",
+    ],
+    ["night", "jump", "The little star climbed all the way home."],
+    [
+      "room",
+      "talk",
+      "And from that night on, whenever Pip felt lonely, his bedroom ceiling twinkled.",
+    ],
+  ].map(([place, action, text]) => ({ place, action, text }));
+  const cast =
+    "Pip Sunny Berry Moss Bolt Coco Luna Mango Ruby Fern Zap Panda Nova Ray Sky Basil Dash Plum Orbit Sol Peach Mint Volt Teddy Eclipse Dawn Iris Jade Flash Snow".split(
+      " ",
+    );
+  const colors =
+    "48e2cf ffd13b ff84ab 91df46 579aff b98257 c8adff ff9917 ff5365 1ccba7 ffe139 f4f5fe 995def ff835d 6eddff b0f057 ffaa21 c681ef 5485d4 ffc227 ffa599 9af3bc b680ed d99b36 818497 ff9aad d5acff 26c878 ed3744 b5dffe".split(
+      " ",
+    );
+  $("cast").onclick = () => $("atlas").showModal();
+  const places = ["night", "city", "park", "room"],
+    actions = ["walk", "wave", "talk", "jump", "gasp"];
+  let scenes = structuredClone(demo),
+    dur = [],
+    index = 0,
+    frame = 0,
+    track = null,
+    playing = false;
+  function rect(x, y, w, h, r, f) {
+    c.fillStyle = f;
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+    c.fill();
+  }
+  function dot(x, y, r, f) {
+    c.fillStyle = f;
+    c.beginPath();
+    c.arc(x, y, r, 0, 2 * PI);
+    c.fill();
+  }
+  function line(x, y, X, Y, w, f) {
+    c.strokeStyle = f;
+    c.lineWidth = w;
+    c.lineCap = "round";
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(X, Y);
+    c.stroke();
+  }
+  function star(x, y, r, f) {
+    c.beginPath();
+    for (let k = 0; k < 10; k++) {
+      let a = (k * PI) / 5 - PI / 2,
+        z = k % 2 ? r * 0.51 : r;
+      c.lineTo(x + cos(a) * z, y + sin(a) * z);
+    }
+    c.closePath();
+    c.fillStyle = f;
+    c.fill();
+  }
+  function glow(x, y, r) {
+    let g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "#fff29799");
+    g.addColorStop(1, "#ffd55a00");
+    dot(x, y, r, g);
+  }
+  function background(p, t, u) {
+    let dark = p === "night" || p === "room",
+      park = p === "park",
+      g = c.createLinearGradient(0, 0, 0, 560);
+    g.addColorStop(0, dark ? "#131e53" : park ? "#6298d8" : "#f49883");
+    g.addColorStop(1, dark ? "#9765ad" : park ? "#ffdf96" : "#ffeaac");
+    rect(-100, 0, 1480, 720, 0, g);
+    if (dark)
+      for (let k = 0; k < 72; k++)
+        dot(
+          (k * 127) % 1280,
+          (k * k * 57) % 360,
+          1.4 + sin(k + t * 3),
+          "#fffbc6",
+        );
+    glow(865, 135, 140);
+    dot(865, 135, 53, "#fff4c5");
+    if (dark) dot(884, 119, 48, "#36346b");
+    for (let j = 0; j < 2; j++)
+      for (let k = -2; k < 20; k++) {
+        let x = k * 81 - 30 * u * (j + 1),
+          y = 250 + j * 108 + 72 * cos(k * 87 + j);
+        let col = dark
+          ? ["#4b427e", "#282e60"][j]
+          : park
+            ? ["#569b92", "#247775"][j]
+            : ["#c27b85", "#855675"][j];
+        if (park) {
+          rect(x, y, 12, 330, 5, col);
+          dot(x, y, 76, col);
+        } else {
+          rect(x, y, 79, 550, 4, col);
+          line(x + 40, y, x + 40, y - 26, 3, col);
+          for (let m = 0; m < 12; m++)
+            if ((k + m) % 3)
+              rect(
+                x + 11 + (m % 3) * 22,
+                y + 19 + Math.floor(m / 3) * 32,
+                10,
+                16,
+                2,
+                dark ? "#ffd590" : "#ffe3ae",
+              );
+        }
+      }
+    rect(0, 525, 1280, 200, 0, park ? "#4fa582" : dark ? "#48447b" : "#ae6b72");
+    rect(0, 530, 1280, 7, 0, "#ffffff40");
+    if (p === "room") {
+      for (let x of [0, 936]) rect(x, 0, 344, 540, 0, "#256371");
+      for (let x of [318, 628, 936]) rect(x, 0, 24, 441, 0, "#ffa971");
+      rect(318, 207, 632, 15, 0, "#ffa971");
+      rect(285, 424, 710, 26, 10, "#ffc88a");
+      rect(310, 450, 660, 86, 0, "#256371");
+      rect(0, 536, 1280, 200, 0, "#b96b53");
+      rect(220, 550, 840, 108, 54, "#f6aa74");
+      for (let k = 0; k < 8; k++)
+        star(
+          370 + k * 80,
+          35 + 30 * sin(k * 5),
+          10 + 5 * sin(t * 3 + k),
+          "#fff09a",
+        );
+    }
+    if (park || p === "night")
+      for (let k = 0; k < 21; k++) {
+        let x = 200 + ((k * 93) % 875) + 17 * sin(k + t),
+          y = 175 + ((k * 139) % 335) + 24 * cos(t * 2 + k);
+        glow(x, y, 15);
+        dot(x, y, 2.5, "#fff89b");
+      }
+  }
+  function hero(x, y, t, a, who) {
+    const id = Math.max(0, cast.indexOf(who)),
+      style = id % 6;
+    const ink = "#122844",
+      mint = "#" + colors[id],
+      orange = "#ff7043",
+      walk = a === "walk",
+      step = sin(t * 8),
+      jump = a === "jump" ? Math.max(0, sin(t * 4)) * 99 : 0;
+    c.save();
+    c.translate(x, y);
+    c.scale(1, 0.17);
+    dot(0, 0, 110 - jump * 0.35, "#16143555");
+    c.restore();
+    c.save();
+    c.translate(x, y - jump);
+    let bob = walk ? -Math.abs(step) * 9 : sin(t * 4) * 3;
+    for (let d of [-1, 1]) {
+      let foot = d * (39 + (walk ? step * 39 : 0)),
+        lift = walk ? Math.max(0, d * cos(t * 8)) * 32 : jump * 0.26;
+      line(d * 35, -97 + bob, foot, -21 - lift, 27, ink);
+      rect(foot - 27, -31 - lift, 62, 32, 14, ink);
+      rect(foot - 22, -27 - lift, 52, 16, 9, mint);
+    }
+    c.translate(0, bob);
+    for (let d of [-1, 1]) {
+      let up = (a === "wave" && d === 1) || a === "jump" || a === "gasp",
+        fx = d * (104 + (up ? 24 * sin(t * 9) : walk ? step * 27 : 7)),
+        fy = up ? -232 + 12 * cos(t * 6) : -105 + 13 * sin(t * 4 + d);
+      line(d * 52, -168, d * 93, -149, 27, ink);
+      line(d * 93, -149, fx, fy, 25, ink);
+      dot(fx, fy, 26, ink);
+      dot(fx, fy, 19, mint);
+    }
+    rect(-70, -204, 140, 131, 34, ink);
+    rect(-63, -199, 126, 117, 29, mint);
+    rect(-38, -149, 76, 47, 10, ink);
+    star(0, -126, 17, "#ffe676");
+    line(-49, -185, -121, -160 + sin(t * 6) * 10, 25, orange);
+    rect(-79, -208, 158, 39, 17, orange);
+    c.rotate(0.045 * sin(t * 3));
+    line(0, -347, 13, -399, 9, ink);
+    dot(13, -399, 17, orange);
+    dot(9, -404, 5, "#fff7bd");
+    rect(-125, -316, 250, 71, 20, ink);
+    rect(-119, -307, 238, 53, 17, orange);
+    rect(-108, -366, 216, 179, 59, ink);
+    rect(-101, -359, 202, 165, 53, mint);
+    rect(-88, -339, 176, 125, 40, ink);
+    for (let d of [-1, 1]) {
+      let h = cos(t * 3) > 0.982 ? 4 : a === "gasp" ? 45 : 34;
+      rect(d * 40 - 12, -289 - h / 2, 24, h, 12, "#edfff6");
+      rect(d * 60 - 11, -261, 22, 8, 4, "#f6887f");
+    }
+    if (a === "gasp") dot(0, -246, 11, "#fff");
+    else if (a === "talk")
+      rect(-14, -255, 28, 13 + 10 * sin(t * 19), 9, "#ff9275");
+    else {
+      c.strokeStyle = "#fff";
+      c.lineWidth = 6;
+      c.beginPath();
+      c.arc(0, -258, 16, 0.18, PI - 0.18);
+      c.stroke();
+    }
+    c.restore();
+  }
+  function draw(f) {
+    frame = f;
+    let i = 0,
+      l = f;
+    while (i < scenes.length - 1 && l >= dur[i]) l -= dur[i++];
+    let s = scenes[i],
+      t = l / 24,
+      u = l / dur[i],
+      tall = $("ratio").value === "tall",
+      w = tall ? 405 : 1280;
+    c.setTransform(cv.width / w, 0, 0, cv.height / 720, 0, 0);
+    c.save();
+    c.translate(w / 2, 360);
+    let zoom = 1 + 0.045 * u;
+    c.scale(zoom, zoom);
+    c.translate(-640, -360);
+    background(s.place, t, u);
+    c.save();
+    c.translate(640, 576);
+    if (tall) c.scale(0.77, 0.77);
+    let x = s.action === "walk" ? (u - 0.5) * (tall ? 130 : 540) - 38 : -39;
+    hero(x, 0, t + 0.25, s.action, s.who);
+    let prop = $("prop").value;
+    if (prop !== "none") {
+      let fly = s.action === "jump" ? u * u : 0;
+      c.translate(
+        x + (tall ? 145 : 202) + 14 * cos(t * 3),
+        -324 + 21 * sin(3 * t) - 390 * fly,
+      );
+      c.rotate(0.19 * sin(t * 3));
+      if (tall) c.scale(0.68, 0.68);
+      glow(0, 0, 114);
+      if (prop === "star") star(0, 0, 64, "#ffda50");
+      else if (prop === "coin") {
+        dot(0, 0, 43, "#ffb137");
+        dot(0, 0, 36, "#ffdc5e");
+      } else {
+        dot(-20, -10, 28, "#ff728e");
+        dot(20, -10, 28, "#ff728e");
+        c.beginPath();
+        c.moveTo(-43, 6);
+        c.lineTo(0, 48);
+        c.lineTo(43, 6);
+        c.fill();
+      }
+      for (let d of [-1, 1]) dot(13 * d, -4, 5, "#422947");
+    }
+    c.restore();
+    c.restore();
+    if ($("subs").checked) {
+      c.font = "bold " + (tall ? 21 : 32) + "px sans-serif";
+      c.textAlign = "center";
+      let rows = [""],
+        max = w * 0.86;
+      for (let word of s.text.trim().split(/\s+/)) {
+        let last = rows.length - 1;
+        if (c.measureText(rows[last] + " " + word).width > max && rows[last])
+          rows.push(word);
+        else rows[last] = (rows[last] + " " + word).trim();
+      }
+      let page = tall ? 3 : 2,
+        start = Math.floor(u * Math.ceil(rows.length / page)) * page;
+      rows = rows.slice(start, start + page);
+      let dy = tall ? 29 : 41,
+        b = 696 - rows.length * dy,
+        len = Math.min(
+          max,
+          Math.max(...rows.map((v) => c.measureText(v).width)),
+        );
+      rect(
+        (w - len) / 2 - 15,
+        b - 12,
+        len + 30,
+        dy * rows.length + 15,
+        15,
+        "#101630e8",
+      );
+      c.fillStyle = "white";
+      rows.forEach((v, k) => c.fillText(v, w / 2, b + dy * k + dy * 0.69, max));
+    }
+    $("scrub").value = f;
+    $("time").textContent =
+      (f / 24).toFixed(1) + " / " + (total() / 24).toFixed(1) + "s";
+    if (index !== i) {
+      index = i;
+      highlight();
+    }
+  }
+  function total() {
+    return dur.reduce((a, b) => a + b, 0);
+  }
+  function highlight() {
+    [...$("list").children].forEach((el, j) =>
+      el.classList.toggle("active", index === j),
+    );
+  }
+  function stop() {
+    playing = false;
+    track?.pause();
+    $("play").textContent = "▶ Preview";
+  }
+  function seek(i) {
+    stop();
+    draw(dur.slice(0, i).reduce((a, b) => a + b, 0));
+  }
+  function invalidate(i = index) {
+    stop();
+    track = null;
+    dur = scenes.map((s) => Math.max(60, Math.ceil(s.text.length * 1.8)));
+    $("scrub").max = total() - 1;
+    seek(i);
+  }
+  function layout() {
+    let h = +$("size").value,
+      w = (h * 16) / 9;
+    [cv.width, cv.height] = $("ratio").value === "wide" ? [w, h] : [h, w];
+    draw(frame);
+  }
+  function cards(i = 0) {
+    $("list").replaceChildren();
+    $("count").textContent = scenes.length + " scenes";
+    scenes.forEach((s, j) => {
+      let d = document.createElement("div");
+      d.className = "card";
+      let r = document.createElement("div");
+      r.className = "row";
+      d.append(r);
+      function button(label, fn) {
+        let b = document.createElement("button");
+        b.textContent = label;
+        b.onclick = fn;
+        r.append(b);
+      }
+      button("▶ " + (j + 1), () => seek(j));
+      for (let [key, values] of [
+        ["who", cast],
+        ["place", places],
+        ["action", actions],
+      ]) {
+        let sel = document.createElement("select");
+        sel.setAttribute("aria-label", key);
+        values.forEach((v) =>
+          sel.add(
+            new Option(key === "who" ? cast.indexOf(v) + 1 + " " + v : v, v),
+          ),
+        );
+        sel.value = s[key] || values[0];
+        sel.onchange = () => {
+          s[key] = sel.value;
+          seek(j);
+        };
+        r.append(sel);
+      }
+      button("↑", () => {
+        if (j) {
+          scenes.splice(j - 1, 0, scenes.splice(j, 1)[0]);
+          cards(j - 1);
+        }
+      });
+      button("×", () => {
+        if (scenes.length > 1) {
+          scenes.splice(j, 1);
+          cards(Math.min(j, scenes.length - 1));
+        }
+      });
+      let ta = document.createElement("textarea");
+      ta.rows = 3;
+      ta.maxLength = 400;
+      ta.value = s.text;
+      ta.onfocus = () => seek(j);
+      ta.oninput = () => {
+        s.text = ta.value;
+        invalidate(j);
+      };
+      d.append(ta);
+      $("list").append(d);
+    });
+    invalidate(i);
+    highlight();
+  }
+  const statusMsg = (t) => ($("status").textContent = t);
+  async function call(path, data = "", kind = "json") {
+    if (location.protocol === "file:")
+      throw Error("Launch studio.py to enable sound, AI and MP4 export.");
+    let r = await fetch("/" + path, {
+      method: "POST",
+      body: data instanceof Blob ? data : JSON.stringify(data),
+    });
+    if (!r.ok) throw Error(await r.text());
+    return r[kind]();
+  }
+  async function task(fn) {
+    stop();
+    document.body.classList.add("busy");
+    $("list").inert = true;
+    try {
+      await fn();
+    } catch (e) {
+      statusMsg(e.message);
+    } finally {
+      document.body.classList.remove("busy");
+      $("list").inert = false;
+    }
+  }
+  async function prepare() {
+    if (track) return;
+    statusMsg("Timing narration and mixing music…");
+    let times = await call("audio", {
+      lines: scenes.map((s) => s.text),
+      voice: $("voice").value,
+      music: $("music").checked,
+    });
+    let a = new Audio();
+    await new Promise((ok, no) => {
+      a.oncanplay = ok;
+      a.onerror = () => no(Error("Audio unavailable"));
+      a.src = "/track";
+    });
+    track = a;
+    dur = times;
+    $("scrub").max = total() - 1;
+    seek(index);
+  }
+  $("play").onclick = () =>
+    playing
+      ? stop()
+      : task(async () => {
+          await prepare();
+          if (frame >= total() - 2) frame = 0;
+          track.currentTime = frame / 24;
+          await track.play();
+          playing = true;
+          $("play").textContent = "Ⅱ Pause";
+          statusMsg("Playing synced preview");
+          function tick() {
+            if (!playing) return;
+            draw(Math.min(total() - 1, Math.floor(track.currentTime * 24)));
+            if (track.ended) {
+              stop();
+              statusMsg("Preview complete");
+            } else requestAnimationFrame(tick);
+          }
+          tick();
+        });
+  function download(blob, ext) {
+    let a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download =
+      ($("name").value.replace(/[^\p{L}\p{N}-]+/gu, "-") || "film") + "." + ext;
+    a.textContent = "Download " + ext.toUpperCase() + " again";
+    let old = $("download").firstChild;
+    if (old) URL.revokeObjectURL(old.href);
+    $("download").replaceChildren(a);
+    a.click();
+  }
+  $("export").onclick = () =>
+    task(async () => {
+      await prepare();
+      await call("begin");
+      let batch = [];
+      for (let f = 0; f < total(); f++) {
+        draw(f);
+        batch.push(
+          await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.94)),
+        );
+        if (batch.length === 12 || f === total() - 1) {
+          await call("frames", new Blob(batch));
+          batch = [];
+          statusMsg(
+            "Rendering " +
+              Math.round(((f + 1) / total()) * 100) +
+              "% · Keep this tab open",
+          );
+        }
+      }
+      download(await call("finish", "", "blob"), "mp4");
+      statusMsg("MP4 complete · " + (total() / 24).toFixed(1) + " seconds");
+      seek(0);
+    });
+  $("scrub").oninput = (e) => {
+    stop();
+    draw(+e.target.value);
+  };
+  for (let k of ["voice", "music"]) $(k).onchange = () => invalidate();
+  for (let k of ["ratio", "size", "prop", "subs"]) $(k).onchange = layout;
+  $("poster").onclick = () => cv.toBlob((b) => download(b, "png"));
+  $("sample").onclick = () => {
+    scenes = structuredClone(demo);
+    $("prop").value = "star";
+    $("name").value = "The last star in Pune";
+    cards();
+  };
+  $("add").onclick = () => {
+    if (scenes.length >= 120) return;
+    scenes.push({
+      text: "",
+      who: scenes.at(-1).who,
+      action: "talk",
+      place: scenes.at(-1).place,
+    });
+    cards(scenes.length - 1);
+    $("list").lastChild.lastChild.focus();
+  };
+  function replace(arr) {
+    if (
+      !Array.isArray(arr) ||
+      !arr.length ||
+      arr.length > 120 ||
+      arr.some((s) => typeof s?.text !== "string" || s.text.length > 400)
+    )
+      throw Error("Use 1–120 scenes with up to 400 characters each.");
+    scenes = arr.map((s, j) => ({
+      who: cast.includes(s.who) ? s.who : "Pip",
+      text: s.text,
+      place: places.includes(s.place) ? s.place : places[j % 4],
+      action: actions.includes(s.action) ? s.action : actions[j % 5],
+    }));
+    cards();
+    layout();
+    statusMsg("Storyboard loaded");
+  }
+  $("build").onclick = () =>
+    task(() =>
+      replace(
+        $("script")
+          .value.split(/\n/)
+          .filter((v) => v.trim())
+          .map((text) => ({
+            text,
+            place: /sky|night|moon/i.test(text)
+              ? "night"
+              : /room|home/i.test(text)
+                ? "room"
+                : /park|tree/i.test(text)
+                  ? "park"
+                  : "city",
+            action: /walk|ran|run/i.test(text)
+              ? "walk"
+              : /jump/i.test(text)
+                ? "jump"
+                : /wave/i.test(text)
+                  ? "wave"
+                  : /[!?]/.test(text)
+                    ? "gasp"
+                    : "talk",
+          })),
+      ),
+    );
+  $("draft").onclick = () =>
+    task(async () => {
+      statusMsg("Asking your local Ollama model…");
+      let topic = $("topic").value;
+      if (!topic.trim()) throw Error("Enter a topic");
+      replace(
+        await call("draft", {
+          topic,
+          voice: $("voice").value,
+          model: $("model").value,
+        }),
+      );
+      $("name").value = topic;
+    });
+  let fields = ["name", "prop", "ratio", "size", "voice"];
+  $("save").onclick = () =>
+    download(
+      new Blob([
+        JSON.stringify(
+          {
+            scenes,
+            settings: Object.fromEntries(fields.map((k) => [k, $(k).value])),
+            music: $("music").checked,
+            subs: $("subs").checked,
+          },
+          null,
+          2,
+        ),
+      ]),
+      "json",
+    );
+  $("load").onclick = () => $("file").click();
+  $("file").onchange = (e) =>
+    task(async () => {
+      let v = JSON.parse(await e.target.files[0].text());
+      e.target.value = "";
+      replace(v.scenes);
+      for (let k of fields) {
+        let x = $(k);
+        if (
+          typeof v.settings?.[k] === "string" &&
+          (!x.options || [...x.options].some((o) => o.value === v.settings[k]))
+        )
+          x.value = v.settings[k];
+      }
+      $("music").checked = v.music !== false;
+      $("subs").checked = v.subs !== false;
+      invalidate(0);
+      layout();
+    });
+  cards();
+  layout();
+</script>

@@ -1,0 +1,119 @@
+"""Local, single-user animation renderer. Python standard library + FFmpeg."""
+import array, json, math, os, shutil, subprocess, sys, tempfile, wave, webbrowser
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.request import urlopen, Request
+
+ROOT = Path(__file__).resolve().parent
+PORT = 8765
+ORIGIN = f'http://127.0.0.1:{PORT}'
+RATE = 24000
+FPS = 24
+proc = None
+
+def run(*args):
+    return subprocess.run(args, check=True, capture_output=True, timeout=120).stdout
+
+def narrate(data):
+    lines = data['lines']
+    if not 1 <= len(lines) <= 120:
+        raise ValueError('Use 1–120 scenes')
+    timings = []
+    with wave.open('track.wav','wb') as out:
+        out.setparams((1,2,RATE,0,'NONE','NONE'))
+        offset = 0
+        for text in lines:
+            if not text.strip() or len(text)>400:
+                raise ValueError('Each scene needs 1–400 characters')
+            Path('line.txt').write_text(text,encoding='utf8')
+            voice = data['voice']
+            audio = array.array('h')
+            if voice!='silent':
+                if sys.platform=='darwin':
+                    args = ['say','-r','158','-o','line.aiff','-f','line.txt']
+                    if voice=='hi': args += ['-v','Lekha']
+                    run(*args)
+                    source=['-i','line.aiff']
+                elif voice=='hi' or shutil.which('espeak-ng'):
+                    if not shutil.which('espeak-ng'): raise ValueError('Install espeak-ng for Hindi')
+                    run('espeak-ng','-v','hi' if voice=='hi' else 'en-us','-s','152','-f','line.txt','-w','line.wav')
+                    source=['-i','line.wav']
+                else:
+                    source=['-f','lavfi','-i','flite=textfile=line.txt:voice=slt']
+                audio.frombytes(run('ffmpeg','-loglevel','error',*source,'-ar',str(RATE),'-ac','1','-f','s16le','-'))
+            frames=math.ceil(((len(audio)/RATE if audio else max(1.8,len(text.split())*.39,len(text)/18))+.65)*FPS)
+            length=frames*RATE//FPS
+            timings.append(frames)
+            peak=max(1,max(map(abs,audio),default=1))
+            gain=min(4,24500/peak)
+            samples=array.array('h',[0])*length
+            for j,v in enumerate(audio): samples[j+4800]=int(v*gain)
+            if data['music']:
+                for j in range(length):
+                    t=(offset+j)/RATE
+                    beat=int(t*3)
+                    note=[262,392,523,392,330,494,659,494,220,330,440,523,175,262,349,392][beat%16]
+                    u=t*3-beat
+                    s=2*math.pi*note*t
+                    bell=math.sin(2*math.pi*784*j/RATE)*math.exp(-16*j/RATE)
+                    samples[j]+=int((950*math.sin(s)+360*math.sin(s/2))*min(1,u*28)*(1-u)**3+1350*bell)
+            out.writeframes(samples.tobytes())
+            offset+=length
+    return timings
+
+def draft(data):
+    prompt='Write six short visual cartoon scenes with a surprise ending. Return JSON object with key scenes, array of objects with text (one short narration sentence in '+('Hindi' if data['voice']=='hi' else 'English')+'), place (city, park, night or room), action (walk, jump, wave, talk or gasp). Topic: '+data['topic'][:500]
+    req=Request('http://127.0.0.1:11434/api/generate',json.dumps(dict(model=data['model'],prompt=prompt,format='json',stream=False)).encode(),{'Content-Type':'application/json'})
+    with urlopen(req,timeout=300) as r: return json.loads(json.load(r)['response'])['scenes']
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args): pass
+    def send(self,b,mime='application/json',status=200):
+        self.send_response(status)
+        self.send_header('Content-Type',mime)
+        self.send_header('Content-Length',str(len(b)))
+        self.send_header('Cache-Control','no-store')
+        self.end_headers()
+        self.wfile.write(b)
+    def do_GET(self):
+        if self.headers.get('Host')!=ORIGIN[7:]: return self.send_error(403)
+        if self.path=='/cast.png': return self.send((ROOT/'cast.png').read_bytes(),'image/png')
+        if self.path=='/': return self.send((ROOT/'index.html').read_bytes(),'text/html; charset=utf-8')
+        if self.path=='/track' and Path('track.wav').exists(): return self.send(Path('track.wav').read_bytes(),'audio/wav')
+        self.send_error(404)
+    def do_POST(self):
+        global proc
+        if self.headers.get('Origin')!=ORIGIN or self.headers.get('Host')!=ORIGIN[7:]: return self.send_error(403)
+        try:
+            n=int(self.headers['Content-Length'])
+            if n>16000000: raise ValueError('Batch too large')
+            raw=self.rfile.read(n)
+            val={}
+            if self.path=='/draft': val=draft(json.loads(raw))
+            elif self.path=='/audio': val=narrate(json.loads(raw))
+            elif self.path=='/begin':
+                if proc and proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+                proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','image2pipe','-framerate',str(FPS),'-vcodec','mjpeg','-i','-','-i','track.wav','-c:v','libx264','-preset','veryfast','-threads','3','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart','film.mp4'],stdin=subprocess.PIPE)
+            elif self.path=='/frames': proc.stdin.write(raw)
+            elif self.path=='/finish':
+                proc.stdin.close()
+                if proc.wait(timeout=90): raise ValueError('Encoding failed')
+                return self.send(Path('film.mp4').read_bytes(),'video/mp4')
+            else: return self.send_error(404)
+            self.send(json.dumps(val).encode())
+        except Exception as e:
+            self.send((str(e)+getattr(e,'stderr',b'').decode(errors='replace')[:300]).encode(),'text/plain',400)
+
+if __name__=='__main__':
+    if not shutil.which('ffmpeg'): sys.exit('Install FFmpeg first. On Mac use brew install ffmpeg')
+    with tempfile.TemporaryDirectory() as folder:
+        os.chdir(folder)
+        with HTTPServer(('127.0.0.1',PORT),Handler) as server:
+            print('Open',ORIGIN,flush=True)
+            if '--quiet' not in sys.argv: webbrowser.open(ORIGIN)
+            try: server.serve_forever()
+            except KeyboardInterrupt: pass
+            finally:
+                if proc and proc.poll() is None: proc.kill(); proc.wait()
