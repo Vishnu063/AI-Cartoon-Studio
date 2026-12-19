@@ -210,7 +210,8 @@ def arrange(s, voice, index, music, fx):
     gain = np.interp(np.arange(len(voice)) / 1600, np.arange(len(duck)), duck)
     mix *= (1 - 0.53 * gain[:, None])
     mix[-4800:] *= np.linspace(1, 0, 4800)[:, None]
-    mix += voice[:, None]
+    mix *= max(0,min(150,float(s.get("music",100)))) / 100
+    mix += voice[:, None] * (max(0,min(150,float(s.get("volume",100)))) / 100)
     return np.clip(mix, -0.98, 0.98), envelope
 
 
@@ -276,7 +277,7 @@ def mix(d):
 
     target = d.get("long")
     pauses = [
-        0.12
+        0.12 + max(0,min(8,float(s.get("hold",0))))
         + {"short": 0.19, "normal": 0.35, "hold": 0.84, "dramatic": 1.62}.get(
             s.get("pause"), 0.35
         )
@@ -284,6 +285,8 @@ def mix(d):
     ]
     tempo = 1.0
     if target:
+        if sum(pauses)>=480:
+            raise ValueError("Shorten holds or disable fixed duration.")
         tempo = sum(len(get(s)[0]) / RATE for s in shots) / (480 - sum(pauses))
         if not 0.65 <= tempo <= 1.55:
             raise ValueError(

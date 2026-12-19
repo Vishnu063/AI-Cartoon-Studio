@@ -1,6 +1,32 @@
-# AI Cartoon Studio V5.1
+# AI Cartoon Studio V6.4
 
 Make a narrated 2D story on your computer. The studio uses animated vector actors, illustrated sets and an editable timeline. It runs on localhost. No paid API key is required.
+
+## V6.4 quick start
+
+On an existing Mac installation, stop the studio with Control-C. Run `git pull --ff-only` and `bash start.command` in the project folder. For a fresh install see [Start on macOS](#start-on-macos). The editor needs both ffmpeg and ffprobe. For best speech use Kokoro with Rhubarb. The indicators under the player tell you which engines are available.
+
+For optional timed mouth shapes, run `bash setup-lipsync.sh` once, then `FAST_SYNC=0 bash start.command`. The pinned macOS binary is Intel x86-64 and requires Rosetta on Apple silicon. The installer verifies the archive and checks that the executable runs before moving it into tools/rhubarb. Normal startup uses faster phonetic alignment when installed.
+
+1. Pick **V6.4 · Pick up** or paste a finished [ChatGPT script](STORY-PROMPT.md). Select **Build storyboard**. The script collapses so the canvas and timeline stay visible. **Show script** reopens it.
+2. Select any shot. Edit the words, drag the playhead, change the action, select an expression, or move the shot earlier or later. To split a sentence, place the cursor between words and press **Split text**. Both new shots inherit the selected action, so change the second one when necessary. Undo and Redo cover up to 40 shot edits in the current session. Global project settings and MP4 cuts have separate controls.
+3. **Play** generates speech and replaces estimated shot lengths with timed durations. **Extra hold** adds up to eight seconds after the line. **Voice** and **Music + effects** set relative levels before final normalization. Zero mutes that part. Use start and end zoom percentages (100–170) for a smooth move. An end zoom of zero keeps the start value. Pan shifts the frame horizontally. Check tight shots after zooming.
+4. **Save project** downloads a JSON file with editable shots and custom backdrops. Keep this alongside the MP4. **Open project** restores the timeline. The saved script is the original input and does not reflect subsequent shot edits. **Export MP4** renders the current timeline. **Create video** rebuilds from the script and replaces your timeline.
+5. In **Last export**, pause and click **Edit this shot** to jump back into the live project. After reopening the studio use **Open project** for animation changes. Regenerating speech requires the selected local engine.
+
+### Cut a finished video
+
+Use **Cut this MP4** after export or **Edit MP4** to open a local file. Pick a clip and use the video playhead with **Set start**, **Set end** or **Split here**. Move, duplicate or delete clips and adjust speed or volume per clip. **Preview cut** plays the sequence. **Export edited MP4** writes a new 30 fps H.264 file. Browser preview timing is approximate. The exported cut uses FFmpeg. Keep the original file.
+
+The cutter handles one MP4 at a time, up to 1 GB, 32 clips and four hours. Edits are session-only and separate from the project. Reopening an MP4 cannot recover characters, individual voices or text already drawn into the image. Files are processed on the local studio server. Closing a browser tab does not stop the local server. Stop it to clear temporary files.
+
+### V6 animation coverage
+
+- **6.0** adds two-link arm and knee targets, ground-aligned soles and stride-linked hoodie strings. The main rig is Yellow hoodie. Other characters retain their existing style.
+- **6.1** adds a staged phone pickup, an opening door, a seat and ball throws with a curved flight path and timed catches. Use the exact actions in the prompt. Props are scripted. The renderer cannot infer collisions with objects in an uploaded background.
+- **6.2** adds gaze targets, expressive posture and shaking, two additional simplified hoodie views, and mouth interpolation between nearby Rhubarb cues. Audio estimates remain available without Rhubarb.
+- **6.3** keeps a doorway in the same scripted location, stages both participants for throws, preserves ball ownership, and selects framing for phone shots. Review continuity after manually moving scenes. Manual timeline edits do not rerun the planner.
+- **6.4** adds the two editing workflows above. Use the JSON project for animation revisions and the cutter for finished footage.
 
 ## V5.1 locations, interactions and narration
 
@@ -94,3 +120,5 @@ Kokoro offers eight English voice presets. Without Rhubarb, mouth shapes are est
 ## Test
 
 Install Playwright in a development environment and run `python -m playwright install chromium`. With the studio running, use `PYTHONPATH=. python tests/auto.py`, `PYTHONPATH=. python tests/planner.py` and `PYTHONPATH=. python tests/voices.py` for fixture tests, then `python tests/v3.py`. Set CHROME_PATH to use an existing Chromium executable. The browser test draws all example shots in both orientations and probes a short 1080p export with ffprobe.
+
+Run `python tests/v6.py` alongside the studio for the Chromium project, custom art, motion and MP4 cutter checks. Set CHROME_PATH if needed.

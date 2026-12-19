@@ -1,4 +1,4 @@
-Write an original second-person animated survival mystery for AI Cartoon Studio V5.
+Write an original second-person animated survival mystery for AI Cartoon Studio V6.4.
 Premise: [What if you could hear tomorrow's distress calls?]
 Duration: [2 minutes]. Language: [conversational English].
 Replace the bracketed inputs when I supply different ones. If I give no inputs, use these defaults.
@@ -17,6 +17,7 @@ Places: deck, cabin, island, reef, beacon, forest, lobby, home, school, street, 
 For a generated location, replace the place with world followed by a short combination of snow, forest, desert, city, lake, tower, sunset, night or rain. Example: [world snow forest tower sunset | walk | worried] Narrator: Your tracks end here. Repeat the exact location wording for continuity. Only combine compatible terrain.
 For a ball exchange only, Narrator can use pass (Lead hands Other a red ball) or return (Other hands it back). Alternate directions and keep both characters at the same location.
 Actions: stand, talk, run, walk, point, wave, nod, jump, smile, cheer.
+Additional directed actions: sit (a chair appears), enter door (Narrator only), pick up phone (Narrator only at home or office, a desk appears), call (Lead speaks into the phone at the same location). For throw ball or throw back use Narrator only, in the same location. Lead throws first, Other throws back. Do not change owner without a transfer. For the yellow hoodie lead only, an optional fourth field after mood can be front, profile or back. Use back only with Narrator and avoid it during interactions. Example: [world forest lake sunset | walk | worried | profile] Narrator: You follow the sound.
 Moods: happy, serious, worried, afraid, surprised, excited, angry, confused, curious, sad, focused, determined, relieved, hopeful, shocked.
 Special actions for Lead or Narrator only: compass (lead raises compass), radio (lead raises radio).
 Special cutaways for Narrator only: needle (compass close-up), chart (fixed reef and route bending south toward harbor), ship (ferry approaching rocks in rain), light (lighthouse flashing twice). Use these only if the story calls for exactly those visuals. Cabin is a marine control room. Reef and beacon are views of the same lighthouse before and after activation. Do not invent screen text, props, characters or additional actions. Each line has one action. For dialogue the action belongs to the speaker. Each spoken line must be under 400 characters. Stay under 400 lines and 80,000 characters total.

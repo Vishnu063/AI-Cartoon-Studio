@@ -200,7 +200,7 @@ function station(t, u, train = false) {
 }
 function receiver(x, y, angle, z = 1) {
   pose(x, y, angle, () => {
-    c.scale(z, z);
+  c.scale(z, z);
     path(
       "M-10 -51 Q-35 -35 -27 26 Q-26 53 -7 59 L14 51 L10 28 L-6 31 Q-13 3 -5 -26 L11 -23 L17 -45Z",
       "#192840",
@@ -395,7 +395,7 @@ const props = [
   "bridge",
   "book",
   "ball",
-  "partner ball",
+  "partner ball","desk phone",
   "watch",
   "phone",
   "photo",
@@ -431,6 +431,10 @@ function enrich(s, i) {
   for (let key in choices)
     if (choices[key].includes(s[key])) base[key] = s[key];
     else if (!choices[key].includes(base[key])) base[key] = choices[key][0];
+  for(const [key,def,min,max] of [["hold",0,0,8],["volume",100,0,150],["zoom",100,100,170],["music",100,0,150],["zoomEnd",0,0,170],["offset",0,-240,240]]) {
+    base[key]=Number.isFinite(s[key])?Math.min(max,Math.max(min,s[key])):def;
+  }
+  base.door=!!s.door;
   base.setting = String(s.setting || "").slice(0,100);
   base.card = String(s.card || "").slice(0, 32);
   return base;
@@ -445,7 +449,7 @@ function direct(raw) {
     active = "none";
   if (lead === other) other = "Blue cap";
   return raw.map((o, i) => {
-    if (o.v5) return enrich({ ...o, person: lead, other: o.other ? (lead === "Orange hat" ? "Sea scout" : "Orange hat") : "none", call:"none", crowd:"0", child:"none", seed:sets.indexOf(o.place)+3 },i);
+    if (o.v5) return enrich({ ...o, person: lead, other: o.other ? (lead === "Orange hat" ? "Sea scout" : "Orange hat") : "none", call:o.call||"none", crowd:"0", child:"none", seed:sets.indexOf(o.place)+3 },i);
     let s = { ...o },
       txt = (s.direction || s.text).toLowerCase();
     const label = !s.keepSet && txt.match(/^(kid|child|dad|father|parent|narrator|lead|other):\s*/);
@@ -564,7 +568,9 @@ function framed(s, k, info, num) {
     call = !s.call || s.call === "auto"
       ? (prop === "receiver" ? "lead receiver" : "none") : s.call,
     insert = ["ship","light","chart","needle","scope view", "turn telescope", "incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
-  let angle = duo && ["pass","return"].includes(s.action) ? "two shot" : s.camera;
+  const throwing = duo && ["throw ball","throw back"].includes(s.action);
+  const desk = s.action==="pick up phone" ? deskMotion(u) : s.prop==="desk phone" ? deskMotion(1) : null;
+  let angle = duo && (throwing || ["pass","return"].includes(s.action)) ? "two shot" : s.camera;
   if (angle === "auto")
     angle = insert
       ? "object"
@@ -644,6 +650,7 @@ function framed(s, k, info, num) {
   if (["compass","radio"].includes(prop) && !duo && !tall && angle === "push") {
     z = 1.42 + .24*n; dy = 10; dx = -40;
   }
+  if(desk && !duo && !focus){dx=-62;dy=14;z=tall?1:1.18+.06*n;}
   if (insert) {
     dx = dy = 0;
     z = 1;
@@ -652,6 +659,10 @@ function framed(s, k, info, num) {
   rect(0, 0, w, 720, 0, N);
   c.save();
   c.translate(w / 2, 360);
+  const baseZoom=z;
+  const zoom=s.zoom||100;
+  z *= (zoom+((s.zoomEnd>=100?s.zoomEnd:zoom)-zoom)*n)/100;
+  if(!insert)dx+=(s.offset||0)*(tall?.35:1);
   c.scale(z, z);
   c.translate(-640 + dx, -360 + dy);
   if (["ship","light","chart","needle"].includes(prop)) voyageInsert(prop,t,u,tall);
@@ -711,9 +722,9 @@ function framed(s, k, info, num) {
       });
     }
     if (extras) rect(-180, -80, 1700, 920, 0, "#08153444");
-    const exchange = duo && ["pass","return"].includes(s.action)
+    const exchange = throwing ? pitchBall(u,info.frames/30,s.action==="throw back") : duo && ["pass","return"].includes(s.action)
       ? transfer(u,s.action==="return") : null;
-    const linked = [
+    const linked = throwing || [
       "return",
       "pass",
       "high five",
@@ -721,10 +732,10 @@ function framed(s, k, info, num) {
       "help up",
       "handshake",
     ].includes(s.action);
-    let space = s.action === "hug" ? 72 : linked ? 109 : 195;
+    let space = throwing?195:s.action === "hug" ? 72 : linked ? 109 : 195;
     let sz = tall ? (duo || fight ? 0.51 : 0.89) : 1.18;
     if (s.action === "jump") sz *= 0.83;
-    if (z > 1.25 || focus) sz *= 0.91;
+    if ((baseZoom > 1.25 && !desk && angle!=="reveal") || focus) sz *= 0.91;
     let y = angle === "bird view" ? 540 : 561;
     const scope = prop === "telescope" || prop === "telescope left";
     if (scope)
@@ -734,6 +745,8 @@ function framed(s, k, info, num) {
       c.scale(sz, sz);
       if (angle === "reverse") c.scale(-1, 1);
       if (fight) beast(174, 0, t, Math.max(0, cos(t * 6)) ** 9);
+      const through=s.action==="enter door";
+      if(through || s.door)pose(duo?-space:0,0,0,()=>doorway(through?u:1));
       function act(side) {
         if (focus && side !== focus && !linked) return;
         let lead = side === 1,
@@ -748,6 +761,9 @@ function framed(s, k, info, num) {
                 ? "kneel"
                 : s.action
             : s.reply;
+        const entry=lead&&through;
+        if(entry && u<.25)return;
+        if(entry)a="walk";
         let moving = ["run", "walk", "sprint", "hurry", "chase"].includes(a);
         let off =
           duo || fight
@@ -766,7 +782,11 @@ function framed(s, k, info, num) {
         const advance = 1 - (1 - Math.min(1, u / 0.96)) ** 1.32;
         let x = entering ? off - 202 * (1 - advance)
           : side * (off + (u - (duo ? 1 : 0.5)) * distance);
+        const walkIn=ease((u-.25)/.65);
+        if(entry && u>=.9)a="stand";
+        if(entry)x=off-90*(1-walkIn);
         pose(x, entering ? -66 * (1 - advance) : 0, 0, () => {
+          if(entry)c.globalAlpha=ease((u-.25)/.09);
           if (entering) c.scale(0.75 + 0.25 * advance, 0.75 + 0.25 * advance);
           if (angle === "over shoulder" && duo && !talk && !tall) {
             c.translate(0, 125);
@@ -790,8 +810,11 @@ function framed(s, k, info, num) {
             held,
             s.handsetMotion === "raise" ? 1 - ease(t / 0.58)
               : s.handsetMotion === "lower" ? ease((t - 0.32) / 0.76) : 0,
-            entering ? advance * 365 : moving ? u * distance : null,
-            exchange?.grip(lead),
+            moving ? (entry?90*walkIn:entering ? advance*202 : u*distance) / (child?.8:1) : null,
+            desk && lead ? {x:desk.handX,y:desk.handY} : exchange?.grip(lead),
+            {desk:lead?desk:null, view:lead?s.view:"front",blend:ease(t/.25),
+             target:eyeTarget(lead,exchange,lead?desk:null,held,duo),
+             open:talk && info.mouth[k] ? articulatedMouth(info.mouth,k):undefined},
           );
         });
       }

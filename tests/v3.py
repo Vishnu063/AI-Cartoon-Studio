@@ -40,6 +40,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     q.click("#plan")
     q.wait_for_function("scenes.length===3 && scenes[2].castVoice==='Parent'")
     assert q.evaluate("scenes[0].place==='lobby' && scenes[1].other==='Orange hat'")
+    q.click("#toggleStory")
     q.select_option("#mode", "film")
     q.click("#plan")
     q.wait_for_function("scenes.length===43")
@@ -49,6 +50,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     with q.expect_download(timeout=5000) as pic:
         q.click("#poster")
     assert pic.value.suggested_filename == "thumbnail.png"
+    q.click("#toggleStory")
     q.select_option("#mode", "auto")
     q.fill("#idea", "Narrator: A child waves.\nDad: Hello!")
     with q.expect_download(timeout=180000) as video:

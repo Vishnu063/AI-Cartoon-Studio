@@ -1,0 +1,7 @@
+[home | enter door | serious] Narrator: You turn eighteen today.
+[home | pick up phone | worried] Narrator: A phone that hasn't rung in twelve years lights up.
+[home | call | afraid] Lead: Dad? Is that really you?
+[world forest lake sunset | throw ball | hopeful] Narrator: For a second, you're back at the lake.
+[world forest lake sunset | throw back | happy] Narrator: One last game of catch.
+[home | call | sad] Lead: I wish you could see me now.
+[home | call | surprised] Narrator: Then a tiny voice whispers, "Did we grow up okay?"

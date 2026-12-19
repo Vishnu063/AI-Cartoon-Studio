@@ -158,7 +158,7 @@ function worldSet(description,t,u,track) {
     halo(291,96,32+12*sin(t*5),R);dot(291,96,7,R);
   }
   rect(-400,498,2100,530,0,grad(498,260,...(snow?["#f3fcff","#91afce"]:sand?["#ffcc79","#bc633e"]:city?["#74789a","#373751"]:["#70aa75","#275668"])));
-  for(let i=0;i<110;i++)oval(r(i)*1900-300-drift,507+r(i+100)*220,3+r(i+200)*23,2,"#16265030");
+  for(let i=0;i<110;i++)oval(r(i)*1900-300,507+r(i+100)*220,3+r(i+200)*23,2,"#16265030");
   if(dark)rect(-400,490,2100,600,0,"#11163970");
   if(has(/rain|storm/))storm(t);
   if(snow)for(let i=0;i<120;i++)dot(r(i)*1700-180+30*sin(t+i),(r(i+185)*820+t*68)%820-30,1+i%3,W);
@@ -188,7 +188,7 @@ async function decodeWorld(src) {
 function drawWorld(s,t,u,track) {
   const image=worldArt.get(s.setting);
   if (!image) return worldSet(s.setting || "forest",t,u,track);
-  const scale=Math.max(1280/image.width,720/image.height)*(track?1.15:1);
+  const scale=Math.max(1280/image.width,720/image.height)*1.02;
   const w=image.width*scale,h=image.height*scale;
-  c.drawImage(image,(1280-w)/2+(track?150*(.5-u):0),(720-h)/2,w,h);
+  c.drawImage(image,(1280-w)/2,(720-h)/2,w,h);
 }

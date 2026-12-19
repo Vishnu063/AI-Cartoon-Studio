@@ -1,4 +1,4 @@
-import production, soundtrack, autoplan
+import production, soundtrack, autoplan, cuts
 """Local, single-user animation renderer. Python standard library + FFmpeg."""
 import array, json, math, os, shutil, subprocess, sys, tempfile, wave, webbrowser
 from pathlib import Path
@@ -88,7 +88,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(json.dumps(dict(**soundtrack.capabilities(),neural=production.MODEL.exists() and Path(str(production.MODEL)+'.json').exists() and __import__('importlib.util').util.find_spec('piper_tts') is not None,sync=bool(shutil.which('rhubarb')))).encode())
         if self.path=='/v2':return self.send((ROOT/'v2.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/one-call.json':return self.send((ROOT/'one-call.json').read_bytes())
-        if self.path in ("/relay.txt","/voyage.txt","/voyage.js","/cinema.js",'/street.js','/stage.js','/story.js','/primitives.js','/editor.js','/episode.txt'):
+        if self.path in ("/motion.js","/edit.js","/rescue.txt","/relay.txt","/voyage.txt","/voyage.js","/cinema.js",'/street.js','/stage.js','/story.js','/primitives.js','/editor.js','/episode.txt'):
             return self.send((ROOT/self.path[1:]).read_bytes(),'text/javascript; charset=utf-8' if self.path.endswith('js') else 'text/plain; charset=utf-8')
         if self.path=='/':return self.send((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/action.js': return self.send((ROOT/'action.js').read_bytes(),'text/javascript; charset=utf-8')
@@ -96,14 +96,27 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/classic': return self.send((ROOT/'index.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/track' and Path('track.wav').exists(): return self.send(Path('track.wav').read_bytes(),'audio/wav')
         self.send_error(404)
+    def movie(self, name):
+        self.send_response(200)
+        self.send_header('Content-Length',str(Path(name).stat().st_size))
+        self.send_header('Content-Type','video/mp4')
+        self.end_headers()
+        with open(name,'rb') as movie:
+            shutil.copyfileobj(movie,self.wfile)
+
     def do_POST(self):
         global proc
         if self.headers.get('Origin')!=ORIGIN or self.headers.get('Host')!=ORIGIN[7:]: return self.send_error(403)
         try:
             n=int(self.headers['Content-Length'])
-            if n>16000000: raise ValueError('Batch too large')
+            if self.path=="/source":
+                return self.send(json.dumps(cuts.load(self.rfile,n)).encode())
+            if not 0<=n<=16000000: raise ValueError('Batch too large')
             raw=self.rfile.read(n)
             val={}
+            if self.path=="/cut":
+                cuts.export(json.loads(raw))
+                return self.movie("revision.mp4")
             if self.path=='/mix': val=soundtrack.mix(json.loads(raw))
             elif self.path=='/audition':
                 # Isolate preview files so an existing movie keeps its soundtrack.
@@ -131,12 +144,7 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path=='/finish':
                 proc.stdin.close()
                 if proc.wait(timeout=90): raise ValueError('Encoding failed')
-                self.send_response(200)
-                self.send_header('Content-Length',str(Path('film.mp4').stat().st_size))
-                self.send_header('Content-Type','video/mp4')
-                self.end_headers()
-                with open('film.mp4','rb') as movie: shutil.copyfileobj(movie,self.wfile)
-                return
+                return self.movie("film.mp4")
             else: return self.send_error(404)
             self.send(json.dumps(val).encode())
         except Exception as e:

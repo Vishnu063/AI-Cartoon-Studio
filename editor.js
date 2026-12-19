@@ -49,6 +49,7 @@ if (v3) {
     effect: fxlist,
     pause: ["normal", "short", "hold", "dramatic"],
     transition: ["cut", "fade", "flash"],
+    view: ["front","profile","back"],
   });
   labels.push(
     "Child proportions",
@@ -61,6 +62,7 @@ if (v3) {
     "Sound cue",
     "Pause",
     "Transition",
+    "Hoodie angle",
   );
   for (const v of people) by("leadCast").add(new Option(v, v));
   by("leadCast").value = "Yellow hoodie";
@@ -166,7 +168,8 @@ function rail() {
   by("rail").replaceChildren();
   scenes.forEach((s, j) => {
     let b = document.createElement("button");
-    b.textContent = j + 1 + " · " + s.action;
+    b.textContent = j + 1 + " · " + s.action + (v3?" · "+(times[j].frames/rate).toFixed(1)+"s":"");
+    b.title=s.text;
     b.onclick = () => select(j);
     by("rail").append(b);
   });
@@ -177,6 +180,7 @@ function focusShot() {
   by("number").textContent = "Shot " + (index + 1) + " / " + scenes.length;
   by("words").value = s.text;
   if (v3) {
+    for(const k of ["volume","hold","zoom","music","zoomEnd","offset"]) by(k).value=s[k]??(["hold","zoomEnd","offset"].includes(k)?0:100);
     by("setting").value = s.setting || "";
     by("card").value = s.card;
     by("lineAudio").hidden = true;
@@ -227,7 +231,7 @@ function reset(i = 0) {
   if (audio) URL.revokeObjectURL(audio.src);
   audio = null;
   times = scenes.map((s) => ({
-    frames: Math.max(48, Math.ceil(s.text.length * 1.8)),
+    frames: Math.max(48, Math.ceil(s.text.length * 1.8))+Math.round((s.hold||0)*rate),
     mouth: "",
   }));
   by("seek").max = total() - 1;
@@ -332,6 +336,7 @@ function parse(text, script) {
   return result;
 }
 const hints = {
+  rescue: "A phone pickup, call and two-way throw with the yellow hoodie lead.",
   relay: "A generated landscape and a two-way ball exchange. Select Kokoro for distinct voices.",
   voyage: "Load The Wrong Light. Switch to Story to edit and render your own script.",
   auto: "Paste one line per shot. Use Narrator:, Kid: or Dad: for voices. Put unspoken visual directions in [brackets] before a line.",
@@ -351,7 +356,7 @@ async function plan() {
   let m = by("mode").value,
     topic = by("idea").value.trim(),
     arr;
-  if (m === "voyage" || m === "relay") {
+  if (m === "rescue" || m === "voyage" || m === "relay") {
     topic = by("idea").value = await (await fetch("/"+m+".txt")).text();
     by("mode").value = m = "auto";
     by("mode").onchange();
@@ -368,7 +373,7 @@ async function plan() {
     });
     arr = result.shots;
     by("source").textContent = result.source + " · " + arr.length + " shots";
-    by("title").value = topic.split("\n")[0].slice(0,90);
+    by("title").value = arr[0].text.slice(0,90);
   } else if (m === "film") {
     arr = (await (await fetch("/one-call.json")).json()).map(enrich);
     by("title").value = "What if you could call the past?";
@@ -381,6 +386,7 @@ async function plan() {
   if (v3 && m === "auto" && casting.includes(by("narration").value))
     for (const s of scenes) if (s.speaker === "narrator") s.castVoice=by("narration").value;
   reset();
+  if(v3) showScript(false);
   message(arr.length + " shots ready · Play to time narration.");
 }
 async function prepare() {
@@ -412,6 +418,7 @@ async function prepare() {
     a.src = url;
   });
   times = r.shots;
+  rail();
   audio = a;
   by("seek").max = total() - 1;
   select(index);
@@ -441,7 +448,7 @@ function reviewShots() {
     if (!s.text.trim()) issue("Add a spoken line.");
     if ((s.speaker === "other" || s.call?.startsWith("other ")) && s.other === "none")
       issue("Select a second actor.");
-    if (["pass","return"].includes(s.action) && s.other === "none")
+    if (["pass","return","throw ball","throw back"].includes(s.action) && s.other === "none")
       issue("Select a second actor for the ball exchange.");
     if (s.person === s.other) issue("Both roles use the same character.");
     if (s.call?.startsWith("lead ") && ["book", "phone", "photo", "ball", "sword"].includes(s.prop))
@@ -479,6 +486,7 @@ if (v3) {
     await player.play().catch(() => {});
   });
 }
+let lastMovie=null, exportedTimeline=null;
 async function render() {
   await prepare();
   if (v3) reviewShots();
@@ -516,10 +524,14 @@ async function render() {
   const film = await api("finish", {}, true);
   if (v3) {
     const movie = by("movie");
+    lastMovie=film;
+    let elapsed=0;
+    exportedTimeline=times.map((row,i)=>({scene:scenes[i],end:(elapsed+=row.frames)/rate}));
     if (movie.src) URL.revokeObjectURL(movie.src);
     movie.src = URL.createObjectURL(film);
     by("movieDownload").href = movie.src;
     by("result").hidden = false;
+    by("result").scrollIntoView({block:"center"});
   }
   save(film, "episode.mp4");
   message("Exported " + clock(n) + " · " + cv.width + " × " + cv.height, 1);
@@ -601,7 +613,7 @@ by("save").onclick = () =>
             ? {
                 score: by("score").value,
                 effects: by("effects").checked,
-                title: by("title").value,
+                title: by("title").value, script:by("idea").value, lead:by("leadCast").value,
                 art: [...worldArt].filter(([key])=>scenes.some(s=>s.place==="world" && s.setting===key))
                                   .map(([key,image])=>[key,image.src]),
               }
@@ -635,6 +647,9 @@ by("file").onchange = (e) =>
     }
     scenes = v.scenes.map(v3 ? enrich : scene);
     if (v3) {
+      if(typeof v.script==="string")by("idea").value=v.script;
+      if(people.includes(v.lead))by("leadCast").value=v.lead;
+      showScript(false);
       by("title").value = v.title || "New episode";
       by("effects").checked = v.effects !== false;
       if (["Wonder", "Pulse", "Quiet", "Off"].includes(v.score))

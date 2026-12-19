@@ -110,6 +110,10 @@ take photo|24 -118 65 -115 -3 0 0 phone
 text|-6 -46 30 -57 14 0 0 phone
 high five|-37 -15 99 -146 7
 handshake|-47 -4 111 -46 4
+enter door|-46 -8 52 -6 0
+pick up phone|-42 -15 76 -68 0
+throw ball|-38 -7 82 -80 6
+throw back|-38 -7 82 -80 6
 return|-4 -17 90 -55 6
 pass|-4 -17 113 -55 6 0 0 ball
 receive|67 -48 89 -60 5 12
@@ -285,7 +289,7 @@ function face(id, t, m, v, a) {
     line(11, 29, 23, y, 3, navy);
   }
 }
-function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, grip = null) {
+function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, grip = null, acting = {}) {
   const spec = streetCast[id - (people.length - streetCast.length)];
   const hoodie = spec?.name === "Yellow hoodie";
   let [lx, ly, rx, ry, lean, dip = 0, speed = 0, prop] =
@@ -302,6 +306,22 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   if (a === "jump") hop = -104 * 4 * u * (1 - u);
   let lift = hop - (speed ? 9 * Math.abs(step) : 2 * sin(t * 3));
   if (moving) lift = (running ? 9 : 4) * cos(4 * PI * cycle) - (running ? 5 : 0);
+  const sitting=a==="sit";
+  if(sitting){
+    const sit=ease((u-.07)/.42);
+    chair(68);
+    lift=47*sit; lean=14*sin(PI*sit)-4*sit;
+    rx=45;ry=-8;lx=-32;ly=-7;
+  }
+  const weight = sin(PI*u)**2;
+  const scared = ["afraid","worried","shocked"].includes(m);
+  const energy = scared ? -7 : m==="sad" ? 9 : m==="determined" ? 7 : 0;
+  if (!moving && !grip && !speed && !dip) {
+    lean += energy*weight;
+    lift += (scared?6:m==="sad"?9:0)*weight;
+    if (scared) {lx-=8*weight;ly-=34*weight;rx+=8*weight;ry-=34*weight;}
+  }
+  if(acting.desk) {lean=13*acting.desk.bend;lift+=13*acting.desk.bend;}
   oval(0, 1, 83 + lift * 0.4, 11, "#0a112843");
   c.translate(0, -120 + lift);
   if (speed === 6) c.scale(cos(t * 4), 1);
@@ -337,7 +357,13 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
       ky = dy / 2 - dx * bend / length;
     }
     if (hoodie) {
-      if (!moving && !speed) kx = (x+d*17)/2;
+      // The sole ends one unit below its pivot. Keep it on y=0 in stance.
+      if(moving)y+=4;
+      else if(!speed)y=119-lift+Math.min(0,hop);
+      const knee=joint(d*17,0,x,y-11,60,-1);
+      kx=knee.x;ky=knee.y;
+      if(sitting)kx=knee.x;
+      else if(!moving&&!speed)kx=(x+d*17)/2+Math.max(0,lift)*.8;
       line(d*17,0,kx,ky,18,spec.p[0]);
       line(kx,ky,x,y-11,16,spec.p[0]);
       pose(x,y,tilt,()=>{
@@ -348,6 +374,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
       continue;
     }
     if (spec) {
+      if(!moving&&!speed)y=115-lift+Math.min(0,hop);
       line(d * 17, 0, kx, ky, 23, edge);
       line(kx, ky, x, y - 15, 22, edge);
       line(d * 17, 0, kx, ky, 16, spec.p[0]);
@@ -365,7 +392,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   const gesture = sin(PI*u)**2;
   if (studying) lean += 8*gesture;
   if (a === "talk") {rx += 14*gesture; ry -= 18*gesture + 6*sin(7*t);}
-  const torso = ((lean + sin(t * 3) * 3) * PI) / 180;
+  const torso = ((lean + sin(t * 3) * (acting.desk?1:3)) * PI) / 180;
   c.rotate(torso);
   if (!id)
     shape(
@@ -437,6 +464,9 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
         ey = (sy + y) * 0.5 + 8;
       }
       if (hoodie) {
+        const elbow=joint(sx,sy,x,y,60,((grip || (held && held!=="none")) && d===1 || y<sy) ? d : -d);
+        ex=elbow.x;ey=elbow.y;
+        if((!held || held==="none") && !grip){x=elbow.endX;y=elbow.endY;}
         line(sx,sy,ex,ey,25,col);
         line(ex,ey,x,y,22,col);
         pose(x,y,Math.atan2(y-ey,x-ex),()=>{
@@ -482,7 +512,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     dot(x, y, 11, tone);
   }
   arm(-1, lx, ly + 5 * sin(t * 4));
-  if (spec) streetBody(spec, t);
+  if (spec) streetBody(spec,t,moving?swing:0,acting.view);
   else {
     rect(-40, -96, 80, 107, 19, navy);
     rect(-35, -92, 70, 93, 14, shirt);
@@ -506,14 +536,19 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
         ? 0.35
         : a === "look up"
           ? -0.34
-          : (studying ? .24*gesture : 0) + 0.05 * sin(t * 2),
-    () => (spec ? streetFace(spec, t, m, v, a) : face(id, t, m, v, a)),
+          : (studying ? .24*gesture : 0) + 0.05 * sin(t * 2) + (acting.desk?.bend||0)*.22 + (scared?.025*sin(t*23):0),
+    () => (spec ? streetFace(spec, t, m, v, a, acting) : face(id, t, m, v, a)),
   );
   // Draw the sleeve, device and curled fingers in the same moving head space.
   if (grip) {
     // Undo the animated torso rotation and pelvis offset before solving the elbow.
     const y = grip.y+120-lift;
     arm(1,grip.x*cos(torso)+y*sin(torso),y*cos(torso)-grip.x*sin(torso));
+    if(acting.desk) {
+      c.rotate(-torso);
+      c.translate(0,120-lift);
+      phoneDesk(acting.desk,spec?spec.p[0]:tone);
+    }
     return;
   }
   if (held === "receiver" || held === "mobile call") {
