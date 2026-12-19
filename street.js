@@ -15,6 +15,7 @@ const streetCast = [
   ["Echo", "194935", "1d5948", "ffa223", "fff0d9", "fb8510"],
   ["Flux", "59156a", "e22294", "ffffff", "661969", "742498"],
   ["Cosmo", "25274b", "1a43cc", "ffcb00", "242746", "f9f5ff"],
+  ["Sea scout", "20213a", "00c7ae", "ff6a35", "00a998", "ff7942"],
 ].map(([name, ...cols], id) => ({ id, name, p: cols.map((x) => "#" + x) }));
 const edge = "#0b091a",
   paper = "#fffaf6";
@@ -136,6 +137,12 @@ function streetFace(spec, t, m, v, a) {
     shine(-62, 1, 22, 30, i === 9 ? paper : hat);
     if (i !== 9) shine(-65, 1, 14, 21, i === 6 ? "#20e0eb" : "#ba4107", 2);
   }
+  if (i === 15) {
+    path("M-69 -13 Q-76 -82 -16 -83 Q48 -90 62 -38 Q10 -55 -69 -13Z",shade(hat,0,-88,-20));
+    path("M-72 -13 Q-23 -62 62 -45 L66 -28 Q-5 -46 -69 6Z",coat);
+    shine(-58,-6,17,23,skin); shine(-60,-6,11,16,hat);
+    path("M-25 -50 l6 -13 6 11 13 2 -11 8 2 12 -11 -6 -11 7 2 -13 -9 -6Z",paper,edge,2);
+  }
   let sad = ["afraid", "worried", "sad", "confused"].includes(m),
     mad = ["angry", "focused", "determined"].includes(m),
     joy = ["happy", "excited", "relieved", "hopeful"].includes(m);
@@ -160,7 +167,7 @@ function streetFace(spec, t, m, v, a) {
       oval(px, py, shock ? 5 : 8, shock ? 9 : 13, edge);
       oval(px - 2, py - 6, 2.5, 3.5, "white");
     }
-    let angle = mad ? -0.48 : sad ? 0.39 : 0.03;
+    let angle = (i === 15 && m === "curious" ? d * 0.27 : 0) + (mad ? -0.48 : sad ? 0.39 : 0.03);
     if (["D", "E", "C"].includes(v)) h += 3 + sin(t * 7);
     pose(x, -h - 13, d * -angle, () =>
       path("M-18 3 Q-4 -9 17 0", null, edge, 5),
@@ -183,7 +190,12 @@ function streetFace(spec, t, m, v, a) {
     { A: 0, B: 4, C: 10, D: 16, E: 13, F: 8, G: 4, H: 9 }[v] ??
     (shock ? 12 : m === "excited" ? 16 : 0);
   pose(15, 31, 0, () => {
-    if (open) {
+    if (v === "G") {
+      rect(-13,-4,26,9,4,paper,edge,2);
+      oval(0,5,10,3,"#df6271");
+    } else if (v === "H") {
+      shine(0,0,15,8,"#481127",2); oval(0,0,12,4,"#ff697d");
+    } else if (open) {
       let w = ["E", "F"].includes(v) || shock ? 11 : joy ? 23 : 17;
       shine(0, 1, w, open, "#481127", 2);
       if (open > 7) oval(0, open * 0.55, w * 0.72, open * 0.44, "#ff697d");

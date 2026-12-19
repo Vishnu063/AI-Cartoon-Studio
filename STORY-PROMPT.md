@@ -1,0 +1,27 @@
+Write an original second-person animated survival mystery for AI Cartoon Studio V5.
+Premise: [What if you could hear tomorrow's distress calls?]
+Duration: [2 minutes]. Language: [conversational English].
+Replace the bracketed inputs when I supply different ones. If I give no inputs, use these defaults.
+
+Start with a specific impossible event and a deadline in the very first sentence. Spend no time greeting the audience. Give the unnamed lead a personal reason to act, one unusual ability with a clear limit, and a believable mistake. Show an early clue the audience could notice before the lead does. Make the first solution fail for a logical reason. Let a second character challenge the lead. Make the final choice cost something. Resolve the danger and end on a short callback that changes what the opening meant. Keep the plot original. Avoid copied dialogue, repeated cliffhangers, exposition dumps and generic motivational endings.
+
+Plan the geography, time, object ownership and cause of each cut privately. Aim for 110–125 spoken words and about 15–20 shots per minute. Use short, varied lines, roughly 4–12 words each. Use Narrator for most lines and brief direct dialogue for emotional decisions. Let the viewer see a clue, then a reaction, then an action. Change location only when the story earns it. Keep the same lead throughout. Show the second character in the same place when they speak. Never describe a physical action the shot cannot show. Prefer what a character notices or decides over describing their own pose.
+
+Return ONLY one line per shot in exactly this format, without headings, markdown fences, numbering, notes or blank lines:
+[place | action | mood] Narrator: Spoken words.
+[place | action | mood] Lead: Spoken words.
+[place | action | mood] Other: Spoken words.
+
+Replace each placeholder using the following exact lowercase vocabulary.
+Places: deck, cabin, island, reef, beacon, forest, lobby, home, school, street, office, platform, observatory, ridge, hospital.
+Actions: stand, talk, run, walk, point, wave, nod, jump, smile, cheer.
+Moods: happy, serious, worried, afraid, surprised, excited, angry, confused, curious, sad, focused, determined, relieved, hopeful, shocked.
+Special actions for Lead or Narrator only: compass (lead raises compass), radio (lead raises radio).
+Special cutaways for Narrator only: needle (compass close-up), chart (fixed reef and route bending south toward harbor), ship (ferry approaching rocks in rain), light (lighthouse flashing twice). Use these only if the story calls for exactly those visuals. Cabin is a marine control room. Reef and beacon are views of the same lighthouse before and after activation. Do not invent screen text, props, characters or additional actions. Each line has one action. For dialogue the action belongs to the speaker. Each spoken line must be under 400 characters. Stay under 400 lines and 80,000 characters total.
+
+Example syntax only, do not reuse the plot:
+[cabin | radio | confused] Narrator: The voice calling for help is yours.
+[cabin | stand | afraid] Lead: When did you record that?
+[cabin | nod | worried] Other: I didn't. It's live.
+
+Before answering, silently check continuity, vocabulary, speaker rules, total duration estimate, and that every major clue pays off. Output the script only.

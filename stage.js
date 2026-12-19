@@ -348,6 +348,10 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null) {
     rect(x - 18, y - 11, 49, 23, 10, navy);
     line(x - 12, y + 8, x + 24, y + 8, 4, shirt);
   }
+  const studying = held === "compass";
+  const gesture = sin(PI*u)**2;
+  if (studying) lean += 8*gesture;
+  if (a === "talk") {rx += 14*gesture; ry -= 18*gesture + 6*sin(7*t);}
   c.rotate(((lean + sin(t * 3) * 3) * PI) / 180);
   if (!id)
     shape(
@@ -473,7 +477,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null) {
         ? 0.35
         : a === "look up"
           ? -0.34
-          : 0.05 * sin(t * 2),
+          : (studying ? .24*gesture : 0) + 0.05 * sin(t * 2),
     () => (spec ? streetFace(spec, t, m, v, a) : face(id, t, m, v, a)),
   );
   // Draw the sleeve, device and curled fingers in the same moving head space.
@@ -504,6 +508,26 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null) {
         const h = j*7-6;
         line(14,h,-3+j*2,h+2,10,outline);
         line(14,h,-3+j*2,h+2,5.5,glove);
+      }
+    });
+    return;
+  }
+  if (held === "compass" || held === "radio") {
+    const radio = held === "radio";
+    const reach = ease((u-.04)/.29) - .24*ease((u-.81)/.19);
+    const x = 64 + 22*reach + 8*sin(PI*reach);
+    const y = -8 - (radio ? 97 : 58)*reach + 2*sin(4*t);
+    arm(1,x,y);
+    pose(x,y,-.24+.25*reach,()=>{
+      if (!radio) compassDial(t);
+      else {
+        line(11,-21,11,-54,6,N); rect(-17,-32,36,58,6,N);
+        rect(-12,-26,26,14,3,M); dot(-8,-19,3,R);
+        for(let i=0;i<4;i++)line(-9,4*i,11,4*i,2,"#657699");
+      }
+      for(let j=0;j<3;j++){
+        line(-19,5+j*6,-7,3+j*6,9,navy);
+        line(-19,5+j*6,-7,3+j*6,5,spec ? spec.p[0] : tone);
       }
     });
     return;

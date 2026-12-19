@@ -172,6 +172,9 @@ def arrange(s, voice, index, music, fx):
             if music == "Pulse":
                 tone(t, root * 0.5, 0.04, 0.28)
     effect = s.get("effect") if fx else "none"
+    if effect == "squelch":
+        for start in (0.03, 0.14):
+            tone(start, 1030, 0.032, 0.09)
     if effect == "ring":
         for t in [0.04, 0.4, 1.3, 1.66]:
             for hz in [754, 941]:
@@ -259,10 +262,10 @@ def mix(d):
     mode = d["voice"]
     if mode not in ("kokoro", "hi", "en", "neural", "silent"):
         raise ValueError("Choose a supported voice engine.")
-    if not 1 <= len(shots) <= 120 or any(
+    if not 1 <= len(shots) <= 400 or any(
         not s["text"].strip() or len(s["text"]) > 400 for s in shots
     ):
-        raise ValueError("Use 1 to 120 spoken lines of 1–400 characters.")
+        raise ValueError("Use 1 to 400 spoken lines of 1–400 characters.")
     sync = bool(shutil.which("rhubarb") and mode != "silent")
 
     def get(s):

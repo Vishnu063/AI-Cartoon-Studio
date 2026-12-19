@@ -349,6 +349,7 @@ const sets = [
   "water tower",
   "crossing",
   "lobby",
+  "deck", "reef", "beacon", "island", "cabin",
   ...places,
 ];
 const angles = [
@@ -380,6 +381,7 @@ const angles = [
 ];
 const props = [
   "none",
+  "radio", "compass", "needle", "chart", "ship", "light",
   "receiver",
   "telescope",
   "scope view",
@@ -401,7 +403,9 @@ const props = [
   "sword",
 ];
 const fxlist = [
+
   "none",
+  "squelch",
   "ring",
   "chime",
   "keys",
@@ -439,6 +443,7 @@ function direct(raw) {
     active = "none";
   if (lead === other) other = "Blue cap";
   return raw.map((o, i) => {
+    if (o.v5) return enrich({ ...o, person: lead, other: o.other ? (lead === "Orange hat" ? "Sea scout" : "Orange hat") : "none", call:"none", crowd:"0", child:"none", seed:sets.indexOf(o.place)+3 },i);
     let s = { ...o },
       txt = (s.direction || s.text).toLowerCase();
     const label = !s.keepSet && txt.match(/^(kid|child|dad|father|parent|narrator|lead|other):\s*/);
@@ -556,7 +561,7 @@ function framed(s, k, info, num) {
     prop = s.prop,
     call = !s.call || s.call === "auto"
       ? (prop === "receiver" ? "lead receiver" : "none") : s.call,
-    insert = ["scope view", "turn telescope", "incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
+    insert = ["ship","light","chart","needle","scope view", "turn telescope", "incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
   let angle = s.camera;
   if (angle === "auto")
     angle = insert
@@ -634,6 +639,9 @@ function framed(s, k, info, num) {
     dx = (duo ? 195 * size : 0) * focus - (tall ? 0 : 94 * focus / z);
     dy = 360 - headY - 50 / z;
   }
+  if (["compass","radio"].includes(prop) && !duo && !tall && angle === "push") {
+    z = 1.42 + .24*n; dy = 10; dx = -40;
+  }
   if (insert) {
     dx = dy = 0;
     z = 1;
@@ -644,7 +652,9 @@ function framed(s, k, info, num) {
   c.translate(w / 2, 360);
   c.scale(z, z);
   c.translate(-640 + dx, -360 + dy);
-  if (prop === "scope view") {
+  if (["ship","light","chart","needle"].includes(prop)) voyageInsert(prop,t,u,tall);
+  else if (["deck","reef","beacon","island","cabin"].includes(s.place)) voyageSet(s.place,t,u);
+  else if (prop === "scope view") {
     const radius = tall ? 190 : 340;
     sky(true, t, 100 * (1 - n));
     pose(-80 + radius * (1 - n), 110 * (1 - n), 0, () => tower(t));

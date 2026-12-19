@@ -14,7 +14,32 @@ class Planner(unittest.TestCase):
 
     def test_limit(self):
         with self.assertRaises(ValueError):
-            plan(dict(topic="Kid: Hi!\n" * 121))
+            plan(dict(topic="Kid: Hi!\n" * 401))
+
+
+    def test_sequence(self):
+        from pathlib import Path
+        rows = plan(dict(topic=(Path(__file__).resolve().parents[1] / "voyage.txt").read_text()))["shots"]
+        self.assertEqual(len(rows), 9)
+        self.assertEqual(rows[2]["prop"], "needle")
+        self.assertEqual(rows[3]["camera"], "lead close")
+        self.assertEqual(rows[5]["delivery"], "urgent")
+        self.assertEqual(rows[6]["effect"], "squelch")
+        self.assertTrue(all("[" not in row["text"] for row in rows))
+
+    def test_dialogue(self):
+        shots = plan(dict(topic="[deck | stand | worried] Lead: Where?\n[deck | point | serious] Other: Here."))["shots"]
+        self.assertEqual(shots[0]["other"], "Orange hat")
+        self.assertEqual(shots[1]["reply"], "point")
+        self.assertEqual(shots[1]["camera"], "partner close")
+
+    def test_invalid_direction(self):
+        for line in ("[deck | chart | serious] Other: Hi", "[sea | wave | happy] Lead: Bye"):
+            with self.assertRaisesRegex(ValueError, "Line 1"):
+                plan(dict(topic=line))
+
+    def test_long_script(self):
+        self.assertEqual(len(plan(dict(topic="[deck | stand | happy] Narrator: A new day.\n"*400))["shots"]),400)
 
 
 if __name__ == "__main__":

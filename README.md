@@ -1,10 +1,20 @@
-# AI Cartoon Studio V4.2
+# AI Cartoon Studio V5
 
 Make a narrated 2D story on your computer. The studio uses animated vector actors, illustrated sets and an editable timeline. It runs on localhost. No paid API key is required.
 
+## V5 directed stories
+
+Select **V5 · The Wrong Light** and **Create video** to render the [nine-shot sample](voyage.txt). This loads the sample into the script box and returns the selector to Story. Save current work first. Choose 16:9 for the lighthouse sequence.
+
+For your own episode, copy [STORY-PROMPT.md](STORY-PROMPT.md) into ChatGPT, change the premise and duration, and paste the response into **Story · paste your script**. Preview the storyboard before rendering. Keep one format throughout the script. Bracketed fields separated by pipes activate the strict V5 director. Plain scripts still use the earlier keyword planner.
+
+The local director chooses framing, pauses and voice pacing from the action, speaker and emotion. The lead defaults to Sea scout. Other uses Orange hat or Sea scout if Orange hat is the lead. Dialogue uses mouth cues from Rhubarb when installed, otherwise estimated shapes. Kokoro supports role voices and pacing. System voice previews may sound mechanical.
+
+Sets and props are drawn from a fixed library. The four inserts show specific events described in the prompt. The director does not generate arbitrary artwork, verify story logic or track prop ownership between lines. Repeat a handheld action when the item should reappear. Test a short section before rendering long episodes. The 400-shot limit is a parser limit, not a tested feature-length export guarantee.
+
 ## Paste a ChatGPT story
 
-Choose **Story · paste your script**, paste the story and select **Create video**. The studio works offline and does not generate or expand your script. It reads up to 120 shots with up to 400 characters per line and 12,000 total. Use one labelled line per shot. Put optional visual cues in square brackets at the start. Labels and cues stay out of captions and narration.
+Choose **Story · paste your script**, paste the story and select **Create video**. The studio works offline and does not generate or expand your script. It reads up to 400 shots with up to 400 characters per line and 80,000 total. Use one labelled line per shot. Put optional visual cues in square brackets at the start. Labels and cues stay out of captions and narration.
 
 ```text
 [A child runs into a tall building] Narrator: The doors opened just in time.
@@ -20,7 +30,7 @@ The arrival, wave and reaction have separate camera setups when both actors are 
 - **Check storyboard** flags missing cast members, competing props, and selected phone continuity issues. Click a warning to visit its shot. Export also runs these checks. They inspect scene settings and cannot detect every visual error.
 - **Child proportions** keeps the younger actor smaller during reactions. Set **Prop or insert** to **turn telescope**, **scope view** or **telescope left** for a sequence of matched shots.
 - Walking and running use the distance covered in the shot to time foot contact. Short travel distances can limit stride count.
-- V4 uses the existing setup-v3.sh installer. Reuse your existing environment if the voice model is installed.
+- V5 uses the existing setup-v3.sh installer. Reuse your existing environment if the voice model is installed.
 
 ## Phone scenes and recurring English voices
 

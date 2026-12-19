@@ -63,7 +63,7 @@ if (v3) {
     "Transition",
   );
   for (const v of people) by("leadCast").add(new Option(v, v));
-  by("leadCast").value = "Blue cap";
+  by("leadCast").value = "Sea scout";
   by("card").oninput = (e) => {
     scenes[index].card = e.target.value;
     paint(frame);
@@ -299,6 +299,7 @@ function parse(text, script) {
   return result;
 }
 const hints = {
+  voyage: "Load The Wrong Light. Switch to Story to edit and render your own script.",
   auto: "Paste one line per shot. Use Narrator:, Kid: or Dad: for voices. Put unspoken visual directions in [brackets] before a line.",
   offline:
     "English keywords · separate actions with commas. Mention a cast member to bring them into the scene.",
@@ -316,6 +317,11 @@ async function plan() {
   let m = by("mode").value,
     topic = by("idea").value.trim(),
     arr;
+  if (m === "voyage") {
+    topic = by("idea").value = await (await fetch("/voyage.txt")).text();
+    by("mode").value = m = "auto";
+    by("mode").onchange();
+  }
   if (!topic && m !== "sample" && m !== "film")
     throw Error("Write your idea first.");
   message("Preparing storyboard…");
@@ -335,8 +341,8 @@ async function plan() {
   } else if (m === "sample")
     arr = example(await (await fetch("/episode.txt")).text());
   else arr = parse(topic, m === "script");
-  if (!arr.length || arr.length > 120)
-    throw Error("Choose between 1 and 120 shots.");
+  if (!arr.length || arr.length > 400)
+    throw Error("Choose between 1 and 400 shots.");
   scenes = v3 && m !== "film" ? direct(arr) : arr;
   reset();
   message(arr.length + " shots ready · Play to time narration.");
@@ -536,7 +542,7 @@ by("shuffle").onclick = () => {
   paint(frame);
 };
 by("add").onclick = () => {
-  if (scenes.length < 120) {
+  if (scenes.length < 400) {
     scenes.splice(index + 1, 0, { ...scenes[index] });
     reset(index + 1);
   }
@@ -577,7 +583,7 @@ by("file").onchange = (e) =>
   work(async () => {
     let v = JSON.parse(await e.target.files[0].text());
     e.target.value = "";
-    if (!Array.isArray(v.scenes) || !v.scenes.length || v.scenes.length > 120)
+    if (!Array.isArray(v.scenes) || !v.scenes.length || v.scenes.length > 400)
       throw Error("Invalid storyboard");
     if (v3 && v.voice === "kokoro" && by("voice").querySelector("[value=kokoro]").disabled)
       throw Error("This storyboard requires Kokoro. Run bash setup-v3.sh and restart.");

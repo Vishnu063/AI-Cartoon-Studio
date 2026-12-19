@@ -138,9 +138,62 @@ def stage(topic):
 
 def plan(data):
     topic = data["topic"].strip()
-    if not topic or len(topic) > 12000:
-        raise ValueError("Enter a prompt of 1 to 12,000 characters.")
-    shots = stage(topic)
-    if not 1 <= len(shots) <= 120:
-        raise ValueError("Use 1 to 120 shots.")
+    if not topic or len(topic) > 80000:
+        raise ValueError("Enter a prompt of 1 to 80,000 characters.")
+    shots = sequence(topic) if re.search(r"\[[^]\n]*\|", topic) else stage(topic)
+    if not 1 <= len(shots) <= 400:
+        raise ValueError("Use 1 to 400 shots.")
     return dict(source="Pasted story", shots=shots)
+
+
+def sequence(topic):
+    """Compile explicit V5 beats. Only the dialogue goes to speech synthesis."""
+    rows = []
+    locations = "deck island cabin reef beacon forest lobby home school street office platform observatory ridge hospital".split()
+    moves = "stand talk run walk point wave nod jump smile cheer".split()
+    details = {"chart", "ship", "light", "needle"}
+    tools = {"radio", "compass"}
+    moods = "happy serious worried afraid surprised excited angry confused curious sad focused determined relieved hopeful shocked".split()
+    for i, line in enumerate(topic.splitlines(), 1):
+        if not line.strip():
+            continue
+        m = re.fullmatch(r"\[([^]]+)\]\s*(Narrator|Lead|Other):\s*(.+)", line.strip(), re.I)
+        if not m or not 1 <= len(m[3].strip()) <= 400:
+            raise ValueError(f"Line {i}: use [place | action | mood] Narrator: words (up to 400).")
+        fields = [x.strip().lower() for x in m[1].split("|")]
+        if len(fields) != 3:
+            raise ValueError(f"Line {i}: expected three directions.")
+        place, action, mood = fields
+        for value, options in zip(fields, [locations, moves + sorted(details | tools), moods]):
+            if value not in options:
+                raise ValueError(f"Line {i}: '{value}' must be one of {', '.join(options)}.")
+        who = m[2].lower()
+        if action in details and who != "narrator" or action in tools and who == "other":
+            raise ValueError(f"Line {i}: use Narrator for inserts and Lead or Narrator for tools.")
+        prev = rows[-1] if rows else {}
+        moving = action in ("walk", "run")
+        camera = ("wide" if action in details else "track" if moving else
+                  "partner close" if who == "other" else "push" if action in tools else
+                  "lead close" if who == "lead" or mood in ("shocked", "afraid") else
+                  "wide" if prev.get("place") != place else
+                  "pull" if prev.get("camera") == "push" else "push")
+        urgent = mood in ("shocked", "afraid", "angry", "excited")
+        quiet = mood in ("worried", "sad", "relieved")
+        rows.append(dict(v5=True, place=place, speaker=who, text=m[3].strip(),
+                         action=action if action in moves and who != "other" else "stand",
+                         reply=action if who == "other" else "stand",
+                         reaction=mood if who == "other" else "curious",
+                         mood=mood if who != "other" else "curious",
+                         prop=action if action in details | tools else "none",
+                         camera=camera, castVoice={"lead":"Young","other":"Parent","narrator":"Narrator"}[who],
+                         effect={"radio":"squelch","run":"footsteps","light":"chime","chart":"keys"}.get(action,"none"),
+                         pause="hold" if mood in ("shocked","relieved") else "short" if urgent else "normal",
+                         delivery="urgent" if urgent else "gentle" if quiet else "natural",
+                         transition="fade" if not prev else "cut"))
+    for i, row in enumerate(rows):
+        if any(x["place"] == row["place"] and x["speaker"] == "other"
+               for x in rows[max(0,i-1):i+2]):
+            row["other"] = "Orange hat"
+            if row["camera"] == "wide":
+                row["camera"] = "two shot"
+    return rows

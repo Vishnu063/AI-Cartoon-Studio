@@ -1,0 +1,9 @@
+[reef | ship | worried] Narrator: In thirty seconds, your father's ferry will hit the reef.
+[cabin | compass | confused] Narrator: But his compass works.
+[cabin | needle | focused] Narrator: Yours points the same way.
+[cabin | stand | shocked] Narrator: Then you spot it.
+[cabin | chart | focused] Narrator: The harbor is south of the rocks.
+[deck | run | afraid] Narrator: Dad's following the wrong light!
+[deck | radio | determined] Lead: Dad! Turn south. Look for my signal!
+[beacon | light | hopeful] Narrator: You flash the old beacon twice.
+[beacon | smile | relieved] Narrator: He flashes back.
