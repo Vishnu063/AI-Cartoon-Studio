@@ -395,6 +395,12 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null) {
     ry += 29 * beat;
     ly -= 29 * beat;
   }
+  if (a === "wave") {
+    const liftHand = Math.min(1, u * 5, (1 - u) * 5);
+    const sweep = sin(u * 4 * PI) * liftHand;
+    rx = 56 + 51 * liftHand + 20 * sweep;
+    ry = -10 - 137 * liftHand + 6 * sweep * sweep;
+  }
   function arm(d, x, y) {
     let sx = 31 * d,
       sy = -72,
@@ -417,6 +423,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null) {
       line(sx, sy, ex, ey, 26, col);
       line(ex, ey, x, y, 23, col);
       let r = Math.atan2(y - ey, x - ex);
+      if (a === "wave" && d === 1) r += 0.32 * sin(u * 4 * PI);
       pose(x, y, r, () => {
         rect(-19, -14, 12, 28, 4, edge);
         rect(-16, -11, 7, 22, 3, spec.p[1]);

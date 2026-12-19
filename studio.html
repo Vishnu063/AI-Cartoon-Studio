@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>AI Cartoon Studio · 04</title>
+  <title>AI Cartoon Studio · 4.2</title>
   <style>
     * {
       box-sizing: border-box;
@@ -196,7 +196,7 @@
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V4.1</small></h1>
+    <h1>AI Cartoon Studio <small> / V4.2</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><button id="open">Open</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -206,12 +206,10 @@
   <main>
     <div>
       <article>
-        <h2>Describe your episode</h2>
+        <h2>Paste your story</h2>
         <select id="mode">
-          <option value="auto">Auto · prompt to video</option>
+          <option value="auto">Story · paste your script</option>
           <option value="offline">Offline · action prompt</option>
-          <option value="ai">AI · short story</option>
-          <option value="episode">AI · 8-minute story</option>
           <option value="film">One Call Back · 43-shot example</option>
           <option value="sample">8-minute example · Borrowed Time</option>
           <option value="script">Script · one shot per line</option>
@@ -222,12 +220,14 @@
             >Episode title<input
               style="display: block; width: 100%"
               id="title"
-              value="What if you could call the past?"
+              value="The lobby"
               maxlength="90"
           /></label>
         </div>
-        <textarea id="idea" rows="3" aria-label="Story prompt">
-Blue cap runs to a busy station, the phone booth rings, Blue cap picks up the receiver, a shooting star appears over the water tower.</textarea>
+        <textarea id="idea" rows="7" aria-label="Story script">
+Narrator: A child runs into a tall building.
+Narrator: The child waves.
+Narrator: His father smiles.</textarea>
         <small id="hint"></small>
         <small id="source" role="status"></small>
         <div class="row">
@@ -296,14 +296,6 @@ Blue cap runs to a busy station, the phone booth rings, Blue cap picks up the re
           <video id="movie" controls playsinline style="width:100%;max-height:65vh"></video>
           <a id="movieDownload" download="episode.mp4">Download MP4</a>
         </section>
-        <details>
-          <summary>Local AI settings</summary>
-          <p>Ollama model <input id="model" value="qwen2.5:3b" size="15" /></p>
-          <small
-            >Start Ollama locally before using either AI mode. Building a new
-            storyboard replaces your edits. Save a project first.</small
-          >
-        </details>
       </article>
     </div>
     <aside>

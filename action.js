@@ -411,7 +411,7 @@ function planAction(prompt) {
   const matches = Array.from(prompt.matchAll(verbs));
   if (!matches.length)
     throw Error(
-      "Try run, jump, draw a sword, fight, walk, wave, talk or gasp. Or select Ollama for a free-form story.",
+      "Try run, jump, draw a sword, fight, walk, wave, talk or gasp.",
     );
   let place = "forest";
   return matches.map((m, i) => {

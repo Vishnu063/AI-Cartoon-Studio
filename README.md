@@ -1,17 +1,18 @@
-# AI Cartoon Studio V4.1
+# AI Cartoon Studio V4.2
 
 Make a narrated 2D story on your computer. The studio uses animated vector actors, illustrated sets and an editable timeline. It runs on localhost. No paid API key is required.
 
-## One prompt to MP4
+## Paste a ChatGPT story
 
-Start the studio, leave **Auto · prompt to video** selected, type your idea and press **Create video**. Keep the tab open. The finished MP4 appears under **Last export** with playback and a download link. The initial format is 1080p at 30 fps.
+Choose **Story · paste your script**, paste the story and select **Create video**. The studio works offline and does not generate or expand your script. It reads up to 120 shots with up to 400 characters per line and 12,000 total. Use one labelled line per shot. Put optional visual cues in square brackets at the start. Labels and cues stay out of captions and narration.
 
-Try “A child runs into a tall building and waves. His father smiles.”
+```text
+[A child runs into a tall building] Narrator: The doors opened just in time.
+[The child waves] Kid: Dad! Over here!
+[Dad smiles] Dad: There you are!
+```
 
-- Auto checks the local Ollama server for the selected model or a supported installed alternative. For story expansion, install Ollama, run `ollama pull qwen2.5:3b` once and keep Ollama running. Use an idea of up to 500 characters.
-- With no local writer, Auto stages English sentences using built-in locations and action rules. It can miss details and does not invent a complete story. A label below the prompt identifies the planner used.
-- Labelled dialogue bypasses rewriting. Use one line per speaker. For longer AI episodes, select the eight-minute mode.
-- Kokoro provides the English ensemble when installed. Check the selected engine before rendering. System speech will sound different.
+The arrival, wave and reaction have separate camera setups when both actors are present. The built-in vocabulary covers a limited set of English actions and locations. Use **Build storyboard** to check unfamiliar scenes, then **Export MP4** to preserve edits. Unlabelled paragraphs split at sentence boundaries. Use English cues for Hindi speech and choose a compatible Hindi system voice.
 
 ## Before export
 
@@ -55,7 +56,7 @@ Open [Studio](http://127.0.0.1:8765/). The [V2 editor](http://127.0.0.1:8765/v2)
 
 1. Choose **One Call Back** and **Build storyboard** for a 43-shot demonstration. Select a shot to change acting, speaker, voice, delivery, location, camera, props and effects. Use **Play** to generate speech and time the animation.
 2. For your own story choose **Offline** and try “Blue cap runs to a busy station, the phone booth rings, Blue cap picks up the receiver, a shooting star appears over the water tower.” Use commas for actions or **Script** for one spoken line per shot.
-3. For freeform prompts, install and start Ollama locally, run `ollama pull qwen2.5:3b` and select an AI mode. Eight-minute mode needs roughly 1,100 words. Disable fixed duration if speech would need excessive stretching.
+3. Paste your own complete story for longer episodes. Eight minutes typically needs about 1,100 words.
 4. **Create video** rebuilds the storyboard from the input. After making edits use **Save project** and **Export MP4** to preserve your work. Choose 1080p and 30 fps for the final render. Keep the tab open and use one render at a time.
 5. Set the episode title, select a shot and download a thumbnail and YouTube draft. Review before publishing.
 

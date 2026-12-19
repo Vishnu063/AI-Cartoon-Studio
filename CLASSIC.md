@@ -10,11 +10,10 @@ Use **Hero · Prompt to video** at the top of the page. Try this prompt.
 
 * **Create video** builds shots, generates audio and downloads an MP4. **Plan shots** lets you review and edit before rendering. Both replace the timeline. Save your project first.
 * **Offline** uses English action keywords in order. Use one verb per beat. Supported actions include run, walk, jump, draw a sword, fight, wave, talk and gasp. Locations include forest, mountain ridge, city, park, room and night skyline. Narration uses your prompt clauses.
-* **AI** uses the optional local Ollama model configured under the story writer. It can rewrite a free-form idea as up to eight shots, using the same animation library. Hindi voice mode requests Hindi narration. Model responses can vary.
 * The hero is drawn in code with jointed limbs, a moving scarf and a sword. Fight scenes use a fixed stone monster. The renderer does not generate new characters or arbitrary actions. Music + FX adds synthesized sound cues. The original robot editor remains available.
 * For a repeatable test, run `python tests/hero.py` with the server and Playwright installed as below. Set `OUTPUT=sample.mp4` before the command to keep the result. The test covers offline prompts, portrait frame drawing and 1080p landscape export.
 
-A local 2D story editor starring Pip and 29 robots. Open the demo, preview the narration, then export an H.264/AAC MP4. The animation and music are generated locally. The optional topic writer uses a local Ollama model.
+A local 2D story editor starring Pip and 29 robots. Open the demo, preview the narration, then export an H.264/AAC MP4. The animation and music are generated locally.
 
 ![Concept art for the 30 robots, ordered by selector number](cast.png)
 
@@ -44,10 +43,6 @@ On Ubuntu use `sudo apt install python3 ffmpeg espeak-ng` and run the same clone
 5. Choose landscape or vertical, captions, music and resolution. Start with 720p on limited hardware. **Save project** downloads editable JSON. Use **Open** to restore it. Unsaved edits disappear on refresh.
 6. **Export MP4** renders at 24 fps. Keep the tab open until the download finishes. **PNG frame** saves the current frame. Long videos need extra RAM for audio and final file transfer. Render in short sections on an 8 GB Mac.
 
-## Optional topic writer
-
-Install Ollama separately. Start the local service and run `ollama pull qwen2.5:3b` or enter another installed model name. Enter a topic and choose **Write scenes**. The app requests six scenes at 127.0.0.1:11434. Check the result before exporting. No AI service is needed for pasted scripts or offline action prompts.
-
 ## Verification
 
 The Linux Chromium smoke test checks 30 visually different renders, JSON save and restore, and portrait H.264/AAC export. Run in another terminal with the studio already running.
@@ -60,4 +55,4 @@ python -m playwright install chromium
 python tests/smoke.py
 ```
 
-The first release was exercised on Linux with English flite narration, including a 39-second 1920×1080 demo. macOS, Hindi voices, Ollama and long episodes still need testing. This is a standalone implementation. No third-party repository installation is needed.
+The first release was exercised on Linux with English flite narration, including a 39-second 1920×1080 demo. macOS, Hindi voices, and long episodes still need testing. This is a standalone implementation. No third-party repository installation is needed.

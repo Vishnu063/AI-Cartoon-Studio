@@ -3,7 +3,6 @@ import production, soundtrack, autoplan
 import array, json, math, os, shutil, subprocess, sys, tempfile, wave, webbrowser
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.request import urlopen, Request
 
 ROOT = Path(__file__).resolve().parent
 PORT = 8765
@@ -74,17 +73,6 @@ def narrate(data):
             offset+=length
     return timings
 
-def draft(data):
-    prompt='Write six short visual cartoon scenes with a surprise ending. Return JSON object with key scenes, array of objects with text (one short narration sentence in '+('Hindi' if data['voice']=='hi' else 'English')+'), place (city, park, night or room), action (walk, jump, wave, talk or gasp). Topic: '+data['topic'][:500]
-    if data.get('hero'):
-        prompt = ('Plan a 2D cartoon about an unnamed hero. Follow the requested actions in order, using 1 to 8 scenes. '
-                  'Return only JSON with key scenes containing objects with place (forest, ridge, city, park, night, room), '
-                  'action (run, walk, jump, draw, fight, wave, talk, gasp) and text (short narration in '
-                  + ('Hindi' if data['voice']=='hi' else 'English') + '). draw means drawing a sword. fight always shows a giant stone monster. '
-                  'Do not name the hero. Prompt: ' + data['topic'][:500])
-    req=Request('http://127.0.0.1:11434/api/generate',json.dumps(dict(model=data['model'],prompt=prompt,format='json',stream=False)).encode(),{'Content-Type':'application/json'})
-    with urlopen(req,timeout=300) as r: return json.loads(json.load(r)['response'])['scenes']
-
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def send(self,b,mime='application/json',status=200):
@@ -131,9 +119,7 @@ class Handler(BaseHTTPRequestHandler):
                         os.chdir(previous)
                 return self.send(preview, "audio/wav")
             elif self.path=='/auto': val=autoplan.plan(json.loads(raw))
-            elif self.path=='/plan': val=production.write_story(json.loads(raw))
             elif self.path=='/speech': val=production.prepare(json.loads(raw))
-            elif self.path=='/draft': val=draft(json.loads(raw))
             elif self.path=='/audio': val=narrate(json.loads(raw))
             elif self.path=='/begin':
                 if proc and proc.poll() is None:

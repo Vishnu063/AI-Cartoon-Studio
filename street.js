@@ -141,7 +141,7 @@ function streetFace(spec, t, m, v, a) {
     joy = ["happy", "excited", "relieved", "hopeful"].includes(m);
   let shock = ["surprised", "shocked", "afraid"].includes(m);
   let blink =
-    cos(t * 2.35 + i * 0.7 + 1.8 + 0.21 * sin(t * 1.3)) > 0.993 ||
+    (a !== "smile" && cos(t * 2.35 + i * 0.7 + 1.8 + 0.21 * sin(t * 1.3)) > 0.993) ||
     a === "sleep" ||
     a === "laugh" ||
     (m === "excited" && sin(t * 4) > 0.65);
@@ -155,7 +155,8 @@ function streetFace(spec, t, m, v, a) {
     else {
       shine(x, y, w, h, paper, 2.5);
       let px = x + (d < 0 ? 6 : -2) + 2.5 * Math.tanh(4 * sin(t * 1.7 + i)),
-        py = y + (a === "look up" ? -9 : a === "lower head" ? 8 : sad ? -4 : 2);
+        py = y + (a === "look up" || a === "wave" ? -7 : a === "smile" ? 6 : a === "lower head" ? 8 : sad ? -4 : 2);
+      if (a === "wave" || a === "smile") px += 4;
       oval(px, py, shock ? 5 : 8, shock ? 9 : 13, edge);
       oval(px - 2, py - 6, 2.5, 3.5, "white");
     }
@@ -190,9 +191,10 @@ function streetFace(spec, t, m, v, a) {
         oval(0, 1 - open * 0.53, w * 0.77, open * 0.34, paper);
     } else if (m === "angry")
       path("M-20 6 Q-3 -16 20 4 Q1 0 -20 6", paper, edge, 3);
-    else if (a === "smile" && t < 0.72) {
-      const q = Math.min(1, Math.max(0, (t + 0.4) / 0.78));
-      path("M-16 0 Q0 " + (2 + 19 * q) + " 16 0", null, edge, 3);
+    else if (a === "smile") {
+      const q = Math.min(1, Math.max(0, (t + 0.17) / 0.75));
+      const rise = q * q * (3 - 2 * q);
+      path("M-20 0 Q0 " + (3 + 12*rise) + " 20 0 Q0 " + (3 + 32*rise) + " -20 0", paper, edge, 3);
     }
     else if (m === "curious" || m === "serious")
       path("M-13 1 Q0 4 13 0", null, edge, 3);

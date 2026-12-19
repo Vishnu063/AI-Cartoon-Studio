@@ -187,10 +187,7 @@
       <textarea id="idea" rows="2" maxlength="500" aria-label="Hero prompt">
 A superhero runs through a forest, jumps over a mountain, draws his sword and fights a giant monster.</textarea>
       <div class="row" style="margin: 10px 0">
-        <select id="planner">
-          <option value="local">Offline · English actions</option>
-          <option value="ai">AI · Local Ollama</option></select
-        ><button id="plan">Plan shots</button
+        <button id="plan">Plan shots</button
         ><button id="make" class="primary">Create video ↗</button>
       </div>
       <small
@@ -253,21 +250,6 @@ A superhero runs through a forest, jumps over a mountain, draws his sword and fi
         placeholder="Paste your narration here…"
       ></textarea
       ><button id="build">Build scenes</button>
-    </details>
-    <details>
-      <summary>AI story from a topic · optional Ollama</summary>
-      <p class="muted">
-        Requires a running local Ollama model. Replaces the timeline.
-      </p>
-      <div class="row">
-        <input
-          id="topic"
-          placeholder="What if rain fell upwards?"
-          class="grow"
-        /><input id="model" size="13" value="qwen2.5:3b" /><button id="draft">
-          Write scenes
-        </button>
-      </div>
     </details>
   </div>
   <aside>
@@ -830,33 +812,7 @@ A superhero runs through a forest, jumps over a mountain, draws his sword and fi
     const topic = $("idea").value.trim();
     if (!topic) throw Error("Enter a hero prompt first.");
     statusMsg("Planning shots…");
-    let arr;
-    if ($("planner").value === "local") {
-      if ($("voice").value === "hi")
-        throw Error(
-          "Select Ollama for Hindi narration or use English for offline prompts.",
-        );
-      arr = planAction(topic);
-    } else {
-      const result = await call("draft", {
-        topic,
-        voice: $("voice").value,
-        model: $("model").value,
-        hero: true,
-      });
-      if (
-        !Array.isArray(result) ||
-        !result.length ||
-        result.some(
-          (s) =>
-            !actions.includes(s.action) ||
-            !places.includes(s.place) ||
-            !s.text?.trim(),
-        )
-      )
-        throw Error("Invalid model response. Retry or choose Offline.");
-      arr = result.map((s) => ({ ...s, who: "Hero" }));
-    }
+    const arr = planAction(topic);
     replace(arr);
     $("name").value = "Action sequence";
     $("prop").value = "none";
@@ -938,20 +894,6 @@ A superhero runs through a forest, jumps over a mountain, draws his sword and fi
           })),
       ),
     );
-  $("draft").onclick = () =>
-    task(async () => {
-      statusMsg("Asking your local Ollama model…");
-      let topic = $("topic").value;
-      if (!topic.trim()) throw Error("Enter a topic");
-      replace(
-        await call("draft", {
-          topic,
-          voice: $("voice").value,
-          model: $("model").value,
-        }),
-      );
-      $("name").value = topic;
-    });
   let fields = ["name", "prop", "ratio", "size", "voice"];
   $("save").onclick = () =>
     download(

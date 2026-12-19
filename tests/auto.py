@@ -1,48 +1,37 @@
-"""Prompt routing and actor assignment without a running Ollama instance."""
-import io
-import json
+"""Manual story import and offline camera choices."""
 import unittest
-from unittest.mock import patch
-
-import autoplan
+from autoplan import plan
 
 
-class Auto(unittest.TestCase):
+class Story(unittest.TestCase):
     def test_building(self):
-        shots = autoplan.stage("Create a video about a child who runs into a tall building and waves. His father smiles.")
+        lines = ["A child runs into a tall building.", "The child waves.", "His father smiles."]
+        shots = plan(dict(topic=" ".join(lines)))["shots"]
+        self.assertEqual([s["text"] for s in shots], lines)
         self.assertEqual([s["place"] for s in shots], ["lobby"] * 3)
-        self.assertEqual(shots[0]["action"], "run")
-        self.assertEqual(shots[1]["action"], "wave")
+        self.assertEqual([s["shotCamera"] for s in shots], ["arrival", "lead close", "partner close"])
         self.assertEqual(shots[2]["reply"], "smile")
-        self.assertEqual(shots[2]["other"], "Orange hat")
-        self.assertEqual(shots[2]["child"], "lead")
+        self.assertTrue(all(s["other"] == "Orange hat" for s in shots))
 
-    @patch("autoplan.local_writer", side_effect=AssertionError("Scripts should skip AI"))
-    def test_dialogue(self, _):
-        data = autoplan.plan(dict(topic="Dad: Hello?\nKid: I'm here!"))
-        self.assertEqual(data["source"], "Script")
-        self.assertEqual([s["text"] for s in data["shots"]], ["Hello?", "I'm here!"])
-        self.assertEqual([s["castVoice"] for s in data["shots"]], ["Parent", "Bright"])
+    def test_dialogue(self):
+        shots = plan(dict(topic="**Dad:** Hello?\nKid: I'm here!"))["shots"]
+        self.assertEqual([s["text"] for s in shots], ["Hello?", "I'm here!"])
+        self.assertEqual([s["castVoice"] for s in shots], ["Parent", "Bright"])
 
-    @patch("autoplan.urlopen", side_effect=OSError("offline"))
-    def test_no_action_required(self, _):
-        result = autoplan.plan(dict(topic="A lonely boy at night."))
-        self.assertEqual(result["shots"][0]["sky"], "midnight")
-        self.assertEqual(result["source"], "Offline staging")
+    def test_cue(self):
+        shots = plan(dict(topic="[A child waves in a lobby] Kid: Hi, Dad!\n[Dad smiles] Dad: Hey!"))["shots"]
+        self.assertEqual([s["text"] for s in shots], ["Hi, Dad!", "Hey!"])
+        self.assertEqual(shots[0]["action"], "wave")
+        self.assertEqual(shots[1]["reply"], "smile")
+        self.assertEqual(shots[1]["place"], "lobby")
 
-    def test_model_selection(self):
-        models = {"models": [{"name":"llama3.2:3b"}]}
-        with patch("autoplan.urlopen",return_value=io.BytesIO(json.dumps(models).encode())), \
-             patch("production.write_story",return_value=[{"text":"Ready."}]) as writer:
-            self.assertEqual(autoplan.plan(dict(topic="A rescue."))["source"], "llama3.2:3b")
-            self.assertTrue(writer.call_args.args[0]["cinematic"])
+    def test_no_rewrite(self):
+        line = "i go, then i turn and wave"
+        self.assertEqual(plan(dict(topic="Narrator: "+line))["shots"][0]["text"], line)
 
-    @patch("autoplan.local_writer", return_value="qwen2.5:3b")
-    @patch("production.write_story", side_effect=ValueError("bad output"))
-    def test_failed_model(self, *_):
-        result = autoplan.plan(dict(topic="A boy enters a building."))
-        self.assertEqual(result["shots"][0]["place"], "lobby")
-        self.assertIn("offline staging", result["source"])
+    def test_incomplete(self):
+        with self.assertRaises(ValueError):
+            plan(dict(topic="[the child runs]"))
 
 
 if __name__ == "__main__":

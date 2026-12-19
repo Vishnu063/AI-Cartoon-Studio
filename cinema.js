@@ -102,47 +102,52 @@ function floor(y, warm = false) {
 }
 function lobby(t, u, entering) {
   sky(true, t, 0);
-  rect(-200, -80, 1680, 560, 0, "#80c9fa26");
-  for (let i=-1; i<9; i++) {
-    const x = i * 160;
-    line(x, 0, x, 490, 13, "#1a2946");
-    line(x+6, 0, x+6, 490, 2, "#86b5c8");
-    shape([x+12,120,x+65,120,x+147,380,x+135,380], "#ffffff0c", null);
+  rect(-200, -80, 1680, 560, 0, "#80c9fa20");
+  for (let x=-160;x<1500;x+=160) {
+    line(x, 0, x, 485, 11, "#202946");
+    line(x+6, 0, x+6, 485, 2, "#86b5c8");
+    shape([x+12,120,x+65,120,x+147,380,x+135,380], "#ffffff10", null);
   }
   floor(470);
-  rect(-200,-60,1700,157,0,grad(0,95,"#151f3a","#384a67"));
-  rect(-200,94,1700,14,0,N);
-  for(let x=40;x<1490;x+=205) led(x,59,125,6,"#ffebbc");
-  for(const side of [-1,1]) {
-    const x = 640 + side * 450;
-    rect(x-102,97,204,385,3,"#27364f");
-    rect(x-93,101,180,370,0,grad(98,370,"#60728a","#384557"));
-    rect(x-74,207,148,265,3,N);
-    for (let d of [-1,1]) rect(x+3+(d<0?-69:0),216,65,254,0,grad(216,254,"#96bcca","#53617a"));
-    rect(x-37,162,74,32,8,N);
-    type("▲  1",x,185,19,M);
-    const px=x-side*147;
-    oval(px,486,58,12,"#08133070");
-    for (let j=-2;j<=2;j++) {
-      pose(px,424,j*.38,()=> {
-        line(0,0,0,-68,4,"#265b59");
-        oval(0,-65,14,48,j%2?"#288577":"#48b696");
-      });
-    }
-    path("M"+(px-32)+" 417 h64 l-9 67 h-46 Z","#cf7959",N,4);
+  rect(-200,0,1700,84,0,grad(0,84,"#121830","#414058"));
+  rect(-200,84,1700,10,0,N);
+  for(let x=40;x<1490;x+=205) led(x,57,123,5,"#ffdfae");
+  // The entrance is screen left. A warm reception desk anchors the right.
+  for (const x of [22,478,1025,1332]) {
+    rect(x-23,90,46,385,3,"#263450");
+    rect(x-16,94,27,375,0,grad(90,380,"#c39371","#72525c"));
+    led(x+10,98,3,367,"#ffdb98");
   }
-  const open = entering ? 115*ease(u*3) : 0;
-  for (const side of [-1,1]) {
-    const x=640+side*open+(side<0?-132:0);
-    rect(x,165,132,304,1,"#80daf02b");
-    for (const dx of [0,132]) line(x+dx,165,x+dx,469,6,"#23354a");
-    rect(x,299,132,15,0,"#ffffff55");
-    rect(x+(side<0?114:12),322,6,55,3,"#d3e4e9");
+  const open = entering ? ease(u*5)*(1-ease((u-0.58)*3)) : 0;
+  for (const d of [-1,1]) {
+    const x=250+d*113*open+(d<0?-124:0);
+    rect(x,153,124,316,0,"#86cced26");
+    for (const dx of [0,124]) line(x+dx,154,x+dx,470,7,"#243551");
+    rect(x,313,124,14,0,"#ffffff66");
+    rect(x+(d<0?105:13),335,7,52,4,"#ffda9c");
   }
-  rect(494,130,292,37,6,N);
-  type("L O B B Y",640,156,20,W);
+  rect(116,119,268,40,6,N);
+  type("◆   L O B B Y   ◆",250,146,19,W);
+  for (let x of [594,785,965]) {
+    line(x,91,x,146,3,N);
+    halo(x,162,78,"#ffaf64");dot(x,162,16,"#ffe6b8");
+    oval(x,149,19,7,"#99674a");
+  }
+  rect(885,353,615,138,10,grad(354,142,"#a9674c","#38253e"));
+  for (let x=898;x<1430;x+=19) line(x,366,x,485,5,"#452c4099");
+  rect(871,332,620,24,7,"#121b35");
+  led(887,355,562,4,"#ffc68e");
+  rect(1123,246,119,76,8,N);rect(1174,318,18,18,0,N);
+  dot(1181,281,7,"#8fd5d8");
+  for (const px of [60,1295]) {
+    oval(px,489,58,12,"#08133070");
+    for (let j=-2;j<=2;j++) pose(px,424,j*.42,()=>{
+      line(0,0,0,-68,4,"#265b59");
+      oval(0,-74,14,56,j%2?"#288577":"#48b696");
+    });
+    path("M"+(px-32)+" 417 h64 l-9 67 h-46 Z","#ce7959",N,4);
+  }
 }
-
 function station(t, u, train = false) {
   sky(false, t, -15 * u);
   rect(-100, 433, 1600, 78, 0, N);
@@ -369,6 +374,9 @@ const angles = [
   "tilt up",
   "portrait",
   "slow zoom",
+  "arrival",
+  "lead close",
+  "partner close",
 ];
 const props = [
   "none",
@@ -432,8 +440,8 @@ function direct(raw) {
   if (lead === other) other = "Blue cap";
   return raw.map((o, i) => {
     let s = { ...o },
-      txt = s.text.toLowerCase();
-    const label = txt.match(/^(kid|child|dad|father|parent|narrator|lead|other):\s*/);
+      txt = (s.direction || s.text).toLowerCase();
+    const label = !s.keepSet && txt.match(/^(kid|child|dad|father|parent|narrator|lead|other):\s*/);
     if (label) {
       s.text = s.text.slice(label[0].length).trim();
       if (!s.text) throw Error("Add dialogue after the speaker label on line " + (i + 1));
@@ -609,6 +617,23 @@ function framed(s, k, info, num) {
     w / (1280 - 2 * Math.abs(dx)),
     720 / (720 - 2 * Math.abs(dy)),
   );
+  const arrival = angle === "arrival" && duo && !tall;
+  const focus = angle === "lead close" ? 1 : angle === "partner close" && duo ? -1 : 0;
+  if (arrival) {
+    z = 1 + 0.14 * n;
+    dx = 36 * n;
+    dy = -18 * n;
+  }
+  if (focus && !insert) {
+    // Frame the eyes of the speaking actor, maintaining the left/right axis.
+    const small = s.child === (focus === 1 ? "lead" : "other");
+    const size = (tall ? (duo ? 0.51 : 0.89) : 1.18) * 0.91;
+    const actorScale = size * (small ? 0.8 : 1);
+    const headY = 561 - actorScale * 271;
+    z = (tall ? 1.43 : 2.35 + n * 0.18) / actorScale;
+    dx = (duo ? 195 * size : 0) * focus - (tall ? 0 : 94 * focus / z);
+    dy = 360 - headY - 50 / z;
+  }
   if (insert) {
     dx = dy = 0;
     z = 1;
@@ -683,7 +708,7 @@ function framed(s, k, info, num) {
     let space = s.action === "hug" ? 72 : linked ? 109 : 195;
     let sz = tall ? (duo || fight ? 0.51 : 0.89) : 1.18;
     if (s.action === "jump") sz *= 0.83;
-    if (z > 1.25) sz *= 0.91;
+    if (z > 1.25 || focus) sz *= 0.91;
     let y = angle === "bird view" ? 540 : 561;
     const scope = prop === "telescope" || prop === "telescope left";
     if (scope)
@@ -720,8 +745,12 @@ function framed(s, k, info, num) {
         const distance = !moving ? 0 : Math.min(
           duo ? (tall ? 57 : 148) : tall ? 205 : angle === "track" ? 740 : 476,
           (info.frames / 30) * (a === "walk" ? 132 : 352));
-        let x = side * (off + (u - (duo ? 1 : 0.5)) * distance);
-        pose(x, 0, 0, () => {
+        const entering = arrival && moving && lead;
+        const advance = 1 - (1 - Math.min(1, u / 0.96)) ** 1.32;
+        let x = entering ? off - 202 * (1 - advance)
+          : side * (off + (u - (duo ? 1 : 0.5)) * distance);
+        pose(x, entering ? -66 * (1 - advance) : 0, 0, () => {
+          if (entering) c.scale(0.75 + 0.25 * advance, 0.75 + 0.25 * advance);
           if (angle === "over shoulder" && duo && !talk && !tall) {
             c.translate(0, 125);
             c.scale(1.48, 1.48);
@@ -744,7 +773,7 @@ function framed(s, k, info, num) {
             held,
             s.handsetMotion === "raise" ? 1 - ease(t / 0.58)
               : s.handsetMotion === "lower" ? ease((t - 0.32) / 0.76) : 0,
-            moving ? u * distance : null,
+            entering ? advance * 365 : moving ? u * distance : null,
           );
         });
       }
@@ -827,7 +856,7 @@ function framed(s, k, info, num) {
   }
   if (by("captions").checked && t < (info.spoken || info.frames / 30) + 0.28) {
     let words = s.text.split(/\s+/),
-      count = Math.ceil(words.length / (tall ? 3 : 4)),
+      count = Math.ceil(words.length / (tall ? 4 : 8)),
       group = Math.min(
         count - 1,
         Math.floor(
@@ -839,21 +868,23 @@ function framed(s, k, info, num) {
         Math.round((group * words.length) / count),
         Math.round(((group + 1) * words.length) / count),
       )
-      .join(" ")
-      .toUpperCase();
-    let font = tall ? 28 : 49;
+      .join(" ");
+    let font = tall ? 28 : 42;
     c.font = "900 " + font + "px system-ui";
     let size = Math.max(
       10,
       font * Math.min(1, (w * 0.9) / Math.max(1, c.measureText(title).width)),
     );
+    c.font = "bold " + size + "px system-ui";
+    const width = Math.min(w - 10, c.measureText(title).width + (tall ? 24 : 48));
+    rect((w-width)/2, 646-size, width, size+29, 16, "#070e23da");
     type(
       title,
       w / 2,
-      660,
+      658,
       size,
       s.speaker === "lead" ? M : s.speaker === "other" ? G : W,
-      tall ? 6 : 10,
+      0,
     );
   }
   if (s.transition !== "cut" && k < 8) {

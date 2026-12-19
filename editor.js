@@ -294,17 +294,14 @@ function parse(text, script) {
     .filter(Boolean);
   if (!script && !found)
     throw Error(
-      "Include an action like run, jump, wave or fight. Use AI mode for other ideas.",
+      "Include an action like run, jump, wave or fight. Use script mode for dialogue.",
     );
   return result;
 }
 const hints = {
-  auto: "Describe the story and press Create video. A local writer can expand a short idea. Offline mode stages your English sentences as written.",
+  auto: "Paste one line per shot. Use Narrator:, Kid: or Dad: for voices. Put unspoken visual directions in [brackets] before a line.",
   offline:
     "English keywords · separate actions with commas. Mention a cast member to bring them into the scene.",
-  ai: "Local Ollama writes a short episode from your idea.",
-  episode:
-    "Local Ollama writes eight connected chapters. Allow time for model inference.",
   film: "An editable script. Choose Kokoro for separate character voices.",
   sample: "A complete 48-shot story. No language model needed.",
   script: v3 ? "One line per shot. Use Narrator:, Kid:, Dad: or Lead: to assign voices. Labels are never spoken." : "Paste one spoken line per shot. Up to 120 shots.",
@@ -313,16 +310,12 @@ by("mode").onchange = () => {
   let m = by("mode").value;
   by("idea").hidden = m === "sample" || m === "film";
   by("hint").textContent = hints[m];
-  by("long").checked = ["sample", "episode"].includes(m);
+  by("long").checked = m === "sample";
 };
 async function plan() {
   let m = by("mode").value,
     topic = by("idea").value.trim(),
     arr;
-  if ((m === "episode" || m === "ai") && topic.length > 500)
-    throw Error(
-      "Keep the AI idea under 500 characters. Use script mode for longer input.",
-    );
   if (!topic && m !== "sample" && m !== "film")
     throw Error("Write your idea first.");
   message("Preparing storyboard…");
@@ -331,8 +324,7 @@ async function plan() {
     await capabilitiesReady;
     message("Planning shots, voices and camera angles…");
     const result = await api("auto", {
-      topic, model: by("model").value.trim(), voice: by("voice").value,
-      places: sets.join(", "), actions: choices.action.join(", ")
+      topic, voice: by("voice").value,
     });
     arr = result.shots;
     by("source").textContent = result.source + " · " + arr.length + " shots";
@@ -342,27 +334,10 @@ async function plan() {
     by("title").value = "What if you could call the past?";
   } else if (m === "sample")
     arr = example(await (await fetch("/episode.txt")).text());
-  else if (m === "ai" || m === "episode") {
-    message("Writing scenes with Ollama. This may take several minutes.");
-    arr = (
-      await api("plan", {
-        topic,
-        cinematic: v3,
-        model: by("model").value,
-        long: m === "episode",
-        voice: by("voice").value,
-        places: (v3 ? sets : places).join(", "),
-        actions: choices.action.join(", "),
-      })
-    ).map((s, i) =>
-      v3 ? s : scene({ ...s, other: i % 3 ? "Asha" : "none" }, i),
-    );
-  } else arr = parse(topic, m === "script");
+  else arr = parse(topic, m === "script");
   if (!arr.length || arr.length > 120)
     throw Error("Choose between 1 and 120 shots.");
   scenes = v3 && m !== "film" ? direct(arr) : arr;
-  if (v3 && ["ai", "episode"].includes(m))
-    by("title").value = topic.slice(0, 90);
   reset();
   message(arr.length + " shots ready · Play to time narration.");
 }
@@ -645,7 +620,12 @@ options();
 gallery();
 by("mode").onchange();
 scenes = v3
-  ? direct(parse(by("idea").value, false))
+  ? direct([
+      { text:"A child runs into a tall building.", action:"run", shotCamera:"arrival" },
+      { text:"The child waves.", action:"wave", mood:"happy", shotCamera:"lead close" },
+      { text:"His father smiles.", action:"stand", reply:"smile", reaction:"happy", shotCamera:"partner close" },
+    ].map(s => ({ place:"lobby", other:"Orange hat", child:"lead", speaker:"narrator",
+                  reply:"stand", reaction:"curious", mood:"curious", ...s })))
   : parse(by("idea").value, false);
 reset();
 if (v3) layout();
@@ -776,3 +756,4 @@ if (v3) {
       );
     });
 }
+

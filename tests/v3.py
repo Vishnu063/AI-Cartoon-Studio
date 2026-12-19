@@ -11,7 +11,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     q.goto("http://127.0.0.1:8765/")
     q.wait_for_function("by('devices').textContent.length>0")
     print(q.inner_text("#devices"), flush=True)
-    assert q.evaluate("scenes[1].effect==='ring' && scenes[2].prop==='receiver'")
+    assert q.evaluate("scenes.length===3")
     assert q.evaluate("""() => {
         const a = direct(parse([
           'Narrator: Dad answers his mobile.',
@@ -36,7 +36,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     }""")
     assert q.input_value("#mode") == "auto"
     assert q.input_value("#format") == "1080p"
-    q.fill("#idea", "Narrator: A child runs into a building and waves.\nDad: Hello!")
+    q.fill("#idea", "Narrator: A child runs into a building.\nNarrator: The child waves.\nDad: Hello!")
     q.click("#plan")
     q.wait_for_function("scenes.length===3 && scenes[2].castVoice==='Parent'")
     assert q.evaluate("scenes[0].place==='lobby' && scenes[1].other==='Orange hat'")
