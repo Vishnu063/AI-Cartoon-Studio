@@ -567,7 +567,12 @@ function direct(raw) {
 let poseTransforms={};
 function framed(s, k, info, num) {
   const original={k,info};
+  const polished=by("comic14")?.checked;
   if(s.brief?.cuts?.length && !s.brief.manual)({s,k,info}=sceneBeat(s,k,info));
+  const shadow=s.shadowMove&&actions[s.shadowMove]&&!s.cutaway&&s.fx!=="end";
+  if(shadow){
+    s={...s,camera:s.camera==="track"?"push":s.camera};
+  }
   poseTransforms={};
   const heldFrame=s.idle==="hold frame";
   const visualFrame=heldFrame?Math.floor(info.frames/2):k;
@@ -673,6 +678,16 @@ function framed(s, k, info, num) {
     z = (tall ? 1.43 : 2.35) / actorScale;
     dx = (duo ? (screen?96:195) * size : 0) * focus - (tall ? 0 : 94 * focus / z);
     dy = 360 - headY - 50 / z;
+  }
+  if(shadow&&!duo&&!s.shadowRescue){
+    if(focus){
+      z=tall?1.26:2.02;
+      dx=tall?0:40;
+      dy=tall?0:124;
+    }else if(angle==="slow zoom"||angle==="push"){
+      z=1.04+(tall?.12:.46)*n;
+      dy=tall?0:74*n;
+    }
   }
   if (["compass","radio"].includes(prop) && !duo && !tall && angle === "push") {
     z = 1.42 + .24*n; dy = 10; dx = -40;
@@ -782,6 +797,7 @@ function framed(s, k, info, num) {
         y = ((j * 191 + t * (s.sky === "rain" ? 555 : 75)) % 760) - 30;
       line(x, y, x - 3, y + (s.sky === "rain" ? 19 : 2), 2, "#dcf3ff95");
     }
+  if(!insert&&polished)backdrop14(tall,/night|midnight|dark bedroom/i.test(s.brief?.environment||""));
   if (prop === "turn telescope") {
     const size = tall ? 1.35 : 2.26;
     telescope(640, 389, -0.42 - (PI - 0.84) * ease((u - 0.12) / 0.76), size);
@@ -818,6 +834,7 @@ function framed(s, k, info, num) {
     const contact=(touching||screen)&&!exchange&&!desk?contactPose(s,u,duo?space:0):null;
     let sz = tall ? (duo || fight ? 0.51 : 0.89) : 1.18;
     if(s.action==="trio"&&tall)sz=.48;
+    if(shadow&&tall)sz=duo?.33:.72;
     if (s.action === "jump") sz *= 0.83;
     if ((baseZoom > 1.25 && !desk && angle!=="reveal") || focus) { if(!touching)sz *= 0.91; }
     let y = angle === "bird view" ? 540 : 561;
@@ -837,6 +854,7 @@ function framed(s, k, info, num) {
         if(s.action==="close door")handle=hand;
       });
       else if(through || s.door)pose(duo?-space:0,0,0,()=>doorway(through?u:1));
+      const blocking=shadow?shadowBlocking14(s,t,u,tall,duo):null;
       function act(side) {
         if (focus && side !== focus && !linked) return;
         let lead = side === 1,
@@ -873,13 +891,14 @@ function framed(s, k, info, num) {
         let x = entering ? off - 202 * (1 - advance)
           : side * (off + (u - (duo ? 1 : 0.5)) * distance);
         if(streetRun)x=streetRun.x;
+        if(blocking&&lead&&!duo)x=blocking.x;
         const walkIn=ease((u-.25)/.65);
         if(entry && u>=.9)a="stand";
         if(entry)x=off-90*(1-walkIn);
         const key=poseAt(s.keys,lead?"lead":"other",visualFrame/Math.max(1,info.frames-1));
         const free=key&&!linked&&!contact&&!desk&&!handle;
         if(!linked&&!contact&&!desk&&!handle)poseTransforms[lead?"lead":"other"]=c.getTransform();
-        pose(x+(free?key.x:0), (entering ? -66 * (1 - advance) : 0)+(free?key.y:0), 0, () => {
+        pose(x+(free?key.x:0), (lead&&blocking?blocking.y:0)+(entering ? -66 * (1 - advance) : 0)+(free?key.y:0), 0, () => {
           if(entry)c.globalAlpha=ease((u-.25)/.09);
           if (entering) c.scale(0.75 + 0.25 * advance, 0.75 + 0.25 * advance);
           if (angle === "over shoulder" && duo && !talk && !tall) {
@@ -894,7 +913,8 @@ function framed(s, k, info, num) {
           let use = call.startsWith(lead ? "lead " : "other ");
           const held = contact ? null : lead && s.carryPhone ? "mobile carry" : use ? (call.endsWith("mobile") ? "mobile call" : "receiver")
             : prop === "partner ball" ? (lead ? null : "ball") : lead && prop !== "receiver" ? prop : null;
-          actor(
+          const drawActor=polished&&!contact&&!desk&&!exchange&&rigNames.includes(who)?stickerActor14:actor;
+          drawActor(
             id,
             use ? "listen" : a === "listen" ? "stand" : a,
             t + 0.4 * side,
@@ -906,7 +926,8 @@ function framed(s, k, info, num) {
               : s.handsetMotion === "lower" ? ease((t - 0.32) / 0.76) : 0,
             moving ? (entry?90*walkIn:entering ? advance*202 : streetRun?.travel ?? u*distance) / (child?.8:1) : null,
             handle && lead ? handle : desk && lead ? {x:desk.handX,y:desk.handY} : (contact||exchange)?.grip(lead),
-            {key,idle:s.idle,previous:lead && s.previousMove ? actions[s.previousMove]?.slice(0,4) : lead && num>0 && scenes[num-1]?.person===who && scenes[num-1].place===s.place
+            {key,idle:s.idle,handArt:lead&&s.artMove==="right hand"?overlays.get(s.overlay):null,
+             handSize:s.objectScale||50,previous:lead && s.previousMove ? actions[s.previousMove]?.slice(0,4) : lead && num>0 && scenes[num-1]?.person===who && scenes[num-1].place===s.place
                 ? actions[scenes[num-1].action]?.slice(0,4):null,
              desk:lead?desk:null, view:lead?s.view:"front",blend:ease(t/.25),
              contact:contact?.amount(lead),
@@ -948,6 +969,15 @@ function framed(s, k, info, num) {
         );
       });
     }
+  }
+  if(shadow&&s.hazardCar){
+    const pass=s.shadowRescue?clamp((u-.30)/.46):u*.36;
+    const x=-240+1760*pass;
+    pose(x,631,0,()=>{
+      c.scale(1.6,1.6);
+      halo(127,-45,99,"#fff7bf");
+      avenueCar(0,0,"#f14d32");
+    });
   }
   if (prop === "timer" || prop === "dial")
     digit(
@@ -1068,4 +1098,77 @@ function digit(x, y, z, str, top, col = M) {
     for (let j = 0; j < 19; j++) rect(-237 + 25 * j, 90, 16, 9, 2, col);
     for (let i = -128; i < 130; i += 5) line(-280, i, 280, i, 1, "#0f132936");
   });
+}
+
+// Reuse a tight actor matte rather than allocating full-size layers per frame.
+let ink14;
+function stickerActor14(...args){
+  if(!ink14){
+    ink14=document.createElement("canvas");
+    ink14.width=920;ink14.height=1200;
+  }
+  const out=c;
+  try{
+    c=ink14.getContext("2d");
+    c.resetTransform();c.clearRect(0,0,920,1200);
+    c.save();c.translate(460,1080);c.scale(2,2);
+    actor(...args);
+    c.restore();
+    c.globalCompositeOperation="source-in";
+    rect(0,0,920,1200,0,"#fffdf5");
+    c.globalCompositeOperation="source-over";
+  }finally{c=out;}
+  for(let i=0;i<8;i++){
+    const a=i*PI/4;
+    c.drawImage(ink14,-230+4*cos(a),-540+4*sin(a),460,600);
+  }
+  actor(...args);
+}
+
+function backdrop14(tall,night){
+  c.save();c.resetTransform();
+  const canvas=c.canvas, w=canvas.width,h=canvas.height;
+  if("filter" in c){
+    c.filter="blur("+Math.max(1.2,2.8*h/720)+"px)";
+    c.drawImage(canvas,-8,-8,w+16,h+16);
+    c.filter="none";
+  }
+  if(night)rect(0,0,w,h,0,"#08143799");
+  c.restore();
+}
+
+// Both subjects use the same stage coordinates, even while the camera moves.
+function shadowBlocking14(s,t,u,tall,duo){
+  const chase=s.shadowChase,rescue=s.shadowRescue;
+  const gap=duo?275:tall?100:155;
+  const slide=chase?(u-.5)*(tall?75:330):0;
+  const contact=ease((u-.13)/.21), escape=ease((u-.33)/.28);
+  let x=-gap+slide, sx=gap+slide;
+  if(chase){x=gap+slide;sx=-gap+slide;}
+  if(rescue){
+    x=-27-escape*(tall?93:198);
+    sx=gap+35-(gap-77)*contact;
+  }
+  const time=s.shadowStill?0:t;
+  const move=s.shadowMove;
+  const phase=s.shadowStill?0:rescue?contact:u;
+  const y=0;
+  oval(sx,0,75,9,"#120b3180");
+  projectActor(people.indexOf(s.person),move,time,phase,sx,y,.98,!chase,.96);
+  if(s.shadowWhisper){
+    for(let i=0;i<3;i++){
+      const q=(time*.9+i/3)%1;
+      c.save();c.globalAlpha=1-q;c.beginPath();
+      c.arc(sx-37,-242,16+50*q,PI-.55,PI+.55);
+      c.strokeStyle="#d2edff";c.lineWidth=3;c.stroke();c.restore();
+    }
+  }
+  if(chase||rescue&&escape>0&&escape<1){
+    const dir=chase?-1:1;
+    for(let j=0;j<6;j++){
+      const a=x+dir*(50+((t*310+j*23)%85)),h=-70-j*29;
+      line(a,h,a+dir*(32+j*6),h+3,2,"#fff9d98c");
+    }
+  }
+  return {x,y:rescue?-88*sin(escape*PI):0};
 }

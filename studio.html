@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>AI Cartoon Studio · V13</title>
+  <title>AI Cartoon Studio · V14</title>
   <style>
     * {
       box-sizing: border-box;
@@ -237,7 +237,7 @@
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V13</small></h1>
+    <h1>AI Cartoon Studio <small> / V14</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><input type="file" id="cutFile" accept="video/mp4" hidden><button id="importCut">Edit MP4</button><button id="open">Open project</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -274,6 +274,7 @@
         <select id="mode">
           <option value="episode">What If · single prompt</option>
           <option selected value="auto">Story · paste your script</option>
+          <option value="shadow14">V14 · Arya and the runaway shadow</option>
           <option value="frozen">V10 · Six Fifteen</option>
           <option value="chase">V9.3 · The Last Second</option>
           <option value="future">V9 · Three Seconds Too Late</option>
@@ -302,6 +303,10 @@
               maxlength="90"
           /></label>
         </div>
+        <details><summary>Direct Arya and a shadow</summary>
+          <p>Give each subject a verb. Try “Arya stretches while his shadow waves.” Use “his shadow stays still” to freeze it or “his shadow disappears” to end the track. In Preview cuts, choose Shadow for each shot. For small screens, use a wide shot.</p>
+          <p>For an unfamiliar object, upload a transparent image under Layers, choose right hand and adjust Artwork size. Copy it to the next scene if needed. Use Export MP4 to keep edits.</p>
+        </details>
         <details id="sixFields"><summary>Try Arya’s six-field example</summary>
           <p>Copy this into Story. Repeat Narration to start another scene. Put the location in Action or Narration, or add Environment. The two end lines are displayed, never read aloud.</p>
           <textarea rows="9" readonly id="aryaExample" aria-label="Six-field story example">**Narration:** Halfway across the ocean, you spot a plane flying right beneath yours.
@@ -360,11 +365,11 @@ Optionally add these two short on-screen lines on the final scene. Leave two sec
         <section id="promptPanel" hidden>
           <label>What if…<input id="premise" maxlength="240" value="What if your plane got stuck in a time loop?" /></label>
           <label>Story writer<select id="writer">
-            <option value="offline">Offline · 3 story templates</option>
+            <option value="offline">Offline · 4 story templates</option>
             <option value="local">Local AI · custom story on port 1234</option>
           </select></label>
           <label id="durationPanel" hidden>Story length<select id="beatCount"><option>12</option><option>36</option><option>120</option></select> narrated scenes</label>
-          <small>Offline themes: looping flight, frozen time, future phone call. Local writing requires a running chat model. Keep the visual director on Built-in to skip image generation.</small>
+          <small>Offline themes: runaway shadow, looping flight, frozen time, future phone call. Local writing requires a running chat model. Keep the visual director on Built-in to skip image generation.</small>
           <button id="editEpisode" disabled>Open generated script for editing</button>
         </section>
         <textarea id="idea" rows="7" aria-label="Story script">
@@ -426,7 +431,8 @@ Narrator: His father smiles.</textarea>
               <option>Off</option>
             </select></label
           ><label
-            ><input type="checkbox" id="effects" checked />Sound effects</label
+            ><input type="checkbox" id="comic14" checked onchange="paint(frame)" />Depth &amp; outlines</label>
+          <label><input type="checkbox" id="effects" checked />Sound effects</label
           >
           <button id="poster">Thumbnail</button
           ><button id="pack">YouTube draft</button>
@@ -496,8 +502,8 @@ Narrator: His father smiles.</textarea>
         <label>Actor size (%)<input id="castScale" type="number" min="40" max="160"></label>
         <label>Object or character overlay (PNG, JPEG, WebP)<input type="file" id="objectFile" accept="image/png,image/jpeg,image/webp"></label>
         <label>Artwork size (%)<input id="objectScale" type="number" min="5" max="180"></label>
-        <label>Artwork motion<select id="artMove"><option>still</option><option>float</option><option>roll</option><option>drop</option></select></label>
-        <button id="dropArt">Clear artwork</button><button id="centerCast">Center cast</button>
+        <label>Artwork motion<select id="artMove"><option>still</option><option>float</option><option>roll</option><option>drop</option><option>right hand</option></select></label>
+        <button id="carry14">Copy hand prop to next scene</button><button id="dropArt">Clear artwork</button><button id="centerCast">Center cast</button>
         <label>Local AI art prompt<textarea id="artPrompt" rows="2" maxlength="700" placeholder="Moonlit hillside, old stone arch, fireflies"></textarea></label>
         <small>Optional Stable Diffusion WebUI on port 7860 with --api</small>
         <div class="row"><button id="genBg">Generate set</button><button id="genProp">Generate object</button></div>

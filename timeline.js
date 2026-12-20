@@ -226,3 +226,13 @@ by("retake").onclick=()=>work(async()=>{
   reset(index);reviewShots();loadPose();
   message("Rebuilt shot "+(index+1)+". Check continuity or undo.");
 });
+
+by("carry14").onclick=()=>{
+  const current=scenes[index],next=scenes[index+1];
+  if(!current.overlay||current.artMove!=="right hand")return message("Upload an object and select right hand first.");
+  if(!next||next.person!==current.person)return message("Use the same lead in the next scene.");
+  if(next.overlay&&!confirm("Replace the artwork in the next scene?"))return;
+  checkpoint();
+  Object.assign(next,{artMove:"right hand",overlay:current.overlay,objectScale:current.objectScale||50});
+  select(index+1);
+};

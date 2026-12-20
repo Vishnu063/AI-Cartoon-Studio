@@ -214,8 +214,6 @@ def sequence(topic):
         if action=="trio" and who!="narrator":
             raise ValueError(f"Line {i}: use Narrator for trio.")
 
-        if action in shadow_actions and setting!="dusk roof":
-            raise ValueError(f"Line {i}: use world dusk roof for shadow actions.")
         if setting=="dusk roof" and (who=="other" or action not in shadow_actions+["wave","look up","stand","talk"]):
             raise ValueError(f"Line {i}: use a solo shadow beat on the dusk roof.")
         exchange = action in CONTACT or action in ("pass","return","throw ball","throw back")
@@ -250,6 +248,11 @@ def sequence(topic):
                          pause="hold" if mood in ("shocked","relieved") else "short" if urgent else "normal",
                          delivery="urgent" if urgent else "gentle" if quiet else "natural",
                          transition="fade" if not prev else "cut"))
+        if setting!="dusk roof" and action in shadow_actions:
+            move={"shadow wave":"wave","shadow dodge":"jump","warning":"point"}.get(action,"stand")
+            lead="dodge" if action=="dodge" else "stand"
+            rows[-1].update(action=lead,brief=dict(shadowActive=True,cuts=[
+                dict(action=lead,camera="wide",shadowMove=move)]))
         if role in roles:
             actor,voice=roles[role]
             rows[-1].update(person=actor,castVoice=voice)
@@ -519,6 +522,14 @@ def episode(data):
     topic = data["topic"].strip().rstrip("?.!")
     if not 2 <= len(topic) <= 240 or "\n" in topic:
         raise ValueError("Enter one short idea (2–240 characters). For a script choose Story.")
+    if data.get("writer") == "offline" and re.search(r"\bshadow\b",topic,re.I):
+        from pathlib import Path
+        script = Path(__file__).with_name("shadow14.txt").read_text(encoding="utf8")
+        hook = re.sub(r"^what if\s+", "", topic, flags=re.I)
+        script = script.replace("This morning, you caught your shadow doing something impossible.", f"What if {hook}?")
+        result = scene_blocks(script)
+        result.update(source="Offline template · independent shadow", script=script)
+        return result
     if data.get("writer") == "local":
         import visual_ai
         count = int(data.get("beats", 12))
@@ -558,7 +569,7 @@ def episode(data):
             ("phone",r"\b(?:phone|call|called|calls|calling)\b")
         ] if re.search(pattern,topic,re.I)), None)
         if not key:
-            raise ValueError("Offline themes cover a looping flight, frozen time or a future phone call. Choose Local writer for other ideas, or paste a full script in Story.")
+            raise ValueError("Offline themes cover a runaway shadow, looping flight, frozen time or a future phone call. Choose Local writer for other ideas, or paste a full script in Story.")
         premise = re.sub(r"^what if\s+", "", topic, flags=re.I)
         rows = [(line.format(premise=premise), *rest) for line,*rest in SHORTS[key]]
         source = "Offline template · "+key

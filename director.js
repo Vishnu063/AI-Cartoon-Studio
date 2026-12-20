@@ -274,7 +274,7 @@ async function localDirection(shots){
         if(s.prop.startsWith("detail "))s.prop="none";
         s.place="world";s.setting=prompts.get(description);s.artPrompt=description;
       }
-      if(s.brief && !s.brief.cuts.some(v=>v.fx||v.prop||v.cutaway) && Array.isArray(plan.cuts)&&plan.cuts.length){
+      if(s.brief && !s.brief.shadowActive && !s.brief.cuts.some(v=>v.fx||v.prop||v.cutaway) && Array.isArray(plan.cuts)&&plan.cuts.length){
         const checked=[];
         for(const item of plan.cuts.slice(0,32)){
           if(!item||!allowed.action.includes(item.action)||!allowed.camera.includes(item.camera)){
@@ -294,7 +294,7 @@ async function localDirection(shots){
           if(s.artPrompt || !s.visualNote.includes("placeholder"))s.visualNote="";
         }
       }
-      if(s.brief && s.brief.cuts.length===1 && !s.brief.cuts[0].cutaway && !s.brief.cuts[0].fx && !s.brief.cuts[0].prop)
+      if(s.brief && !s.brief.shadowActive && s.brief.cuts.length===1 && !s.brief.cuts[0].cutaway && !s.brief.cuts[0].fx && !s.brief.cuts[0].prop)
         s.brief.cuts[0].action=s.action;
       s.visualNote=[s.visualNote,...notes].filter(Boolean).join(" ").slice(0,500);
       previous={text:s.text,background:description,action:s.action,person:s.person};
@@ -352,7 +352,10 @@ function sceneDirections(shots){
   let previous=null,place="street", setting="", paused=false, bubble=false;
   const seen=new Set();
   for(const s of shots){
-    const b=s.brief, act=b.action||s.text, camera=b.camera||"", sound=b.sound||"";
+    const b=s.brief, originalAction=b.action;
+    const track=splitShadow14(originalAction,s.text,previous);
+    if(track)b.action=track.lead;
+    const act=b.action||s.text, camera=b.camera||"", sound=b.sound||"";
     if(!b.environment){
       const location=inferSet13(b.action,s.text);
       if(location)b.environment=location;
@@ -453,6 +456,10 @@ function sceneDirections(shots){
     if(cuts.length===1&&cuts[0].action==="stand"&&!cuts[0].fx)s.visualNote="No specific action matched. Choose an action in the editor.";
     s.action=cuts[0].action;
     generalScene(s,previous);
+    if(track){
+      b.action=originalAction;
+      stageShadow14(s,track);
+    }
     previous=s;
     place=s.place==="world"&&avenue(s)?"street":s.place;
     setting=s.setting;
@@ -1017,4 +1024,89 @@ function directActors12(s,previous){
     b.handoff={holder,partner,solo};
     if(!solo)s.other=partner;
   }else delete b.handoff;
+}
+
+// A shadow has its own track. Split the subject before parsing the lead's
+// verbs, otherwise "Arya watches as his shadow jumps" makes Arya jump.
+function splitShadow14(action, narration, previous){
+  const text=action||narration;
+  const subject=/\b(?:(?:his|her|your|my|the|arya's) )?shadow\b/i;
+  const match=text.match(subject);
+  const inherited=previous?.brief?.shadowActive;
+  if(!match&&!inherited&&!subject.test(narration))return null;
+  if(!inherited&&/shadow (?:of|on the)|cast[s]? a shadow/i.test(narration))return null;
+  let lead=text, shade="";
+  if(!match&&subject.test(narration)){
+    // A script may describe the secondary subject only in the voiceover.
+    const tail=narration.split(subject).pop().trim();
+    if(/^(?:waves?|points?|jumps?|laughs?|whispers?|runs?|chases?|pushes|vanishes|disappears?|stays still|doesn.t move)\b/i.test(tail))
+      shade=tail.split(/[.!?]/)[0];
+  }
+  if(match){
+    const before=text.slice(0,match.index).replace(/\b(?:as|while|but|then|and)\s*$/i,"").trim();
+    const parts=text.slice(match.index+match[0].length).split(/(?:[,;. ]+)(?=(?:then |while |as |and )?(?:Arya|he|she|you)\b)/i);
+    shade=parts.shift();
+    lead=[before,...parts].join(" ").trim();
+  }
+  if(/disappears?|vanishes|fades away/i.test(shade))return {lead,off:true};
+  const rescue=/pushes|shoves|saves|pulls .*away/i.test(shade);
+  const chase=/chas|follows? behind|runs? after|sprints?|running/i.test(shade);
+  const still=/motionless|still|doesn.t move|does not move|frozen|stops?\b/i.test(shade);
+  const moves=orderedCues(shade,moveRules).filter(a=>["wave","point","jump","run","walk","laugh","nod","kneel","dance","stand","reach","push","cheer","talk","sit","clap"].includes(a));
+  const whisper=/whispers?|speaks?/i.test(shade);
+  const secondary=rescue?["push"]:chase?["run"]:still?["stand"]:whisper?["talk"]:moves.length?moves:["stand"];
+  const car=/\b(?:car|truck|taxi)\b/i.test(text+" "+narration);
+  return {lead:lead||"stands",secondary,rescue,chase,still,whisper,car,
+    warning:shade.trim()&&!moves.length&&!still&&!chase&&!rescue&&!whisper&&!/awake|bed|beside|behind|stands?|silent|wall|floor/i.test(shade)?"Check shadow movement: "+shade.trim().slice(0,70):""};
+}
+
+function stageShadow14(s,track){
+  const b=s.brief;
+  b.shadowActive=!track.off;
+  if(track.off)return;
+  const original=b.cuts;
+  const count=Math.max(original.length,track.secondary.length);
+  b.cuts=Array.from({length:count},(_,i)=>{
+    const cut={...original[Math.floor(i*original.length/count)]};
+    if(cut.cutaway||cut.prop&&cut.prop!=="none")return cut;
+    cut.shadowMove=track.secondary[Math.floor(i*track.secondary.length/count)];
+    cut.shadowStill=track.still;
+    cut.shadowChase=track.chase;
+    cut.shadowRescue=track.rescue;
+    cut.shadowWhisper=track.whisper;
+    cut.hazardCar=track.car;
+    if(track.rescue){cut.action="dodge";cut.camera="wide";}
+    if(track.chase&&cut.action==="stand")cut.action="run";
+    if(track.warning)cut.warning=track.warning;
+    return cut;
+  });
+  if(track.rescue)b.cuts=b.cuts.slice(0,1);
+  s.action=b.cuts[0].action;
+  if(track.lead==="stands"||track.rescue)s.visualNote=(s.visualNote||"").replace("No supported movement found. Select an action or try Local AI.","");
+}
+
+// Flag missing subjects and explicitly requested props before encoding.
+function visualGaps14(s){
+  const b=s.brief;
+  if(!b||s.setting==="dusk roof")return [];
+  const gaps=[], cuts=b.manual?[s]:b.cuts||[];
+  if((b.shadowActive||/\bshadow\b/i.test(b.action||"")&& !/vanish|disappear|fade/i.test(b.action))&&
+     !cuts.some(q=>q.shadowMove&&actions[q.shadowMove]&&!q.cutaway))
+    gaps.push("No visible shadow track. Check manual mode and inserts.");
+  if(s.overlay&&s.artMove==="right hand"&&!rigNames.includes(s.person))
+    gaps.push("Right-hand attachment requires Arya or a hoodie rig.");
+  if(s.overlay&&s.artMove==="right hand"&&cuts.some(q=>q.call?.startsWith("lead ")||q.cutaway||q.prop&&q.prop!=="none"))
+    gaps.push("A cut may hide the hand image or use that hand for another object.");
+  const act=b.action||"";
+  for(const match of act.matchAll(/\b(?:holds?|grabs?|picks? up|carries|lifts?|throws?)\s+(?:the |an? |his |her )?([a-z-]+)/gi)){
+    const word=match[1].toLowerCase();
+    if(/^(arm|arms|head|eyes|hands?|breath|it|him|her|fists?|wrist)$/.test(word))continue;
+    if(!(s.overlay&&s.artMove==="right hand")&&!cuts.some(q=>[q.prop,q.action,q.call,s.prop,q.cutaway].some(x=>x?.includes(word))||
+       word==="phone"&&(q.carryPhone||q.call==="lead mobile")))
+      gaps.push("Check missing prop: "+word+". Supply an object image or adjust Action.");
+  }
+  if(/No supported movement|No built-in set|Verify action:/.test(s.visualNote||"")&&!b.manual)
+    gaps.push(s.visualNote.slice(0,150));
+  for(const q of cuts)if(q.warning)gaps.push(q.warning);
+  return [...new Set(gaps)];
 }

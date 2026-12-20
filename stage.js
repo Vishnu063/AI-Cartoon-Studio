@@ -572,6 +572,12 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
         }
         sleeve9(spec,sx,sy,ex,ey,x,y);
         const angle=Math.atan2(y-ey,x-ex);
+        if(d===1&&acting.handArt){
+          const image=acting.handArt;
+          const size=acting.handSize*1.45/Math.max(image.width,image.height);
+          const w=image.width*size,h=image.height*size;
+          pose(x,y,0,()=>c.drawImage(image,-w/2,-h*.78,w,h));
+        }
         pose(x,y,angle,()=>hand9(spec,d,a,t,u,angle,acting.shadow,grip||held&&held!=="none"?null:acting.key));
         return;
       }

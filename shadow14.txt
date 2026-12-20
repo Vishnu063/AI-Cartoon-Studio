@@ -1,0 +1,71 @@
+Scene 1 (0-6 sec)
+Narration: This morning, you caught your shadow doing something impossible.
+Action: Arya stretches while his shadow waves.
+Environment: Bedroom at sunrise
+Camera: Wide
+Sound: Birds and mysterious music
+
+Scene 2 (6-12 sec)
+Narration: You waved back. It stopped. You tried again. Nothing.
+Action: Arya waves then gasps while his shadow stays still.
+Environment: Bedroom
+Camera: Wide, close-up
+Sound: Clock ticks
+
+Scene 3 (12-18 sec)
+Narration: Then it pointed outside. You had exactly ten seconds to run.
+Action: Arya looks up while his shadow points.
+Environment: Bedroom
+Camera: Push in
+Sound: Clock ticks and rising tension
+
+Scene 4 (18-24 sec)
+Narration: You ran. For the first time in your life, your shadow had to catch up.
+Action: Arya runs while his shadow chases him.
+Environment: City street with shops
+Camera: Tracking
+Sound: Footsteps and energetic music
+
+Scene 5 (24-30 sec)
+Narration: At the crossing, you stopped. It kept pointing behind you.
+Action: Arya looks up while his shadow points.
+Environment: City street
+Camera: Slow zoom
+Sound: Heartbeat
+
+Scene 6 (30-36 sec)
+Narration: You heard the horn. Something shoved you sideways. The car missed you by inches.
+Action: His shadow pushes Arya out of the way of a speeding car.
+Environment: City street
+Camera: Wide
+Sound: Car horn, whoosh and impact
+
+Scene 7 (36-42 sec)
+Narration: You thought it was chasing you. It was saving your life.
+Action: Arya kneels while his shadow nods.
+Environment: City street at sunset
+Camera: Wide
+Sound: Soft piano music
+
+Scene 8 (42-48 sec)
+Narration: That night, you whispered thank you. It waved for the very last time.
+Action: Arya smiles while his shadow waves.
+Environment: Bedroom at night
+Camera: Slow zoom
+Sound: Quiet music
+
+Scene 9 (48-54 sec)
+Narration: At midnight, a voice beside your bed whispered, tomorrow, it's my turn to be human.
+Action: Arya gasps while his shadow whispers.
+Environment: Bedroom at midnight
+Camera: Close-up
+Sound: Heartbeat and mysterious hum
+
+Scene 10 (54-60 sec)
+Narration: At sunrise, your shadow was gone.
+Action: Arya waves while his shadow disappears.
+Environment: Bedroom at sunrise
+Camera: Wide
+Sound: Birds
+End-screen text: WHO WOKE UP?
+Call to action: Arya or his shadow?

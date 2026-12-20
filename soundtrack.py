@@ -178,6 +178,11 @@ def arrange(s, voice, index, music, fx):
     mix.fill(0)
     effect = s.get("effect") if fx else "none"
     sound = brief.get("sound","").lower() if fx else ""
+    rescue = any(q.get("shadowRescue") for q in brief.get("cuts", [])) and not brief.get("manual")
+    if "horn" in sound:
+        for hz in (392, 494):
+            tone(dur*.12,hz,.048,.56,-.44)
+            tone(dur*.23,hz,.038,.34,-.25)
     if "heartbeat" in sound:
         for at in np.arange(.08,dur,.52):
             tone(at,67,.078,.14)
@@ -237,10 +242,10 @@ def arrange(s, voice, index, music, fx):
         if cue == "whoosh":
             points = [a + (b-a)*.36 for move,a,b in spans
                       if move in ("jump","throw ball","throw back","dodge","fly")]
-            for at in points or [0]:
+            for at in points or ([dur*.4] if rescue else [0]):
                 rush(at, 0.54, 0.05)
         if cue == "impact":
-            at = dur*.61 if s.get("action")=="dodge" else 0
+            at = dur*.34 if rescue else dur*.61 if s.get("action")=="dodge" else 0
             rush(at, 0.14, 0.11)
             tone(at, 85, 0.095, 0.55)
             if at:

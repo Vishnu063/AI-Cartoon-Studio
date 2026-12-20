@@ -97,7 +97,7 @@ async function loadOverlay(data){
 }
 function drawOverlay(s,t,u){
   const image=overlays.get(s.overlay);
-  if(!image)return;
+  if(!image||s.artMove==="right hand"&&rigNames.includes(s.person))return;
   const w=320*(s.objectScale||50)/100, h=w*image.height/image.width;
   const drop=s.artMove==="drop", roll=s.artMove==="roll";
   const x=640+(s.artX||0)+(roll?420*(u-.5):0);

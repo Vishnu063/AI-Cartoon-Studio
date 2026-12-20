@@ -52,7 +52,7 @@ if (v3) {
     view: ["front","profile","back","left","three quarter","rear left","rear right","turn around"],
     captionStyle:["standard","gold","mint","off"],
     ambience:["auto","quiet","rain","wind","waves"],
-    artMove:["still","float","roll","drop"],
+    artMove:["still","float","roll","drop","right hand"],
     idle:["natural","still","hold frame"],
   });
   labels.push(
@@ -225,7 +225,7 @@ function focusShot() {
     by("sceneNotes").hidden=!s.brief;
     if(s.brief){
       const b=s.brief;
-      by("sceneInfo").textContent="Scene "+b.number+" · "+b.title+" · "+(b.duration?b.duration+"s target":"voice timing")+"\n"+s.direction+"\n"+b.cuts.map(q=>(q.cutaway||q.prop||q.action)+" ("+(q.camera||s.camera)+")").join(" → ")+"\nSet: "+(s.setting||s.place)+" · Audio: "+[s.effect,...(b.effects||[]),s.ambience].join(", ");
+      by("sceneInfo").textContent="Scene "+b.number+" · "+b.title+" · "+(b.duration?b.duration+"s target":"voice timing")+"\n"+s.direction+"\n"+b.cuts.map(q=>(q.cutaway||q.prop||q.action)+(q.shadowMove?" + shadow "+q.shadowMove:"")+" ("+(q.camera||s.camera)+")").join(" → ")+"\nSet: "+(s.setting||s.place)+" · Audio: "+[s.effect,...(b.effects||[]),s.ambience].join(", ");
       by("manualScene").checked=!!b.manual;
     }
   }
@@ -393,6 +393,7 @@ function parse(text, script) {
 }
 const hints = {
   episode:"Build a storyboard to preview, or Create video to render directly.",
+  shadow14:"An independent shadow, a chase and a rescue. Use Preview cuts to edit shadow movement.",
   frozen:"A stopped city, a running shot and a watch button. Uses the selected lead.",
   chase: "An impossible race against the clock.",
   future: "Three characters, one impossible countdown.",
@@ -476,7 +477,7 @@ async function plan() {
   const futureExample=m==="future";
   const porchExample=m==="porch";
   const signalExample = m === "signal";
-  if (frozenExample || race || futureExample || porchExample || m === "signal" || m === "shadow" || m === "rescue" || m === "voyage" || m === "relay") {
+  if (m==="shadow14" || frozenExample || race || futureExample || porchExample || m === "signal" || m === "shadow" || m === "rescue" || m === "voyage" || m === "relay") {
     topic = by("idea").value = await (await fetch("/"+m+".txt")).text();
     by("mode").value = m = "auto";
     by("mode").onchange();
@@ -514,7 +515,7 @@ async function plan() {
   const next = v3 && m !== "film" ? direct(arr) : arr;
   if (v3 && m === "auto") {
     next.forEach((s,i)=>{s.direction=arr[i].direction||"";});
-    if(arr[0].brief){
+    if(arr[0].brief && !arr[0].brief.cuts){
       next.forEach((s,i)=>s.brief=arr[i].brief);
       sceneDirections(next);
     }else planVisuals(next,arr);
@@ -592,6 +593,7 @@ function reviewShots() {
   scenes.forEach((s, i) => {
     const issue = text => found.push({ i, text });
     visualReview(s,issue);
+    visualGaps14(s).forEach(issue);
     if(s.brief?.cuts?.length&&!s.brief.manual){
       const spans=spans12(s.brief,times[i].frames);
       s.brief.cuts.forEach((q,j)=>{
@@ -653,7 +655,16 @@ if (v3) {
 }
 let lastMovie=null, exportedTimeline=null;
 async function render() {
-  if (v3) reviewShots();
+  if (v3) {
+    reviewShots();
+    const gaps=scenes.flatMap((s,i)=>visualGaps14(s).map(msg=>"Scene "+(i+1)+" · "+msg));
+    if(gaps.length&&!confirm("Check these visuals before rendering:\n"+gaps.slice(0,5).join("\n")+
+      (gaps.length>5?"\nMore in Check storyboard.":"")+"\nExport anyway?")){
+      message("Export paused. Review the flagged scenes.");
+      by("issues").scrollIntoView();
+      return;
+    }
+  }
   await prepare();
   if(v3)reviewShots();
   if(v3 && by("directorMode").value==="vision"){
@@ -779,6 +790,7 @@ function projectData(){return {
           scenes,
           ...(v3
             ? {
+                comic14:by("comic14").checked,
                 directorMode:by("directorMode").value,
                 score: by("score").value,
                 effects: by("effects").checked,
@@ -815,6 +827,7 @@ async function openProject(v){
     }
     scenes = v.scenes.map(v3 ? enrich : scene);
     if (v3) {
+      by("comic14").checked=v.comic14!==false;
       by("directorMode").value=["local","vision"].includes(v.directorMode)?v.directorMode:"builtin";
       if(typeof v.script==="string")by("idea").value=v.script;
       if(people.includes(v.lead))by("leadCast").value=v.lead;
@@ -1044,6 +1057,13 @@ if(v3){
             if(busy||playing)return;
             document.dispatchEvent(new Event("studio-edit"));
             cut[key]=key==="weight"?Number(select.value):select.value;
+            if(key==="shadowMove"){
+              cut.shadowStill=select.value==="stand";
+              cut.shadowChase=select.value==="run";
+              cut.shadowWhisper=select.value==="talk";
+              if(select.value!=="push")cut.shadowRescue=false;
+              if(select.value==="off")delete cut.shadowMove;
+            }
             if(!i&&key==="camera")scene.camera=cut.camera;
             reset(index);reviewShots();board12();
           };
@@ -1051,6 +1071,7 @@ if(v3){
         }
         if(!cut.cutaway){
           field("Camera","camera",angles,cut.camera||scene.camera);
+          field("Shadow","shadowMove",["off","stand","wave","point","walk","run","jump","kneel","nod","dance","talk","laugh","push"],cut.shadowMove||"off");
           field("Expression","mood",moods,cut.mood||scene.mood);
         }
         field("Time share","weight",[1,2,3,4],cut.weight||1);

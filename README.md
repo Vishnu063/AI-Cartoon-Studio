@@ -1,10 +1,20 @@
-# AI Cartoon Studio V13
+# AI Cartoon Studio V14
+
+Select **V14 · Arya and the runaway shadow** for the [one-minute screenplay](shadow14.txt). Choose **Create video** to generate a movie, or **Build storyboard** and **Preview cuts** to change actions before **Export MP4**. Try 720p at 15 fps for low-memory previews. Depth & outlines is optional and can slow rendering. No paid service is required for the built-in director or the four templates.
+
+- A structured Action such as “Arya stretches while his shadow waves” plans two tracks. A shadow stays in the story until “his shadow disappears”. A silent silhouette and a talking silhouette use the same rig. Choose Shadow per cut to correct the planner. The older rooftop example keeps its custom animation.
+- The chase and rescue are staged 2D moves. Wide shots work best. Camera inserts, other cast members and complex handoffs can obscure the shadow. This is not a collision simulator.
+- Supply a cutout under the object overlay input, choose **right hand**, adjust size and use **Copy hand prop to next scene** for the same lead. Supported by Arya and the three V9 rigs. Images pivot around a grip near their lower center. Keep the hand free of other props.
+- Export warns about some unmapped actions, missing hand props, hidden shadows and cut conflicts. Cancel to edit or confirm to render. These checks inspect the plan and cannot validate every rendered pixel.
+- The single-prompt shadow template changes the opening question and uses the same story beats. For other plots use a structured script. The optional local writer and image server stay disabled in built-in mode.
+
+## V13 story workflow
 
 **Story · paste your script** accepts [this six-field example](arya13.txt). Open **Try Arya’s six-field example** in the dashboard and select **Use example in Story**, then **Create video**. Select Kokoro English and Deep to use the sample voice when installed. Arya is the default red hoodie rig. Earlier characters remain selectable.
 
 - Only Narration is spoken. Repeat Narration for a new scene. Action may contain ordered moves separated by “then”. Give matching camera cues in order. Describe the location in Action or Narration, or use an explicit Environment line. End-screen text and Call to action appear together at the end of their scene.
 - **Optional scene backgrounds** accepts numbered JPEG, PNG or WebP scenery, e.g. 02.png for scene two. Choose empty backgrounds so the animated actor can stand in front. Full-screen inserts such as radar keep their own graphics. Clear the file selection before starting a different story.
-- **What If · single prompt** uses three short offline templates. The prompt changes the hook and selects a template. For original plots, choose Local AI under Story writer with an OpenAI-compatible chat model running on localhost port 1234. It outlines the plot and writes six scenes at a time. This is independent of the optional image server. Start with 12 scenes on low-memory machines. Story lengths are scene counts, not guaranteed minutes. Use **Open generated script for editing** to keep a generated story before changing it. **Create video** reruns planning. **Export MP4** renders the current edits.
+- **What If · single prompt** uses four short offline templates. The prompt changes the hook and selects a template. For original plots, choose Local AI under Story writer with an OpenAI-compatible chat model running on localhost port 1234. It outlines the plot and writes six scenes at a time. This is independent of the optional image server. Start with 12 scenes on low-memory machines. Story lengths are scene counts, not guaranteed minutes. Use **Open generated script for editing** to keep a generated story before changing it. **Create video** reruns planning. **Export MP4** renders the current edits.
 - The built-in renderer uses a fixed collection of actions, sets, sound effects and camera angles. Check storyboard warnings and preview unfamiliar interactions. Generated writing does not create arbitrary new animation assets. For custom backgrounds use the numbered upload or configure the optional local image engine.
 
 ## V12 editing controls
