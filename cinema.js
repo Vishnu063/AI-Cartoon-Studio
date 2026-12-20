@@ -438,6 +438,8 @@ function enrich(s, i) {
   if(typeof s.overlay==="string")base.overlay=s.overlay;
   base.keys=cleanKeys(s.keys);
   for(const key of ["voiceDelay","effectDelay"])base[key]=Math.min(3,Math.max(0,Number(s[key])||0));
+  if(s.brief && Array.isArray(s.brief.cuts) && s.brief.cuts.length && s.brief.cuts.length<=32)
+    base.brief=structuredClone(s.brief);
   base.afterSign=!!s.afterSign;
   base.door=!!s.door;
   for(const key of ["direction","visualNote","artPrompt"])base[key]=typeof s[key]==="string"?s[key].slice(0,700):"";
@@ -564,6 +566,8 @@ function direct(raw) {
 }
 let poseTransforms={};
 function framed(s, k, info, num) {
+  const original={k,info};
+  if(s.brief?.cuts?.length && !s.brief.manual)({s,k,info}=sceneBeat(s,k,info));
   poseTransforms={};
   const heldFrame=s.idle==="hold frame";
   const visualFrame=heldFrame?Math.floor(info.frames/2):k;
@@ -694,6 +698,8 @@ function framed(s, k, info, num) {
   const streetRun=avenue(s) && !duo && angle==="track" && ["run","walk","sprint"].includes(s.action)
     ? avenueMotion(s,t,u,tall,(tall?.89:1.18)*(s.castScale||100)/100,info.frames/30) : null;
   if(["watch press","watch face","watch light"].includes(prop)) watchInsert(s,u,tall);
+  else if(s.place==="mall"&&s.setting==="cafe"&&!insert)cafeSet();
+  else if(s.place==="home"&&s.setting==="bedroom"&&!insert)bedroomSet(t);
   else if(avenue(s)&&(!insert||prop.startsWith("detail "))) avenueSet(s,t,u,tall,streetRun?.scroll||0);
   else if (["ship","light","chart","needle"].includes(prop)) voyageInsert(prop,t,u,tall);
   else if (s.place === "world") drawWorld(s, t,u,angle==="track");
@@ -955,6 +961,9 @@ function framed(s, k, info, num) {
     shape([x - 40, 105, x - 60, 126, x, 105], W, null);
     type(s.card, x, 84, Math.min(28, (1.48 * b) / s.card.length), N);
   }
+  sceneFX(s,u,w);
+  if(s.fx==="end")return;
+  ({k,info}=original);
   t=k/30;u=k/info.frames;
   if (s.captionStyle!=="off" && by("captions").checked && t < (info.spoken || info.frames / 30) + 0.28) {
     let words = s.text.split(/\s+/),
