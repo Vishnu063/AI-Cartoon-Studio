@@ -69,7 +69,7 @@ function planVisuals(shots,raw) {
 
 function visualReview(s,issue){
   if(s.prop.startsWith("detail ")&&!hasFeature(s,s.prop.slice(7)))issue("Street detail missing. Restore its avenue setting or clear the insert.");
-  if(s.direction && !s.artPrompt && !avenue(s) && s.place==="street" && ["stand","talk"].includes(s.action))
+  if(!s.brief && s.direction && !s.artPrompt && !avenue(s) && s.place==="street" && ["stand","talk"].includes(s.action))
     issue("Check this direction against the default street: "+s.direction.slice(0,110));
   if(s.visualNote)issue(s.visualNote);
   if(s.frameIssue)issue("Frame review: "+s.frameIssue);
@@ -84,7 +84,7 @@ function visualReview(s,issue){
       issue("Check the crop for "+labels[key]+".");
   }
   if(avenue(s)&&freezeCue.test(s.text)&&!hasFeature(s,"paused"))issue("Freeze the street by replacing live with paused.");
-  if(pressCue.test(s.text)&&/watch|button/i.test(s.text)&&s.prop!=="watch press")
+  if(pressCue.test(s.text)&&/watch|button/i.test(s.text)&&s.prop!=="watch press"&&!s.brief?.cuts?.some(c=>c.prop==="watch press"))
     issue("Check finger contact. Choose watch press for a wrist button.");
   if(runningCue.test(s.text)&&!["run","sprint","hurry","chase"].includes(s.action))issue("Check the running action.");
 }
@@ -151,7 +151,7 @@ function avenueSet(s,t,u,tall,scroll){
   }
   if(hasFeature(s,"traffic")){
     for(let j=-2;j<5;j++){
-      const x=340+j*702+(time*140-scroll*.7)%702;
+      const x=340+j*702+((focus&&s.prop==="detail traffic"?time*35:time*140)-scroll*.7)%702;
       avenueCar(x,482,j%2?"#138f9b":"#f77150");
     }
   }
@@ -161,6 +161,13 @@ function avenueSet(s,t,u,tall,scroll){
     const x=173*i-scroll%173;
     line(x,551,x-68,720,3,"#2f3349");
     line(x,556,x-63,714,1,"#b6bdc760");
+  }
+  if(hasFeature(s,"people")&&!focus)for(let j=0;j<6;j++){
+    const px=((j*247+time*52-scroll*.6)%1482+1482)%1482-80;
+    pose(px,505,0,()=>{
+      c.scale(.51,.51);
+      actor(31+j,"walk",time+j,.4,"happy","X",null,0,time*102+j*43,null,{idle:time?"natural":"still"});
+    });
   }
   if(hasFeature(s,"flock")){
     for(let j=0;j<6;j++){
@@ -265,7 +272,9 @@ async function localDirection(shots){
         if(s.prop.startsWith("detail "))s.prop="none";
         s.place="world";s.setting=prompts.get(description);s.artPrompt=description;
       }
-      s.visualNote=notes.join(" ").slice(0,500);
+      if(s.brief && s.brief.cuts.length===1 && !s.brief.cuts[0].fx && !s.brief.cuts[0].prop)
+        s.brief.cuts[0].action=s.action;
+      s.visualNote=[s.visualNote,...notes].filter(Boolean).join(" ").slice(0,500);
       previous={text:s.text,background:description,action:s.action,person:s.person};
     }
   }
@@ -293,4 +302,237 @@ async function inspectFrames(){
     by("captions").checked=captions;
     paint(frame);reviewShots();
   }
+}
+
+// Compile production notes independently of the narrator's words.
+function sceneDirections(shots){
+  let place="street", setting="", paused=false, bubble=false;
+  const seen=new Set();
+  for(const s of shots){
+    const b=s.brief, act=b.action||s.text, camera=b.camera||"", sound=b.sound||"";
+    const words=act+" "+s.text, where=b.environment||act;
+    const returns=/resume|moving again|fly again|returns to normal|time returns|starts ticking/i.test(words);
+    const stops=/freez|frozen|motionless|everything stops|stationary cars/i.test(words);
+    if(returns)paused=false;
+    else if(stops)paused=true;
+    if(/bedroom|wakes? up/i.test(where)){place="home";setting="bedroom";}
+    else if(/caf[eé]/i.test(where)&&!/street/i.test(where)){place="mall";setting="cafe";}
+    else if(/street|city|pedestrian|clock tower|road/i.test(where)){place="street";setting="";}
+    else {
+      const match=places.find(p=>new RegExp("\\b"+p+"\\b","i").test(where));
+      if(match){place=match;setting="";}
+    }
+    for(const [key,re] of Object.entries(cityCues))if(re.test(words+" "+where))seen.add(key);
+    if(/pedestrians?|crowd|shoppers|friends/i.test(where))seen.add("people");
+    if(place==="street" && seen.size){
+      s.place="world";s.setting=["city avenue",/night/i.test(where)?"night":"sunset",...seen,paused?"paused":"live"].join(" ");
+    }else {s.place=place;s.setting=setting;}
+    if(/protective bubble|energy sphere/i.test(words))bubble=true;
+    if(returns)bubble=false;
+    b.bubble=bubble;
+    s.mood=/terrified|frightened|desperate|struggle/i.test(words)?"terrified":/sad|lonel|nobody responds/i.test(words)?"sad":/smil|excit|enjoy|laugh/i.test(words)?"happy":/relief/i.test(words)?"relieved":"curious";
+    s.camera=/track/i.test(camera)?"track":/low.angle/i.test(camera)?"low":/slow zoom/i.test(camera)?"slow zoom":/wide/i.test(camera)?"wide":/close/i.test(camera)?"lead close":/aerial/i.test(camera)?"bird view":"push";
+    s.effect=/alarm|beep/i.test(sound)?"ring":/clock|tick/i.test(sound)?"clock":/footstep/i.test(sound)?"footsteps":/impact|heartbeat/i.test(sound)?"impact":/pulse|wave|sliding/i.test(sound)?"whoosh":/click|electronic/i.test(sound)?"chime":"none";
+    s.ambience=/rain/i.test(sound)?"rain":/wind/i.test(sound)?"wind":"quiet";
+    b.score=/sad|lonely|melanchol/i.test(sound)?"Quiet":/tension|energetic/i.test(sound)?"Pulse":/music|orchestral/i.test(sound)?"Wonder":/silence/i.test(sound)?"Off":"";
+    const cuts=[];
+    const add=(action,extra={})=>cuts.push({action,...extra});
+    const watch=(kind,fx="")=>add("check watch",{prop:"watch "+kind,camera:"object",fx});
+    const detail=Object.entries(cityCues).filter(([,re])=>re.test(words));
+    if(/butterfly/i.test(act)&&/fountain/i.test(act)){
+      add("look up",{fx:"park",camera:"wide"});
+      add("lower head",{camera:"pull"});
+    }else if(/countdown|counting down/i.test(words)){
+      for(const card of ["3","2","1"])add("check watch",{prop:"watch face",fx:"count",count:card});
+      add("step back",{fx:"gold",camera:"wide"});
+    }else if(/press/i.test(act)&&/button|watch/i.test(words)){
+      const error=/error|repeated|nothing happens/i.test(words);
+      const hidden=/stranger|hide .*face/i.test(words+" "+camera);
+      if(hidden)watch("light","hidden");
+      else if(/walk/i.test(act))add("walk",{camera:"track",live:true});
+      else if(error)add("check watch",{camera:"push"});
+      watch("press",hidden?"twist":error?"error":"");
+      if(error){add("gasp",{camera:"lead close"});watch("press","error");}
+      else if(stops&&!hidden)add("check watch",{fx:"blue",camera:"wide"});
+    }else if(/protective bubble|energy sphere/i.test(words)){
+      watch("light","charge");add("stretch",{fx:"bubble",camera:"wide"});
+    }else if(/molecules|microscopic/i.test(words)){
+      add("stand",{fx:"molecules"});add("gasp",{fx:"lungs",camera:"push"});
+    }else if(/photon|completely black|total darkness/i.test(words)){
+      add("look up",{fx:"light",camera:"lead close"});add("reach",{fx:"dark"});
+    }else if(/hour 1|hours pass|days pass/i.test(words)){
+      ["walk","sit","yawn","sleep"].forEach((a,i)=>add(a,{card:["Hour 1","Hour 12","Day 1","Day 3"][i],camera:"wide"}));
+    }else if(avenue(s)&&detail.length>=2 && /individual|rapid|each|restoration/i.test(camera)){
+      if(returns)add("stand",{fx:"gold",camera:"wide"});
+      for(const [key] of detail)add("stand",{prop:"detail "+key});
+    }else{
+      const patterns=[
+        [/wake|waking/i,"yawn"],[/stretch/i,"stretch"],[/rub.*eye/i,"touch face"],
+        [/walk|approach/i,"walk"],[/wav(?:es?|ing) (?:his |her |a )?hand|\bwaves?\b(?! (?:of|spread))/i,"wave"],
+        [/tap|touch/i,"reach"],[/smil/i,"smile"],[/jump/i,"jump"],[/fists|cheer/i,"cheer"],
+        [runningCue,"run"],[/coffee cups?|pick.*cup/i,"pick up cup"],[/rearrange.*cup/i,"put down cup"],
+        [/enters?.*mall/i,"walk"],[/slides?/i,"lean"],[/dances?|dancing/i,"dance"],
+        [/inhale|breath|chest/i,"gasp"],[/knee/i,"kneel"],[/speak|talk/i,"talk"],[/laugh/i,"laugh"],
+        [/sits?/i,"sit"],[/lowers?.*head/i,"lower head"],[/watches|looks? up/i,"look up"],
+        [/throws?/i,"throw"],[/sleep/i,"sleep"],[/point/i,"point"],[/nod/i,"nod"]
+      ];
+      for(const [re,a] of patterns){
+        if(!re.test(act)||/stops? dancing/i.test(act)&&a==="dance"||/smile disappears/i.test(act)&&a==="smile")continue;
+        const extra={};
+        if(a==="run"||a==="walk")extra.camera="track";
+        if(a==="run")extra.view="profile";
+        if(a.includes("cup"))Object.assign(extra,{place:"mall",setting:"cafe",camera:"push"});
+        if(/mall/i.test(act)&&["lean","dance","walk"].includes(a)&&cuts.length)Object.assign(extra,{place:"mall",setting:""});
+        if(a==="throw"&&/watch/i.test(act)){extra.fx="discard";extra.camera="wide";}
+        add(a,extra);
+      }
+      if(/watch|wrist/i.test(act)&&!/throws?|watches/i.test(act)){
+        add("check watch",{camera:"push"});
+        if(/button|close/i.test(act+camera))watch(/button/i.test(act)?"light":"face");
+      }
+      if(!cuts.length){
+        const move=Object.keys(actions).filter(a=>a!=="trio").sort((a,b)=>b.length-a.length)
+          .find(a=>new RegExp("\\b"+a+"(?:s|ed|ing)?\\b","i").test(act));
+        add(move||"stand");
+      }
+    }
+    if(/mall/i.test(where)){place="mall";setting="";}
+    if(/close/i.test(camera)&&/wide|aerial/i.test(camera)&&cuts.length>1&&/aerial/i.test(camera)){
+      cuts[0].camera="lead close";cuts[cuts.length-1].camera="wide";
+    }
+    b.cuts=cuts;
+    if(/360|circular shot|anatomical|taps? their shoulder|butterfly|eats? food|picks? it up|slides? across/i.test(act+" "+camera))
+      s.visualNote="Approximate staging. Check contact, camera and props against the scene notes.";
+    if(cuts.length===1&&cuts[0].action==="stand"&&!cuts[0].fx)s.visualNote="No specific action matched. Choose an action in the editor.";
+    s.action=cuts[0].action;
+  }
+}
+
+function sceneBeat(s,k,info){
+  const b=s.brief;
+  const endFrames=(b.end||b.cta)?Math.min(66,Math.floor(info.frames*.4)):0;
+  const length=info.frames-endFrames;
+  if(k>=length)return {s:{...s,fx:"end"},k:0,info};
+  const q=k/length*b.cuts.length, i=Math.floor(q), cut=b.cuts[i];
+  const shot={...s,...cut};
+  if(cut.live)shot.setting=s.setting.replace("paused","live");
+  if(cut.fx==="hidden"||cut.fx==="twist")shot.person="Dark hoodie";
+  const frames=Math.max(1,Math.round(length/b.cuts.length));
+  return {s:shot,k:Math.floor((q-i)*frames),info:{...info,frames}};
+}
+
+function sceneFX(s,u,w){
+  const b=s.brief, fx=s.fx, x=w/2;
+  if(!b)return;
+  if(b.bubble&&!fx){dot(x,350,283,"#68ffff20");c.strokeStyle="#86ffffac";c.lineWidth=4;c.stroke();}
+  if(["gold","blue","bubble"].includes(fx)){
+    const col=fx==="gold"?G:"#6afaff";
+    const r=20+ease(u)*(fx==="bubble"?263:w*.85);
+    dot(x,350,r,col+"33");c.strokeStyle=col;c.lineWidth=10;c.stroke();
+  }
+  if(fx==="charge")halo(x,350,192,"#32caff");
+  if(fx==="count"||fx==="error"&&u>.53){
+    dot(x,352,75,N);type(s.count||"×",x,382,92,fx==="error"?R:G);
+  }
+  if(fx==="park"){pose(x,360,0,()=>{c.translate(-640,-360);frozenPark();});}
+  if(fx==="molecules"){
+    rect(0,0,w,720,0,grad(0,720,N,"#154e64"));
+    for(let j=0;j<36;j++){
+      const t=Math.min(.55,u)*8+j;
+      pose(rand(j+5)*w+32*sin(t),80+rand(j+75)*480+36*cos(t),t,()=>{
+        for(const d of [-1,1]){dot(d*13,0,17,j%4?"#6d9cff":R);dot(d*13-5,-6,4,W);}
+      });
+    }
+    type("O₂   ·   N₂",x,100,42);
+  }
+  if(fx==="lungs"){
+    line(x,279,x,316,10,M);
+    for(const d of [-1,1]){
+      line(x,316,x+32*d,338,8,M);
+      oval(x+32*d,349,26,38,"#ff7069ce");
+    }
+  }
+  if(fx==="light")for(let i=0;i<14;i++)dot(x-50-(i*47+330*(.55-Math.min(u,.55)))%(w*.5),260+sin(i)*21,6,G);
+  if(fx==="dark")rect(0,0,w,720,0,"rgba(0,0,0,"+ease(u*1.4)+")");
+  if(fx==="discard"){
+    const bx=x+Math.min(150,w*.34);
+    rect(bx-46,490,92,91,6,"#294957");rect(bx-51,485,102,12,4,N);
+    if(u<.81)dot(x+(bx-x)*u/.81,376-111*sin(u*PI/.81)+112*u/.81,15,M);
+  }
+  if(fx==="twist"&&u>.6||fx==="end")rect(0,0,w,720,0,"#070b18");
+  if(fx==="end"){
+    for(const [text,y,size,color] of [[b.end,303,54,G],[b.cta,402,32,W]]){
+      if(!text)continue;
+      const lines=text.match(new RegExp(".{1,"+(w<500?24:54)+"}(?:\\s|$)|\\S+","g"))||[];
+      lines.forEach((v,i)=>type(v.trim(),x,y+(i-(text===b.end?lines.length-1:0))*(w<500?32:52),Math.min(size,w*1.45/v.length),color));
+    }
+  }
+}
+
+function bedroomSet(t){
+  rect(-200,-200,1800,1120,0,grad(0,600,"#e7a077","#ffe6b6"));
+  rect(-200,512,1800,400,0,grad(510,240,"#bd7961","#75484a"));
+  rect(770,46,381,351,12,W);
+  rect(787,63,347,317,5,grad(63,317,"#74c9e9","#ffecac"));
+  dot(1020,154,59,"#fffcc0");
+  line(960,64,960,380,12,W);line(788,225,1126,225,11,W);
+  for(const side of [-1,1])for(let i=0;i<5;i++){
+    const x=959+side*(208-i*17);
+    line(x,42,x+side*(24+12*sin(t*2+i*.3)),438,24,i%2?"#2b878a":"#49afab");
+  }
+  shape([825,370,1109,370,570,790,-100,790],"#fffbc847",null);
+  rect(70,248,280,274,25,"#723e42");
+  rect(70,389,488,148,17,"#844346");
+  rect(87,365,451,103,27,W);
+  rect(106,310,177,74,29,"#fff6dc");
+  rect(275,355,279,142,22,grad(355,142,"#48afa8","#1e707a"));
+  rect(856,395,242,137,14,"#9b5947");rect(842,384,270,22,7,"#63343b");
+  rect(932,337,105,47,9,N);type("07:00",984,370,26,M);
+}
+
+function cafeSet(){
+  rect(-350,-170,2100,1100,0,"#b06449");
+  rect(-100,475,1600,400,0,grad(475,300,"#713f37","#2e2131"));
+  for(let x=80;x<1220;x+=310){
+    rect(x,50,270,335,9,"#48283b");
+    rect(x+12,63,246,307,5,grad(63,310,"#428ca7","#ffcf8a"));
+    for(let i=0;i<5;i++){
+      const y=180+rand(x+i)*120;
+      rect(x+12+i*49,y,49,370-y,2,"#284159");
+    }
+    line(x+130,50,x+130,380,10,"#48283b");
+    line(x+134,-50,x+134,96,6,N);
+    dot(x+134,118,26,G);halo(x+134,115,90,G);
+  }
+  for(const d of [-1,1]){
+    const x=640+330*d;
+    pose(x,463,0,()=>{c.scale(-d*.77,.77);actor(d>0?32:35,"stand",0,.3,"happy","X",null,0,null,null,{idle:"still"});});
+    rect(x-13,432,26,105,6,N);rect(x-120,415,240,23,10,"#d29460");
+    rect(x-28,378,55,38,11,W);oval(x,382,23,6,"#623931");
+  }
+}
+function frozenPark(){
+  rect(-200,-180,1800,1060,0,grad(0,720,"#5b90aa","#ffd19a"));
+  for(let i=0;i<21;i++){
+    const x=i*83-180;
+    rect(x,142+rand(i)*150,80,340,4,"#415776");
+    dot(x,386+rand(i)*60,74,"#14676a");
+  }
+  rect(-240,489,1890,300,0,"#76627a");
+  rect(581,289,118,190,28,"#b2c1ca");
+  for(let i=0;i<11;i++){
+    const x=640+(i-5)*43;
+    c.beginPath();c.moveTo(640,284);c.quadraticCurveTo(x,40,x,448);
+    c.strokeStyle="#a1efff";c.lineWidth=7;c.stroke();
+    dot(x+8,241+i*17,7,W);
+  }
+  oval(640,461,264,49,"#a9bfd0");oval(640,450,245,32,"#64d5ef");
+  pose(781,495,0,()=>{c.scale(-.66,.66);actor(31,"wave",0,.5,"happy","X");});
+  pose(535,274,-.4,()=>{
+    for(const d of [-1,1]){
+      oval(d*31,-12,33,27,N);oval(d*30,-12,27,21,G);
+      oval(d*22,21,22,21,N);oval(d*22,21,17,16,"#fc803a");
+    }
+    line(0,-23,0,29,9,N);
+  });
 }
