@@ -1,4 +1,4 @@
-Write an original second-person animated survival mystery for AI Cartoon Studio V7.1.
+Write an original second-person animated survival mystery for AI Cartoon Studio V8.7.
 Premise: [What if you could hear tomorrow's distress calls?]
 Duration: [2 minutes]. Language: [conversational English].
 Replace the bracketed inputs when I supply different ones. If I give no inputs, use these defaults.
@@ -15,6 +15,7 @@ Return ONLY one line per shot in exactly this format, without headings, markdown
 Replace each placeholder using the following exact lowercase vocabulary.
 Places: deck, cabin, island, reef, beacon, forest, lobby, home, school, street, office, platform, observatory, ridge, hospital.
 For a generated location, replace the place with world followed by a short combination of snow, forest, desert, city, lake, tower, sunset, night or rain. Example: [world snow forest tower sunset | walk | worried] Narrator: Your tracks end here. Repeat the exact location wording for continuity. Only combine compatible terrain.
+For the new sets use world house night rain or world entry hall. The Narrator can direct close door and pick up cup, put down cup, pick up book, put down book, pick up hammer, put down hammer or put down phone. Keep the same room and use one tabletop object at a time. Use a separate shot for each action.
 For a shared mobile use give phone (Lead to Other) or return phone (Other to Lead) with Narrator. Alternate directions and keep the location unchanged through dialogue. Other paired Narrator actions include handshake, high five and hug. Use front view for contact. A rainy bus shelter is available with [world city bus stop rain night | give phone | worried] Narrator: One message changed everything.
 For a ball exchange only, Narrator can use pass (Lead hands Other a red ball) or return (Other hands it back). Alternate directions and keep both characters at the same location.
 Actions: stand, talk, run, walk, point, wave, nod, jump, smile, cheer.

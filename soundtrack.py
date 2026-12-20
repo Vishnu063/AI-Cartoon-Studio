@@ -174,6 +174,15 @@ def arrange(s, voice, index, music, fx):
     score_layer = mix.copy()
     mix.fill(0)
     effect = s.get("effect") if fx else "none"
+    if effect == "knock":
+        for at in (.03,.24,.5):
+            rush(at,.065,.09)
+            tone(at,154,.085,.15)
+    if effect == "latch":
+        at = dur * .76
+        rush(at, .11, .12)
+        tone(at, 97, .09, .24)
+        tone(at+.05, 740, .025, .07)
     if effect == "squelch":
         for start in (0.03, 0.14):
             tone(start, 1030, 0.032, 0.09)
@@ -229,6 +238,9 @@ def arrange(s, voice, index, music, fx):
     activity = maximum_filter1d(np.clip(envelope * 11, 0, 1), 7, origin=1)
     duck = gaussian_filter1d(activity, 2)
     gain = np.interp(np.arange(len(voice)) / 1600, np.arange(len(duck)), duck)
+    delay = int(min(3,max(0,float(s.get("effectDelay",0))))*RATE)
+    if delay:
+        mix = np.pad(mix,((delay,0),(0,0)))[:len(voice)]
     mix *= (1 - 0.53 * gain[:, None])
     mix[-4800:] *= np.linspace(1, 0, 4800)[:, None]
     mix *= max(0,min(150,float(s.get("fxGain",100)))) / 100
@@ -299,7 +311,7 @@ def mix(d):
 
     target = d.get("long")
     pauses = [
-        0.12 + max(0,min(8,float(s.get("hold",0))))
+        0.12 + min(3,max(0,float(s.get("voiceDelay",0)))) + max(0,min(8,float(s.get("hold",0))))
         + {"short": 0.19, "normal": 0.35, "hold": 0.84, "dramatic": 1.62}.get(
             s.get("pause"), 0.35
         )
@@ -347,24 +359,25 @@ def mix(d):
             frames = round((len(v) / RATE + pauses[i]) * 30)
             if target and i == len(shots) - 1:
                 frames = 14400 - written
-            if frames * 1600 < len(v) + 5760:
+            onset=5760+round(min(3,max(0,float(s.get("voiceDelay",0))))*RATE)
+            if frames * 1600 < len(v) + onset:
                 raise ValueError("Timing too tight. Disable fixed duration.")
             raw = np.zeros(frames * 1600, dtype="float32")
-            raw[5760 : 5760 + len(v)] = v
+            raw[onset : onset + len(v)] = v
             stereo, levels = arrange(s, raw, i, d["score"], d["effects"])
             out.writeframes((stereo * 32767).astype("<i2").tobytes())
             vis = ["X"] * frames
             if cues:
                 for cue in cues:
                     lo, hi = [
-                        round((0.12 + cue[k] * len(v) / orig) * 30)
+                        round((onset/RATE + cue[k] * len(v) / orig) * 30)
                         for k in ("start", "end")
                     ]
                     for j in range(lo, min(hi, frames)):
                         vis[j] = cue["value"]
             else:
                 vis = speech_shapes(raw)
-            result.append(dict(frames=frames, mouth="".join(vis), spoken=len(v) / RATE))
+            result.append(dict(clipped=bool(np.max(np.abs(stereo))>=.98), frames=frames, mouth="".join(vis), spoken=len(v) / RATE))
             written += frames
     master()
     return dict(shots=result, tempo=tempo, sync="Rhubarb" if sync else "Audio estimate")

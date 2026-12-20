@@ -41,12 +41,30 @@ let drag=null;
 cv.onpointerdown=e=>{
   const layer=by("dragMode").value;
   if(!layer||busy)return;
-  halt();checkpoint();cv.setPointerCapture(e.pointerId);
+  halt();
+  if(["lead","other"].includes(layer)){
+    const matrix=poseTransforms[layer];
+    if(!matrix)return message("Choose a visible actor in a shot without locked contact.");
+    checkpoint();cv.setPointerCapture(e.pointerId);
+    const at=keyTime(),s=scenes[index];
+    const initial=poseAt(s.keys,layer,at)||{x:0,y:0,left:0,right:0,lean:0};
+    const other=(s.keys||[]).filter(k=>k.role!==layer||Math.abs(k.at-at)>.51/(times[index].frames-1));
+    drag={role:layer,matrix,initial,other,at,x:e.clientX,y:e.clientY};
+    by("poseRole").value=layer;
+    return;
+  }
+  checkpoint();cv.setPointerCapture(e.pointerId);
   const key=layer==="cast"?"cast":"art", s=scenes[index];
   drag={key,x:e.clientX,y:e.clientY,ox:s[key+"X"]||0,oy:s[key+"Y"]||0};
 };
 cv.onpointermove=e=>{
   if(!drag)return;
+  if(drag.role){
+    const {initial,role,at,other,matrix}=drag,box=cv.getBoundingClientRect();
+    const x=initial.x+(e.clientX-drag.x)*cv.width/box.width/matrix.a;
+    const y=initial.y+(e.clientY-drag.y)*cv.height/box.height/matrix.d;
+    scenes[index].keys=cleanKeys([...other,{...initial,role,at,x,y}]);paint(frame);loadPose();return;
+  }
   const ratio=720/cv.getBoundingClientRect().height;
   for(const [k,pos,base,limit] of [["X",e.clientX-drag.x,drag.ox,600],["Y",e.clientY-drag.y,drag.oy,330]])
     scenes[index][drag.key+k]=Math.round(Math.max(-limit,Math.min(limit,base+pos*ratio)));
@@ -144,4 +162,63 @@ by("recover").onclick=()=>work(async()=>{
   });
   if(!saved)throw Error("No local draft yet.");
   await openProject(saved);message("Draft recovered.");
+});
+
+function keyTime(){
+  const start=times.slice(0,index).reduce((n,t)=>n+t.frames,0);
+  return (frame-start)/Math.max(1,times[index].frames-1);
+}
+function loadPose(){
+  const s=scenes[index],role=by("poseRole").value;
+  const key=poseAt(s.keys,role,keyTime());
+  for(const f of Object.keys(keyBounds))by("pose-"+f).value=Math.round(key?.[f]||0);
+  by("voiceDelay").value=s.voiceDelay||0;
+  by("effectDelay").value=s.effectDelay||0;
+  const buttons=(s.keys||[]).filter(k=>k.role===role).map(k=>{
+    const b=document.createElement("button");
+    b.textContent=Math.round(k.at*100)+"%";
+    b.onclick=()=>{halt();paint(frame+Math.round((k.at-keyTime())*(times[index].frames-1)));loadPose();};
+    return b;
+  });
+  by("keysList").replaceChildren(...buttons);
+}
+for(const [field,max] of Object.entries(keyBounds)){
+  const label=document.createElement("label"),slider=document.createElement("input");
+  label.textContent=({x:"Horizontal",y:"Vertical",lean:"Torso angle",left:"Left wrist height",right:"Right wrist height"})[field];
+  Object.assign(slider,{id:"pose-"+field,type:"range",min:-max,max,value:0});
+  label.append(slider);by("poseFields").append(label);
+}
+by("poseRole").onchange=loadPose;
+by("posePanel").ontoggle=loadPose;
+by("seek").addEventListener("change",loadPose);
+function recordPose(remove){
+  if(busy)return;
+  halt();
+  const s=scenes[index],at=keyTime(),role=by("poseRole").value;
+  if(role==="other"&&s.other==="none")return message("Choose a second actor first.");
+  if(s.setting==="dusk roof")return message("The shadow sequence uses its own choreography.");
+  checkpoint();
+  const keys=(s.keys||[]).filter(k=>k.role!==role||Math.abs(k.at-at)>.51/(times[index].frames-1));
+  if(!remove){
+    const key={role,at};
+    for(const field of Object.keys(keyBounds))key[field]=+by("pose-"+field).value;
+    keys.push(key);
+  }
+  s.keys=cleanKeys(keys);paint(frame);loadPose();
+}
+by("savePose").onclick=()=>recordPose(false);
+by("deletePose").onclick=()=>recordPose(true);
+for(const key of ["voiceDelay","effectDelay"])by(key).onchange=()=>{
+  checkpoint();scenes[index][key]=Math.min(3,Math.max(0,+by(key).value));reset(index);
+};
+by("retake").onclick=()=>work(async()=>{
+  const topic=by("retakeText").value.trim();
+  if(!topic)throw Error("Enter one line for the replacement shot.");
+  const {shots}=await api("auto",{topic,voice:by("voice").value});
+  if(shots.length!==1)throw Error("Use one action. The replacement produced "+shots.length+" shots.");
+  const replacement=direct(shots)[0];
+  checkpoint();
+  scenes[index]=replacement;
+  reset(index);reviewShots();loadPose();
+  message("Rebuilt shot "+(index+1)+". Check continuity or undo.");
 });

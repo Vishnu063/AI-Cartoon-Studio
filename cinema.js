@@ -395,7 +395,7 @@ const props = [
   "bridge",
   "book",
   "ball",
-  "partner ball","desk phone","lead screen","partner screen",
+  "held cup","held hammer","held book","partner ball","desk phone","lead screen","partner screen",
   "watch",
   "phone",
   "photo",
@@ -406,7 +406,7 @@ const props = [
 const fxlist = [
 
   "none",
-  "squelch",
+  "knock","latch","squelch",
   "ring",
   "chime",
   "keys",
@@ -436,6 +436,8 @@ function enrich(s, i) {
   }
   for(const k of ["castX","castY","artX","artY","castScale","objectScale"])if(Number.isFinite(s[k]))base[k]=s[k];
   if(typeof s.overlay==="string")base.overlay=s.overlay;
+  base.keys=cleanKeys(s.keys);
+  for(const key of ["voiceDelay","effectDelay"])base[key]=Math.min(3,Math.max(0,Number(s[key])||0));
   base.afterSign=!!s.afterSign;
   base.door=!!s.door;
   base.setting = String(s.setting || "").slice(0,100);
@@ -559,7 +561,9 @@ function direct(raw) {
     );
   });
 }
+let poseTransforms={};
 function framed(s, k, info, num) {
+  poseTransforms={};
   let tall = cv.height > cv.width,
     w = tall ? 405 : 1280,
     t = k / 30,
@@ -572,7 +576,7 @@ function framed(s, k, info, num) {
       ? (prop === "receiver" ? "lead receiver" : "none") : s.call,
     insert = ["ship","light","chart","needle","scope view", "turn telescope", "incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
   const throwing = duo && ["throw ball","throw back"].includes(s.action);
-  const desk = s.action==="pick up phone" ? deskMotion(u) : s.prop==="desk phone" ? deskMotion(1) : null;
+  const desk = tablePose(s.action,s.prop,u);
   const touching=duo&&["give phone","return phone","handshake","high five","hug"].includes(s.action);
   const screen=["lead screen","partner screen"].includes(prop);
   let angle = duo && (touching || throwing || ["pass","return"].includes(s.action)) ? "two shot" : s.camera;
@@ -763,7 +767,12 @@ function framed(s, k, info, num) {
       if (angle === "reverse") c.scale(-1, 1);
       if (fight) beast(174, 0, t, Math.max(0, cos(t * 6)) ** 9);
       const through=s.action==="enter door";
-      if(through || s.door)pose(duo?-space:0,0,0,()=>doorway(through?u:1));
+      let handle=null;
+      if(s.action==="close door"||s.setting==="entry hall")pose(duo?-space:0,0,0,()=>{
+        const hand=hallDoor(s.action==="close door"?u:1,s.child==="lead");
+        if(s.action==="close door")handle=hand;
+      });
+      else if(through || s.door)pose(duo?-space:0,0,0,()=>doorway(through?u:1));
       function act(side) {
         if (focus && side !== focus && !linked) return;
         let lead = side === 1,
@@ -802,7 +811,10 @@ function framed(s, k, info, num) {
         const walkIn=ease((u-.25)/.65);
         if(entry && u>=.9)a="stand";
         if(entry)x=off-90*(1-walkIn);
-        pose(x, entering ? -66 * (1 - advance) : 0, 0, () => {
+        const key=poseAt(s.keys,lead?"lead":"other",k/Math.max(1,info.frames-1));
+        const free=key&&!linked&&!contact&&!desk&&!handle;
+        if(!linked&&!contact&&!desk&&!handle)poseTransforms[lead?"lead":"other"]=c.getTransform();
+        pose(x+(free?key.x:0), (entering ? -66 * (1 - advance) : 0)+(free?key.y:0), 0, () => {
           if(entry)c.globalAlpha=ease((u-.25)/.09);
           if (entering) c.scale(0.75 + 0.25 * advance, 0.75 + 0.25 * advance);
           if (angle === "over shoulder" && duo && !talk && !tall) {
@@ -828,8 +840,10 @@ function framed(s, k, info, num) {
             s.handsetMotion === "raise" ? 1 - ease(t / 0.58)
               : s.handsetMotion === "lower" ? ease((t - 0.32) / 0.76) : 0,
             moving ? (entry?90*walkIn:entering ? advance*202 : u*distance) / (child?.8:1) : null,
-            desk && lead ? {x:desk.handX,y:desk.handY} : (contact||exchange)?.grip(lead),
-            {desk:lead?desk:null, view:lead?s.view:"front",blend:ease(t/.25),
+            handle && lead ? handle : desk && lead ? {x:desk.handX,y:desk.handY} : (contact||exchange)?.grip(lead),
+            {key,previous:lead && num>0 && scenes[num-1]?.person===who && scenes[num-1].place===s.place
+                ? actions[scenes[num-1].action]?.slice(0,4):null,
+             desk:lead?desk:null, view:lead?s.view:"front",blend:ease(t/.25),
              contact:contact?.amount(lead),
              target:a==="look up"?{x:4,y:-7}:contact?.phone ? {x:6,y:child?-5+11*contact.amount(lead):6} : eyeTarget(lead,exchange,lead?desk:null,held,duo),
              open:talk && info.mouth[k] ? articulatedMouth(info.mouth,k):undefined},

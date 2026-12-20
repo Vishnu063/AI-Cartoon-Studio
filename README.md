@@ -1,4 +1,34 @@
-# AI Cartoon Studio V7.1
+# AI Cartoon Studio V8.7 preview
+
+Choose **V8 · Behind the Door**, **Build storyboard**, then **Play**. For the demo use Kokoro, Rhubarb, Pulse and 1080p. The example in porch.txt uses ordinary English and speaker labels. Edit the story and build again to replace all shots. Save your editable project before rebuilding.
+
+## What's available
+
+| Version | Try it |
+| --- | --- |
+| 8.0 | Use jump with the yellow hoodie for anticipation, flight and landing. Some adjacent poses blend the starting arm positions. |
+| 8.1 | Use pick up or put down with cup, book, hammer or phone. The table and hand share a target during contact. Close door uses a moving knob. |
+| 8.2 | Paste the opening sentence of porch.txt. The planner splits supported actions into shots. Add Dad and Kid lines for the two sides of the call. |
+| 8.3 | Try world house night rain or world entry hall. These procedural sets include moving headlights or rain, lighting and furniture. |
+| 8.4 | Breathing changes with emotion. The yellow hoodie blinks gradually. Install Rhubarb for timed mouth shapes. |
+| 8.5 | Calls can cut between speakers. Try knock or latch as sound cues and hold or dramatic for longer pauses. |
+| 8.6 | Scrub to two points in a shot and save a pose at each. Try different torso angles and wrist heights. In Layers select Lead keyframe or Partner keyframe and drag the preview. Position is shared or locked during interactions. Rebuild this shot replaces one shot from a single script line and can be undone. |
+| 8.7 | Review flags possible sliding, lift, actor overlap, missing mouth timing, limiter hits, late effects and repeated actions. Click a warning to inspect its shot. |
+
+Voice delay extends the shot and shifts mouth timing. Effects delay shifts the effects layer including ambience and trims its tail at the cut. Tracks still share shot boundaries. The key editor interpolates percentages of each shot. One key sets the whole shot. A second key creates motion. The special shadow example uses its own choreography.
+
+These are staged 2D actions with a limited English grammar. Use explicit instructions from STORY-PROMPT.md if inference misses an action. The checks are advisory and cannot certify a render. Full rotation, general collision simulation, arbitrary object manipulation, independent multitrack editing and unrestricted story interpretation remain outside this preview.
+
+Run the new checks from the repository root with Node and the Python dependencies installed.
+
+```sh
+node tests/rig.js
+PYTHONPATH=.:tests python -m unittest auto planner contact beats voices
+# With studio.py running on port 8765 and Chromium installed for Playwright
+python tests/eight.py
+```
+
+## V7.1 phone exchange
 
 Choose **V7.1 · The Last Signal** and **Build storyboard** to try a six-shot phone exchange. Use Kokoro and Pulse for the sample mix. To customize it, edit the loaded story and rebuild. The editor also offers **give phone** (lead to partner), **return phone** (partner to lead), **handshake**, **high five** and **hug**. Set the child field to match the smaller actor.
 

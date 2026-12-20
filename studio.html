@@ -232,7 +232,7 @@
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V7.1</small></h1>
+    <h1>AI Cartoon Studio <small> / V8.7</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><input type="file" id="cutFile" accept="video/mp4" hidden><button id="importCut">Edit MP4</button><button id="open">Open project</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -268,6 +268,7 @@
         <section id="storyBox">
         <select id="mode">
           <option value="auto">Story · paste your script</option>
+          <option value="porch">V8 · Behind the Door</option>
           <option value="signal">V7.1 · The Last Signal</option>
           <option value="shadow">V7 · Three Seconds Ahead</option>
           <option value="rescue">V6.4 · Pick up</option>
@@ -393,9 +394,20 @@ Narrator: His father smiles.</textarea>
           style="display: block; width: 100%; margin-bottom: 10px"
           maxlength="32"
       /></label>
+      <details id="posePanel"><summary>Pose keyframes and sound timing</summary>
+        <p>Pause and scrub to a frame. Adjust a pose and save it. Add another key to animate between them. Linked hands stay locked.</p>
+        <select id="poseRole" aria-label="Actor"><option value="lead">Lead</option><option value="other">Partner</option></select>
+        <div id="poseFields" style="display:grid;gap:6px"></div>
+        <button id="savePose">Save pose</button><button id="deletePose">Delete key</button>
+        <nav id="keysList"></nav>
+        <label>Replace this shot with one script line<textarea id="retakeText" maxlength="540" placeholder="[office | wave | happy] Lead: Hello!"></textarea></label>
+        <button id="retake">Rebuild this shot</button>
+        <label>Voice delay (seconds)<input id="voiceDelay" type="number" min="0" max="3" step=".05"></label>
+        <label>Effects delay (seconds)<input id="effectDelay" type="number" min="0" max="3" step=".05"></label>
+      </details>
       <details id="layerBox"><summary>Layers, motion and AI art</summary>
         <p>Choose a layer and drag in the preview. Linked actions move together.</p>
-        <label>Move<select id="dragMode"><option value="">Off</option><option value="cast">Cast</option><option value="object">Artwork</option></select></label>
+        <label>Move<select id="dragMode"><option value="">Off</option><option value="cast">Cast</option><option value="lead">Lead keyframe</option><option value="other">Partner keyframe</option><option value="object">Artwork</option></select></label>
         <label>Actor size (%)<input id="castScale" type="number" min="40" max="160"></label>
         <label>Object or character overlay (PNG, JPEG, WebP)<input type="file" id="objectFile" accept="image/png,image/jpeg,image/webp"></label>
         <label>Artwork size (%)<input id="objectScale" type="number" min="5" max="180"></label>

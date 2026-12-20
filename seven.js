@@ -149,3 +149,34 @@ function checkSeven(found){
     else owner="";
   });
 }
+
+// Advisory checks use the same normalized key positions as the renderer.
+function reviewMotion(found){
+  scenes.forEach((s,i)=>{
+    const warn=text=>found.push({i,text});
+    const info=times[i], keys=s.keys||[];
+    const pair=["hug","give phone","return phone","pass","return","handshake","high five","help up","throw ball","throw back"].includes(s.action);
+    const locked=pair||s.action==="close door"||tablePose(s.action,s.prop,0)||["lead screen","partner screen"].includes(s.prop);
+    if(locked&&keys.some(k=>k.x||k.y))warn("Position keys are locked during contact.");
+    if(!locked){
+      if(keys.some(k=>Math.abs(k.y)>8))warn("Vertical pose keys may lift feet off the floor.");
+      if(!["walk","run","jump","sprint"].includes(s.action)){
+        for(const role of ["lead","other"]){
+          const xs=keys.filter(k=>k.role===role).map(k=>k.x);
+          if(xs.length && Math.max(...xs)-Math.min(...xs)>15){warn("A stationary pose travels sideways. Check sliding feet.");break;}
+        }
+      }
+      if(s.other!=="none"&&keys.some(k=>{
+        const a=poseAt(keys,"lead",k.at),b=poseAt(keys,"other",k.at);
+        return 390+(b?.x||0)-(a?.x||0)<125;
+      }))warn("The actors may overlap or cross. Check their poses.");
+    }
+    if(s.other==="none"&&s.prop==="partner screen")warn("The phone has no partner to hold it.");
+    if(s.other==="none"&&keys.some(k=>k.role==="other"))warn("Partner keys have no actor.");
+    if(i>=2&&s.action!=="stand"&&s.action!=="talk"&&scenes.slice(i-2,i).every(p=>p.action===s.action))warn("Same movement three times in a row.");
+    if(info.clipped)warn("The mix reached its limiter. Lower the voice, effects or music.");
+    if(info.frames/30<=s.effectDelay && s.effect!=="none")warn("Effects start after the shot ends.");
+    if(info.spoken && s.speaker!=="narrator" && by("voice").value!=="silent" &&
+       (info.mouth.length!==info.frames||!/[A-H]/.test(info.mouth)))warn("Missing or incomplete mouth timing.");
+  });
+}

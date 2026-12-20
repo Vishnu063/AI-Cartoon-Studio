@@ -28,9 +28,17 @@ class VoiceTest(unittest.TestCase):
         self.assertEqual(shapes[2], "E")  # smooth, low-frequency vowel estimate
         self.assertEqual(shapes[3], "X")
 
+    def test_effect_delay(self):
+        empty = np.zeros(48000)
+        s = dict(effect="knock",effectDelay=.35)
+        mixed,_ = audio.arrange(s,empty,0,"Off",True)
+        self.assertEqual(np.max(np.abs(mixed[:16000])),0)
+        self.assertGreater(np.max(np.abs(mixed[18000:])),.01)
+
     def test_roles_and_mix(self):
         roles = ["Narrator", "Parent", "Bright", "Young"]
         shots = [dict(text="Hello", castVoice=role) for role in roles]
+        shots[0]["voiceDelay"]=.5
         tone = np.sin(np.arange(24000) * 0.06) * 0.1
         old = os.getcwd()
         audio.synth.cache_clear()
@@ -43,6 +51,8 @@ class VoiceTest(unittest.TestCase):
                 os.chdir(folder)
                 model.return_value.create.return_value = tone, 24000
                 result = audio.mix(dict(shots=shots, voice="kokoro", score="Off", effects=False))
+                self.assertEqual(result["shots"][0]["frames"]-result["shots"][1]["frames"],15)
+                self.assertEqual(result["shots"][0]["mouth"][:18],"X"*18)
                 self.assertEqual([c.kwargs["voice"] for c in model.return_value.create.call_args_list],
                                  [audio.VOICES[r] for r in roles])
                 with wave.open("track.wav") as f:

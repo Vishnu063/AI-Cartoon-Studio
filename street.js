@@ -291,7 +291,8 @@ function hoodieFace(t,m,v,a,acting) {
   const wide = ["afraid","surprised","shocked"].includes(m);
   const sad = ["worried","afraid","sad"].includes(m);
   const laugh = a === "laugh" || m === "excited";
-  const blink = a === "sleep" || cos(t*2.7+2)>0.993;
+  const eyelid=Math.min(1,Math.max(0,(cos(t*2.7+2)-.951)/.046));
+  const blink = a === "sleep" || eyelid>.92;
   const soften = m==="relieved"?ease(t/.65):0;
   const shock = wide?Math.sin(PI*ease(t/.45)):0;
   const g = c.createRadialGradient(-22,-31,4,0,0,61);
@@ -305,10 +306,13 @@ function hoodieFace(t,m,v,a,acting) {
     if (laugh || blink) {
       pose(x,y,0,()=>path("M-13 3 Q0 -17 13 3",null,white,3.6));
     } else {
+      c.save();
+      c.translate(0,y);c.scale(1,1-.88*eyelid);c.translate(0,-y);
       oval(x,y,13.5,h,white);
       const gaze = acting.target?.x ?? ((m==="confused"?6:wide?-d*4:4)+1.5*sin(t*2));
       oval(x+gaze,y+(acting.target?.y ?? (a==="look up"||m==="confused"?-7:a==="lower head"?7:0)),
            wide?4.6-shock:5.5,wide?7-shock:8,"#161416");
+      c.restore();
       if (tense) pose(x,-21,-d*.4,()=>rect(-16,-8,32,9,1,"#302e2f"));
     }
     pose(x,-32-5*shock+3*soften+(tense?5:m==="confused"?-6*d:sad?-3:0)+sin(t*3),
@@ -321,7 +325,7 @@ function hoodieFace(t,m,v,a,acting) {
     if(v==="G") {rect(-9,-2,18,4,2,white);oval(0,3,6,2,"#e78279");}
     else if(v==="H") {oval(0,0,10,6,white);oval(0,2,7,3,"#e78279");}
     else if (h) oval(0,0,["E","F"].includes(v)?5:11,h,white);
-    else if (h===0) line(-8,0,8,0,3,white);
+    else if (h===0 && !sad && !wide) line(-8,0,8,0,3,white);
     else if (laugh) path("M-14 -4 H14 Q11 12 0 12 Q-11 12 -14 -4",white,null);
     else if (wide) oval(0,0,6,8,white);
     else if (sad || m==="confused" || m==="angry") path("M-9 3 Q0 -6 10 2",null,white,3);
@@ -335,7 +339,11 @@ function hoodieBody(t,swing,view) {
   path("M-35 -81 Q-25 -95 0 -83 Q25 -95 35 -81 L38 -7 Q39 5 0 1 Q-40 5 -38 -7Z","#ffce18",null);
   if(view==="back")return;
   path("M-16 -36 H20 L27 -16 Q26 -10 0 -10 Q-24 -10 -22 -16Z","#eab916",null);
-  for (const x of [-6,8]) line(x,-81,x+1+sin(4*t)-6*swing,-57+Math.abs(swing)*3,3.6,paper);
+  for (const x of [-6,8]){
+    const sway=sin(4*t+x*.06)-7*swing;
+    line(x,-81,x+.32*sway,-69,3.6,paper);
+    line(x+.32*sway,-69,x+1+sway,-57+Math.abs(swing)*3,3.6,paper);
+  }
   shape([14,-62,21,-62,24,-70,27,-62,33,-62,30,-56,17,-56],"#168991",null);
   shape([21,-62,24,-70,24,-60],"#0d6674",null);
 }

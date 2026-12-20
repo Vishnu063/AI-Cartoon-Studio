@@ -216,6 +216,8 @@ function paint(f) {
     index = j;
     focusShot();
   }
+
+  if(typeof loadPose==="function" && by("posePanel").open && !playing && !busy && !drag)loadPose();
   if (v3) framed(scenes[j], k, times[j], j);
   else shot(scenes[j], k, times[j]);
   by("seek").value = frame;
@@ -344,6 +346,7 @@ function parse(text, script) {
   return result;
 }
 const hints = {
+  porch: "A run home, a call and a knock at the door.",
   signal: "A child and a parent share a phone at a rainy bus stop.",
   shadow: "An evening rooftop mystery with a moving shadow and a falling sign.",
   rescue: "A phone pickup, call and two-way throw with the yellow hoodie lead.",
@@ -366,8 +369,9 @@ async function plan() {
   let m = by("mode").value,
     topic = by("idea").value.trim(),
     arr;
+  const porchExample=m==="porch";
   const signalExample = m === "signal";
-  if (m === "signal" || m === "shadow" || m === "rescue" || m === "voyage" || m === "relay") {
+  if (porchExample || m === "signal" || m === "shadow" || m === "rescue" || m === "voyage" || m === "relay") {
     topic = by("idea").value = await (await fetch("/"+m+".txt")).text();
     by("mode").value = m = "auto";
     by("mode").onchange();
@@ -388,7 +392,7 @@ async function plan() {
       worldArt.set("dusk roof",await decodeWorld("data:image/webp;base64,"+art.trim()));
     }
     by("source").textContent = result.source + " · " + arr.length + " shots";
-    by("title").value = signalExample ? "The Last Signal" : arr[0].setting==="dusk roof"?"Three Seconds Ahead":arr[0].text.slice(0,90);
+    by("title").value = porchExample ? "Behind the Door" : signalExample ? "The Last Signal" : arr[0].setting==="dusk roof"?"Three Seconds Ahead":arr[0].text.slice(0,90);
   } else if (m === "film") {
     arr = (await (await fetch("/one-call.json")).json()).map(enrich);
     by("title").value = "What if you could call the past?";
@@ -471,7 +475,7 @@ function reviewShots() {
     if ((s.speaker === "other" || s.call?.startsWith("other ")) && s.other === "none")
       issue("Select a second actor.");
     if (["pass","return","throw ball","throw back","give phone","return phone","handshake","high five","hug"].includes(s.action) && s.other === "none")
-      issue("Select a second actor for the ball exchange.");
+      issue("Select a second actor for this interaction.");
     if (s.person === s.other) issue("Both roles use the same character.");
     if (s.call?.startsWith("lead ") && ["book", "phone", "photo", "ball", "sword"].includes(s.prop))
       issue("The phone and prop need the same hand.");
@@ -484,6 +488,7 @@ function reviewShots() {
       issue("Check the landline location after this cut.");
   });
   checkSeven(found);
+  reviewMotion(found);
   if (!found.length) area.textContent = "No rule-based conflicts found. Check motion and framing visually.";
   for (const {i, text} of found) {
     const b = document.createElement("button");

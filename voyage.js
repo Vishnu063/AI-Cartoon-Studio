@@ -160,6 +160,7 @@ function worldSet(description,t,u,track) {
   rect(-400,498,2100,530,0,grad(498,260,...(snow?["#f3fcff","#91afce"]:sand?["#ffcc79","#bc633e"]:city?["#74789a","#373751"]:["#70aa75","#275668"])));
   for(let i=0;i<110;i++)oval(r(i)*1900-300,507+r(i+100)*220,3+r(i+200)*23,2,"#16265030");
   if(dark)rect(-400,490,2100,600,0,"#11163970");
+  if(has(/house/))nightHouse(t,u);
   if(has(/bus stop|bus shelter/)){
     // Lit glass panels, route marker, shelter and wet pavement.
     rect(-380,486,2100,320,0,grad(486,245,"#536482","#151d38"));
@@ -215,8 +216,52 @@ async function decodeWorld(src) {
 }
 function drawWorld(s,t,u,track) {
   const image=worldArt.get(s.setting);
+  if (!image && s.setting==="entry hall")return hallInterior(t);
   if (!image) return worldSet(s.setting || "forest",t,u,track);
   const scale=Math.max(1280/image.width,720/image.height)*1.02;
   const w=image.width*scale,h=image.height*scale;
   c.drawImage(image,(1280-w)/2,(720-h)/2,w,h);
+}
+
+function nightHouse(t,u){
+  // Exterior facade and porch in front of the distant skyline.
+  rect(722,185,580,322,4,"#433952");
+  for(let i=0;i<15;i++)rect(722,202+20*i,580,3,0,"#2b283e");
+  shape([654,208,962,28,1376,208],"#1b1936",N,6);
+  shape([720,186,968,51,1283,186],"#644055",null);
+  for(const x of [758,1092]){
+    rect(x,267,118,122,4,"#241d35");
+    for(let j=0;j<4;j++)rect(x+8+53*(j%2),275+55*Math.floor(j/2),48,50,2,"#ffcb83");
+    halo(x+52,325,94,"#ffc165");
+  }
+  rect(901,232,157,270,3,"#171629");rect(915,244,127,252,2,"#a94e39");
+  rect(930,263,96,84,5,"#fbcf94");dot(1024,386,7,G);
+  for(let i=0;i<3;i++)rect(887-i*12,483+i*11,184+i*24,12,2,i%2?"#5b5062":"#827082");
+  rect(-420,515,2150,400,0,grad(515,180,"#38384d","#11172c"));
+  for(let i=0;i<90;i++)oval(964+310*(rand(i)-.5)+5*sin(t+i),520+i*2,10+rand(i+75)*48,1,"#ffcb8035");
+  // Passing headlights and road spray.
+  const x=-380+2050*u;
+  rect(x-240,427,227,66,16,"#27253e");
+  rect(x-200,402,136,49,18,"#363b59");
+  for(const d of [-196,-62])dot(x+d,488,23,N);
+  dot(x-20,455,9,W);halo(x-20,455,80,"#fff0ac");
+}
+function hallInterior(t){
+  rect(-500,-400,2300,1500,0,grad(0,520,"#1d2243","#554563"));
+  for(let i=-4;i<18;i++)rect(i*94,0,3,509,1,"#ffffff0a");
+  rect(-410,476,2200,32,0,"#231f39");
+  rect(-410,506,2200,470,0,grad(506,280,"#9e695c","#342539"));
+  for(let i=-8;i<=8;i++)line(640+i*86,506,640+i*164,820,2,"#20172e60");
+  oval(641,562,379,66,"#683851");oval(641,562,354,57,"#a0525d");
+  rect(133,105,265,302,6,"#141a35");
+  for(let j=0;j<4;j++)rect(145+j%2*126,117+141*Math.floor(j/2),115,136,2,"#354773");
+  for(let i=0;i<42;i++){
+    const y=122+(rand(i)*260+t*72)%260,x=154+rand(i+41)*217;
+    line(x,y,x-2,y+10,2,"#cedeec66");
+  }
+  rect(928,331,240,182,6,"#301f36");
+  for(let i=0;i<3;i++){rect(937,342+54*i,222,45,3,"#814851");dot(1048,365+54*i,5,G);}
+  line(1039,224,1039,329,10,G);
+  shape([984,171,1094,171,1120,259,958,259],"#ffd283",null);
+  halo(1039,245,229,"#ffaf5a");
 }

@@ -118,6 +118,14 @@ shadow dodge|-42 4 42 4 0
 shadow pair|-42 4 42 4 0
 warning|-42 4 42 4 0
 sigh|-42 4 42 4 0
+pick up cup|-42 -15 76 -68 0
+put down cup|-42 -15 76 -68 0
+pick up hammer|-42 -15 76 -68 0
+put down hammer|-42 -15 76 -68 0
+pick up book|-42 -15 76 -68 0
+put down book|-42 -15 76 -68 0
+put down phone|-42 -15 76 -68 0
+close door|-42 -15 76 -68 0
 pick up phone|-42 -15 76 -68 0
 throw ball|-38 -7 82 -80 6
 throw back|-38 -7 82 -80 6
@@ -335,8 +343,10 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   let beat = sin(t * (speed === 4 ? 13 : 7)),
     step = speed ? beat : 0,
     hop = dip < 0 ? dip * Math.abs(sin(PI * u)) : dip;
+  const leap = a==="jump" && hoodie && !acting.shadow ? jumpPose(u) : null;
   if (a === "jump") hop = -87 * 4 * u * (1 - u);
   let lift = hop - (speed ? 9 * Math.abs(step) : 2 * sin(t * 3));
+  if(leap){speed=0;step=0;lift=leap.lift;hop=leap.feet;lean+=lift*.45;}
   if (moving) lift = (running ? 9 : 4) * cos(4 * PI * cycle) - (running ? 5 : 0);
   const sitting=a==="sit";
   if(sitting){
@@ -356,6 +366,10 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   if(moving){
     lean += (running?9:3)+2*sin(4*PI*cycle);
     lift += 1.6*sin(4*PI*cycle);
+  }
+  if(!moving&&!leap&&!sitting&&!speed){
+    const breath=(scared?2.3:1.25)*sin(t*(scared?6.2:2.4));
+    lift+=breath;lean+=.4*breath;
   }
   if(acting.contact)lean=5*acting.contact;
   if(acting.desk) {lean=13*acting.desk.bend;lift+=13*acting.desk.bend;}
@@ -409,6 +423,10 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
       kx=knee.x;ky=knee.y;
       if(sitting)kx=knee.x;
       else if(!moving&&!speed)kx=(x+d*17)/2+Math.max(0,lift)*.8;
+      if(!acting.shadow){
+        line(d*17,0,kx,ky,21,"#827481");
+        line(kx,ky,x,y-11,19,"#827481");
+      }
       line(d*17,0,kx,ky,18,spec.p[0]);
       line(kx,ky,x,y-11,16,spec.p[0]);
       pose(x,y,tilt,()=>{
@@ -437,6 +455,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   const gesture = sin(PI*u)**2;
   if (studying) lean += 8*gesture;
   if (a === "talk") {rx += 14*gesture; ry -= 18*gesture + 6*sin(7*t);}
+  lean+=acting.key?.lean||0;
   const torso = ((lean + sin(t * 3) * (acting.desk?1:3)) * PI) / 180;
   c.rotate(torso);
   if (!id)
@@ -497,6 +516,11 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     const [x,y]=gestureMotion(gestureSpec,u);
     if(gestureSpec.hand<0){lx=x;ly=y;}else{rx=x;ry=y;}
   }
+  if(acting.previous && !grip && !held && !moving && !acting.shadow){
+    [lx,ly,rx,ry]=blendPose(acting.previous,[lx,ly,rx,ry],acting.blend);
+  }
+  ly-=acting.key?.left||0;
+  ry-=acting.key?.right||0;
   function arm(d, x, y) {
     let sx = 31 * d,
       sy = -72,

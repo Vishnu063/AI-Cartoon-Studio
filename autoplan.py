@@ -62,7 +62,7 @@ def stage(topic):
             if not line:
                 continue
         lines = [line] if LABEL.match(line) else re.split(r"(?<=[.!?])\s+", line)
-        for part in lines:
+        for part in (piece for line_part in lines for piece in ([line_part] if pending else split_beats(line_part))):
             parts.append((pending, part))
             pending = ""
     if pending:
@@ -158,6 +158,7 @@ def plan(data):
     if not topic or len(topic) > 80000:
         raise ValueError("Enter a prompt of 1 to 80,000 characters.")
     shots = sequence(topic) if re.search(r"\[[^]\n]*\|", topic) else stage(topic)
+    shots = direct_objects(shots, bool(re.search(r"\[[^]\n]*\|",topic)))
     if not 1 <= len(shots) <= 400:
         raise ValueError("Use 1 to 400 shots.")
     return dict(source="Pasted story", shots=shots)
@@ -170,6 +171,7 @@ def sequence(topic):
     moves = "stand talk run walk point wave nod jump smile cheer pass return".split()
     moves.extend(["sit","enter door","pick up phone","throw ball","throw back"])
     shadow_actions = ["shadow wave","shadow dodge","dodge","shadow pair","warning","sigh"]
+    moves.extend(sorted(TABLE)+["close door"])
     moves.extend(CONTACT)
     moves.extend(shadow_actions+["look up"])
     moves.extend(f"{hand} {kind} {direction}" for hand in ("left","right")
@@ -205,7 +207,7 @@ def sequence(topic):
         if setting=="dusk roof" and (who=="other" or action not in shadow_actions+["wave","look up","stand","talk"]):
             raise ValueError(f"Line {i}: use a solo shadow beat on the dusk roof.")
         exchange = action in CONTACT or action in ("pass","return","throw ball","throw back")
-        if (exchange or action in ("pick up phone","enter door")) and who != "narrator":
+        if (exchange or action in TABLE or action in ("pick up phone","enter door")) and who != "narrator":
             raise ValueError(f"Line {i}: use Narrator for this action.")
         if action in details and who != "narrator" or action in tools and who == "other":
             raise ValueError(f"Line {i}: use Narrator for inserts and Lead or Narrator for tools.")
@@ -307,4 +309,81 @@ def shared_actions(rows):
             row.update(v5=True, other="Orange hat", camera=camera, prop=owner+" screen", call="none")
             if row["speaker"] != "other" and row.get("reaction","curious")=="curious":
                 row["reaction"] = "worried" if row["mood"] in ("worried","afraid","shocked") else "serious"
+    return rows
+
+TABLE = {f"{verb} {item}" for item in ("cup","book","hammer","phone") for verb in ("pick up","put down")}
+
+
+def split_beats(text):
+    """Split only action boundaries in unlabelled narration, preserving all words."""
+    if LABEL.match(text):
+        return [text]
+    return re.split(
+        r"(?i)(?<=,)\s+(?=(?:and |then )?(?:picks? up|puts? down|closes?|calls?)\b)|(?<!,)\s+(?=and (?:picks? up|puts? down|closes?|calls?)\b)",text)
+
+
+def direct_objects(rows, directed=False):
+    held = room = None
+    fear = False
+    remote = hall = False
+    for row in rows:
+        words = (row.get("direction") or (row["text"] if row["speaker"]=="narrator" else "")).lower()
+        place = row["place"],row.get("setting","")
+        if place != room:
+            held = None
+            room = place
+        if re.search(r"\b(frightened|terrified|scared|panicked)\b", words):
+            fear = True
+        if re.search(r"\b(safe|relieved|smiles?)\b",words):
+            fear = False
+        a = row["action"]
+        obj = re.search(r"\b(picks? up|puts? down) (?:a |the |her |his |my |their )?(cup|book|hammer|phone)\b",words)
+        if directed:
+            words = ""
+        if remote and (row["speaker"]=="narrator" or re.search(r"hangs? up|disconnects?",words)):
+            remote=False
+        if obj and not directed:
+            a = ("pick up " if obj[1].startswith("pick") else "put down ")+obj[2]
+        elif re.search(r"\bcloses? (?:the |a |his |her )?door\b",words):
+            a="close door"
+        elif a in ("run","sprint","walk") and re.search(r"\b(?:house|home)\b",words):
+            row.update(v5=True,place="world",setting="house night rain" if "rain" in words else "house night",camera="track",effect="footsteps")
+        elif re.search(r"\bcalls? (?:his |her |their |my )?(?:father|dad)\b",words):
+            a="call"
+        elif remote and not directed and row["speaker"]=="lead":
+            row.update(v5=True,other=None,call="lead mobile",prop="desk phone" if desk_call else "none",
+                       action="stand",camera="lead close",delivery="urgent" if fear else "natural",
+                       pause="hold" if "?" in row["text"] else "normal",
+                       effect="knock" if "knock" in row["text"].lower() else "none")
+        elif remote and not directed and row["speaker"]=="other":
+            row.update(v5=True,place="office",other="Orange hat",call="other mobile",camera="partner close",handsetMotion="raise" if not answered else "hold",reply="listen",
+                       reaction="worried",delivery="gentle",pause="dramatic" if answered else "normal")
+            answered=True
+            held=None
+            continue
+        if a in TABLE:
+            kind=a.split()[-1]
+            if held and held!=kind:
+                raise ValueError(f"Put down the {held} before handling the {kind}.")
+            held=kind if a.startswith("pick") else None
+            row.update(v5=True,action=a,prop="none",call="none",camera="push",effect="ring" if a=="pick up phone" else "none")
+        elif a=="close door":
+            hall = not directed and row["place"]=="home"
+            row.update(v5=True,action=a,camera="wide",effect="latch")
+        elif a=="call":
+            row.update(v5=True,action="stand",call="lead mobile",prop="desk phone" if held=="phone" or row.get("prop")=="desk phone" else "none",camera="lead close")
+            desk_call=row["prop"]=="desk phone"
+            answered=False
+            remote=True
+            held=None
+        elif a in CONTACT or row.get("prop","none")!="none" or a in ("run","walk","enter door","throw ball","throw back","pass","return"):
+            held=None
+        elif held:
+            row.update(v5=True,prop="desk phone" if held=="phone" else "held "+held,camera="push")
+        if hall and row["place"]=="home":
+            row.update(v5=True,place="world",setting="entry hall")
+        elif row["place"]!="home":
+            hall=False
+        if fear and row.get("v5") and row.get("mood")=="curious":
+            row.update(mood="afraid",delivery="urgent")
     return rows
