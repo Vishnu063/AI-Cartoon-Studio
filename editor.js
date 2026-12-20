@@ -71,6 +71,8 @@ if (v3) {
   );
   for (const v of people) by("leadCast").add(new Option(v, v));
   by("leadCast").value = "Yellow hoodie";
+  by("leadCast").addEventListener("change",()=>castPortrait("leadCast"));
+  castPortrait("leadCast");
   for (const voice of casting) by("narration").add(new Option(voice,voice));
   try {
     const voice = localStorage.getItem("studio-narration");
@@ -143,6 +145,35 @@ async function work(fn) {
     delete document.body.dataset.busy;
   }
 }
+// Draw from the actual rig, independently of the movie and its camera.
+function castPortrait(id) {
+  const field = by(id), name = field.value;
+  let photo = by(id+"Photo");
+  if (!photo) {
+    photo = document.createElement("canvas");
+    photo.id = id+"Photo";
+    photo.width = 300;
+    photo.height = 360;
+    photo.style.cssText="width:112px;height:134px;margin:8px auto;max-width:100%;background:#fff4df";
+    photo.setAttribute("role","img");
+    field.after(photo);
+  }
+  photo.style.display = people.includes(name) ? "block" : "none";
+  if (!people.includes(name) || photo.dataset.name === name) return;
+  const old = c;
+  try {
+    c = photo.getContext("2d");
+    c.clearRect(0,0,300,360);
+    oval(150,333,90,8,"#33221526");
+    pose(150,323,0,()=>{
+      c.scale(.74,.74);
+      actor(people.indexOf(name),"stand",.32,.4,"happy","X");
+    });
+    photo.dataset.name = name;
+    photo.setAttribute("aria-label",name+" character preview");
+  } finally { c = old; }
+}
+
 function options() {
   Object.entries(choices).forEach(([k, values], i) => {
     if(k==="artMove")return;
@@ -164,7 +195,7 @@ function options() {
         reset(index);
         return;
       }
-      if (v3) by("issues").replaceChildren();
+      if (v3) { by("issues").replaceChildren(); castPortrait("other"); }
       if (k === "action" || k === "person") rail();
       paint(frame);
     };
@@ -194,6 +225,7 @@ function focusShot() {
     by("lineAudio").hidden = true;
   }
   for (let k in choices) by(k).value = s[k];
+  if(v3) ["person","other","leadCast"].forEach(castPortrait);
   if(v3 && typeof refreshTracks==="function")refreshTracks();
   let rail = by("rail");
   [...rail.children].forEach((el, i) =>
@@ -347,6 +379,7 @@ function parse(text, script) {
   return result;
 }
 const hints = {
+  frozen:"A stopped city, a running shot and a watch button. Uses the selected lead.",
   chase: "An impossible race against the clock.",
   future: "Three characters, one impossible countdown.",
   porch: "A run home, a call and a knock at the door.",
@@ -372,11 +405,12 @@ async function plan() {
   let m = by("mode").value,
     topic = by("idea").value.trim(),
     arr;
+  const frozenExample=m==="frozen";
   const race=m==="chase";
   const futureExample=m==="future";
   const porchExample=m==="porch";
   const signalExample = m === "signal";
-  if (race || futureExample || porchExample || m === "signal" || m === "shadow" || m === "rescue" || m === "voyage" || m === "relay") {
+  if (frozenExample || race || futureExample || porchExample || m === "signal" || m === "shadow" || m === "rescue" || m === "voyage" || m === "relay") {
     topic = by("idea").value = await (await fetch("/"+m+".txt")).text();
     by("mode").value = m = "auto";
     by("mode").onchange();
@@ -397,7 +431,7 @@ async function plan() {
       worldArt.set("dusk roof",await decodeWorld("data:image/webp;base64,"+art.trim()));
     }
     by("source").textContent = result.source + " · " + arr.length + " shots";
-    by("title").value = race ? "The Last Second" : futureExample ? "Three Seconds Too Late" : porchExample ? "Behind the Door" : signalExample ? "The Last Signal" : arr[0].setting==="dusk roof"?"Three Seconds Ahead":arr[0].text.slice(0,90);
+    by("title").value = frozenExample ? "Six Fifteen" : race ? "The Last Second" : futureExample ? "Three Seconds Too Late" : porchExample ? "Behind the Door" : signalExample ? "The Last Signal" : arr[0].setting==="dusk roof"?"Three Seconds Ahead":arr[0].text.slice(0,90);
   } else if (m === "film") {
     arr = (await (await fetch("/one-call.json")).json()).map(enrich);
     by("title").value = "What if you could call the past?";
@@ -406,11 +440,17 @@ async function plan() {
   else arr = parse(topic, m === "script");
   if (!arr.length || arr.length > 400)
     throw Error("Choose between 1 and 400 shots.");
-  scenes = v3 && m !== "film" ? direct(arr) : arr;
+  const next = v3 && m !== "film" ? direct(arr) : arr;
+  if (v3 && m === "auto") {
+    next.forEach((s,i)=>{s.direction=arr[i].direction||"";});
+    planVisuals(next,arr);
+    if(by("directorMode").value!=="builtin")await localDirection(next);
+  }
+  scenes=next;
   if (v3 && m === "auto" && casting.includes(by("narration").value))
     for (const s of scenes) if (s.speaker === "narrator") s.castVoice=by("narration").value;
   reset();
-  if(v3) showScript(false);
+  if(v3) {showScript(false);reviewShots();}
   message(arr.length + " shots ready · Play to time narration.");
 }
 async function prepare() {
@@ -476,6 +516,7 @@ function reviewShots() {
   const found = [];
   scenes.forEach((s, i) => {
     const issue = text => found.push({ i, text });
+    visualReview(s,issue);
     if (!s.text.trim()) issue("Add a spoken line.");
     if ((s.speaker === "other" || s.call?.startsWith("other ")) && s.other === "none")
       issue("Select a second actor.");
@@ -521,8 +562,14 @@ if (v3) {
 }
 let lastMovie=null, exportedTimeline=null;
 async function render() {
-  await prepare();
   if (v3) reviewShots();
+  await prepare();
+  if(v3 && by("directorMode").value==="vision"){
+    await inspectFrames();
+    if(scenes.some(s=>s.frameIssue) && !confirm("Frame review found possible mismatches. Export anyway? Cancel to review the flagged shots.")){
+      message("Review flagged shots before exporting.");return;
+    }
+  }
   let fps = +by("fps").value;
   await api("begin", fps);
   let batch = [], bytes = 0,
@@ -640,6 +687,7 @@ function projectData(){return {
           scenes,
           ...(v3
             ? {
+                directorMode:by("directorMode").value,
                 score: by("score").value,
                 effects: by("effects").checked,
                 title: by("title").value, script:by("idea").value, lead:by("leadCast").value,
@@ -675,6 +723,7 @@ async function openProject(v){
     }
     scenes = v.scenes.map(v3 ? enrich : scene);
     if (v3) {
+      by("directorMode").value=["local","vision"].includes(v.directorMode)?v.directorMode:"builtin";
       if(typeof v.script==="string")by("idea").value=v.script;
       if(people.includes(v.lead))by("leadCast").value=v.lead;
       showScript(false);

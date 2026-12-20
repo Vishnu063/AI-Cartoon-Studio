@@ -380,7 +380,7 @@ const angles = [
   "partner close",
 ];
 const props = [
-  "none",
+  "none", "watch press","watch face","watch light","detail traffic","detail flock","detail drops","detail clock",
   "radio", "compass", "needle", "chart", "ship", "light",
   "receiver",
   "telescope",
@@ -440,6 +440,7 @@ function enrich(s, i) {
   for(const key of ["voiceDelay","effectDelay"])base[key]=Math.min(3,Math.max(0,Number(s[key])||0));
   base.afterSign=!!s.afterSign;
   base.door=!!s.door;
+  for(const key of ["direction","visualNote","artPrompt"])base[key]=typeof s[key]==="string"?s[key].slice(0,700):"";
   base.setting = String(s.setting || "").slice(0,100);
   base.card = String(s.card || "").slice(0, 32);
   return base;
@@ -576,7 +577,7 @@ function framed(s, k, info, num) {
     prop = s.prop,
     call = !s.call || s.call === "auto"
       ? (prop === "receiver" ? "lead receiver" : "none") : s.call,
-    insert = ["ship","light","chart","needle","scope view", "turn telescope", "incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
+    insert = (avenue(s)&&prop.startsWith("detail ")) || ["watch face","watch light","watch press","ship","light","chart","needle","scope view", "turn telescope", "incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
   if(s.action==="trio")duo=true;
   const throwing = duo && ["throw ball","throw back"].includes(s.action);
   const desk = tablePose(s.action,s.prop,u);
@@ -690,7 +691,11 @@ function framed(s, k, info, num) {
   }else{
   c.scale(z, z);
   c.translate(-640 + dx, -360 + dy);
-  if (["ship","light","chart","needle"].includes(prop)) voyageInsert(prop,t,u,tall);
+  const streetRun=avenue(s) && !duo && angle==="track" && ["run","walk","sprint"].includes(s.action)
+    ? avenueMotion(s,t,u,tall,(tall?.89:1.18)*(s.castScale||100)/100,info.frames/30) : null;
+  if(["watch press","watch face","watch light"].includes(prop)) watchInsert(s,u,tall);
+  else if(avenue(s)&&(!insert||prop.startsWith("detail "))) avenueSet(s,t,u,tall,streetRun?.scroll||0);
+  else if (["ship","light","chart","needle"].includes(prop)) voyageInsert(prop,t,u,tall);
   else if (s.place === "world") drawWorld(s, t,u,angle==="track");
   else if (["deck","reef","beacon","island","cabin"].includes(s.place)) voyageSet(s.place,t,u);
   else if (prop === "scope view") {
@@ -815,6 +820,7 @@ function framed(s, k, info, num) {
         const advance = 1 - (1 - Math.min(1, u / 0.96)) ** 1.32;
         let x = entering ? off - 202 * (1 - advance)
           : side * (off + (u - (duo ? 1 : 0.5)) * distance);
+        if(streetRun)x=streetRun.x;
         const walkIn=ease((u-.25)/.65);
         if(entry && u>=.9)a="stand";
         if(entry)x=off-90*(1-walkIn);
@@ -846,7 +852,7 @@ function framed(s, k, info, num) {
             held,
             s.handsetMotion === "raise" ? 1 - ease(t / 0.58)
               : s.handsetMotion === "lower" ? ease((t - 0.32) / 0.76) : 0,
-            moving ? (entry?90*walkIn:entering ? advance*202 : u*distance) / (child?.8:1) : null,
+            moving ? (entry?90*walkIn:entering ? advance*202 : streetRun?.travel ?? u*distance) / (child?.8:1) : null,
             handle && lead ? handle : desk && lead ? {x:desk.handX,y:desk.handY} : (contact||exchange)?.grip(lead),
             {key,idle:s.idle,previous:lead && num>0 && scenes[num-1]?.person===who && scenes[num-1].place===s.place
                 ? actions[scenes[num-1].action]?.slice(0,4):null,
