@@ -409,16 +409,19 @@ def direct_objects(rows, directed=False):
 
 
 SCENE_HEADER = re.compile(r"^scene\s+(\d+)\b\s*[:—–-]?\s*(.*)$", re.I)
-FIELD = re.compile(r"^(narration|voice[ -]?over|action|environment|camera|sound|end[ -]screen text|call to action|cta)\s*:\s*(.*)$", re.I)
+FIELD = re.compile(r"^(narration|voice[ -]?over|actions?|environment|camera|sound(?: effects?)?|end[ -]screen text|call to action|cta)\s*:\s*(.*)$", re.I)
 STAMP = r"(?:\d+:)?\d+(?:\.\d+)?"
 SPAN = re.compile(r"[\[(]?("+STAMP+r")\s*(?:s|secs?|seconds?)?\s*[-–—]\s*("+STAMP+r")\s*(?:s|secs?|seconds?)?\s*[\])]?\s*$", re.I)
 
 
 def scene_blocks(topic):
     """One voice clip per scene. Preserve unspoken directions for the renderer."""
-    lines = [re.sub(r"^\s*(?:#+\s*|[-•]\s+)?", "", line.replace("**", "").replace("\xa0"," ")).strip()
+    lines = [re.sub(r"^\s*(?:#+\s*|[-•]\s+)?", "", line.replace("**", "").replace("__","").replace("\xa0"," ")).strip()
              for line in topic.splitlines()]
-    if not any(SCENE_HEADER.match(x) for x in lines) or not any(FIELD.match(x) for x in lines):
+    headed = any(SCENE_HEADER.match(x) for x in lines)
+    if not any(FIELD.match(x) for x in lines):
+        return None
+    if not headed and not any(re.match(r"^(narration|voice[ -]?over)\s*:", x, re.I) for x in lines):
         return None
     rows, current, key = [], None, None
     last_end = 0
@@ -443,11 +446,15 @@ def scene_blocks(topic):
             key = None
             continue
         label = FIELD.match(line)
+        if not headed and label and (current is None or
+                ("narration" in current and re.match(r"narration|voice",label[1],re.I))):
+            current = dict(number=str(len(rows)+1), title="")
+            rows.append(current)
         if current is None:
             continue
         if label:
             key = re.sub(r"[- ]", "", label[1].lower())
-            key = {"voiceover":"narration","calltoaction":"cta","endscreentext":"end"}.get(key,key)
+            key = {"actions":"action","soundeffects":"sound","soundeffect":"sound","voiceover":"narration","calltoaction":"cta","endscreentext":"end"}.get(key,key)
             line = label[2]
         elif re.match(r"^[A-Za-z -]{1,30}:",line):
             raise ValueError(f"Scene {current['number']}: unknown field {line.split(':')[0]}. Check the dashboard format.")
