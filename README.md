@@ -1,4 +1,4 @@
-# AI Cartoon Studio V10.1
+# AI Cartoon Studio V10.2
 
 Run `bash start.command`. Choose a lead to preview the actual rig. The shot editor shows the main and second actor separately. Named roles in scripted templates can override the lead. Select **V10 · Six Fifteen** and **Build storyboard** for the frozen street demo, or use **Story · paste your script**. Write natural narration, with optional unspoken directions in brackets.
 
@@ -6,6 +6,26 @@ Run `bash start.command`. Choose a lead to preview the actual rig. The shot edit
 [A glass observatory on Mars, two blue moons outside] I was alone.
 [I wave at the window] Then someone waved back.
 ```
+
+## Five-field story input
+
+Use Story mode for any genre. Numbered headings are optional. Without headings, start each scene with Narration on a new line. Use one location per scene and put the camera moves in the same order as the actions.
+
+```text
+Narration: Nobody could hear us.
+Action: The rescuer waves, then runs, then jumps.
+Environment: Pine forest in the rain
+Camera: Wide, tracking, close-up
+Sound: Rain, footsteps and thunder
+
+Narration: Another message arrived.
+Action: She sits then picks up the phone.
+Environment: Office
+Camera: Wide then push in
+Sound: Keyboard and ringing
+```
+
+The built-in planner matches known words, can layer multiple sound effects, and shows the selected cuts, location and audio under the storyboard. Check warnings and previews. It cannot identify every missing detail. The optional local director receives all five fields and can suggest a sequence of supported actions and camera moves. Generated background elements remain static. Run `python tests/general.py` with the studio running for examples and tests using simulated AI responses.
 
 ## Structured scene scripts
 

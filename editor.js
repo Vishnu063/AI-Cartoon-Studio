@@ -220,7 +220,7 @@ function focusShot() {
     by("sceneNotes").hidden=!s.brief;
     if(s.brief){
       const b=s.brief;
-      by("sceneInfo").textContent="Scene "+b.number+" · "+b.title+" · "+(b.duration?b.duration+"s target":"voice timing")+"\n"+s.direction+"\n"+b.cuts.map(q=>q.prop||q.action).join(" → ");
+      by("sceneInfo").textContent="Scene "+b.number+" · "+b.title+" · "+(b.duration?b.duration+"s target":"voice timing")+"\n"+s.direction+"\n"+b.cuts.map(q=>(q.prop||q.action)+" ("+(q.camera||s.camera)+")").join(" → ")+"\nSet: "+(s.setting||s.place)+" · Audio: "+[s.effect,...(b.effects||[]),s.ambience].join(", ");
       by("manualScene").checked=!!b.manual;
     }
   }

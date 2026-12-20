@@ -43,6 +43,11 @@ def direct(data):
     "camera":"...","effect":"...","ambience":"...","mood":"...","prop":"...","view":"...",
     "reply":"...","reaction":"...","missing":"..."}]} with exactly the supplied ids, in order.
     Use the allowed exact values, omit unchanged fields. Honor visual directions before dialogue.
+    When fields are present treat them separately. Narration is voice only. Use environment for
+    scenery, sound for effects and ambience, action for movement, and camera for framing.
+    For each such scene also return a cuts array in requested order, for example
+    "cuts":[{"action":"jump","camera":"wide"},{"action":"wave","camera":"push"}].
+    Use only allowed values for action, camera and optional prop, mood and view. Maximum 32 cuts.
     Choose gestures and props that depict the line. Use a paired action only for two actors.
     Show important details with a close-up, track movement, establish new locations wide.
     Background is an English image prompt for empty scenery including all requested static objects,

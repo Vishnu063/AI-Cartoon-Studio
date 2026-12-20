@@ -194,37 +194,48 @@ def arrange(s, voice, index, music, fx):
         for at in (.08,.41,.6):
             tone(at,2340,.016,.09)
             tone(at+.06,2790,.015,.14)
-    if effect == "knock":
-        for at in (.03,.24,.5):
-            rush(at,.065,.09)
-            tone(at,154,.085,.15)
-    if effect == "latch":
-        at = dur * .76
-        rush(at, .11, .12)
-        tone(at, 97, .09, .24)
-        tone(at+.05, 740, .025, .07)
-    if effect == "squelch":
-        for start in (0.03, 0.14):
-            tone(start, 1030, 0.032, 0.09)
-    if effect == "ring":
-        for t in [0.04, 0.4, 1.3, 1.66]:
-            for hz in [754, 941]:
-                tone(t, hz, 0.034, 0.32, 0.27)
-    if effect == "chime":
-        for j, h in enumerate([587, 698, 880, 1046, 1318]):
-            tone(0.115 * j, h, 0.042, 1.85, -0.62 + 0.28 * j)
-    if effect == "keys":
-        for j in range(6):
-            tone(0.08 + j * 0.19, 440 * 2 ** ((j % 3) / 6), 0.031, 0.17)
-    if effect == "whoosh":
-        rush(0, 0.54, 0.05)
-    if effect == "impact":
-        at = dur*.61 if s.get("action")=="dodge" else 0
-        rush(at, 0.14, 0.11)
-        tone(at, 85, 0.095, 0.55)
-        if at:
-            for i,hz in enumerate([723,1200,2310,822]):
-                tone(at+i*.043,hz,.027,.42,(-1)**i*.32)
+    cues = [effect]
+    if fx and not brief.get("manual"):
+        cues.extend(brief.get("effects", [])[:5])
+    for cue in dict.fromkeys(cues):
+        if cue == "knock":
+            for at in (.03,.24,.5):
+                rush(at,.065,.09)
+                tone(at,154,.085,.15)
+        if cue == "latch":
+            at = dur * .76
+            rush(at, .11, .12)
+            tone(at, 97, .09, .24)
+            tone(at+.05, 740, .025, .07)
+        if cue == "squelch":
+            for start in (0.03, 0.14):
+                tone(start, 1030, 0.032, 0.09)
+        if cue == "ring":
+            for t in [0.04, 0.4, 1.3, 1.66]:
+                for hz in [754, 941]:
+                    tone(t, hz, 0.034, 0.32, 0.27)
+        if cue == "chime":
+            for j, h in enumerate([587, 698, 880, 1046, 1318]):
+                tone(0.115 * j, h, 0.042, 1.85, -0.62 + 0.28 * j)
+        if cue == "keys":
+            for j in range(6):
+                tone(0.08 + j * 0.19, 440 * 2 ** ((j % 3) / 6), 0.031, 0.17)
+        if cue == "whoosh":
+            rush(0, 0.54, 0.05)
+        if cue == "impact":
+            at = dur*.61 if s.get("action")=="dodge" else 0
+            rush(at, 0.14, 0.11)
+            tone(at, 85, 0.095, 0.55)
+            if at:
+                for i,hz in enumerate([723,1200,2310,822]):
+                    tone(at+i*.043,hz,.027,.42,(-1)**i*.32)
+        if cue == "footsteps":
+            for t in np.arange(0, dur, 0.24):
+                rush(t, 0.11, 0.058)
+        if cue == "clock":
+            for t in np.arange(0, dur, 1):
+                rush(t, 0.068, 0.07)
+                tone(t, 112, 0.048, 0.14)
     ambience=s.get("ambience","auto")
     if ambience=="auto":
         where=str(s.get("setting",""))+" "+str(s.get("place",""))
@@ -240,13 +251,6 @@ def arrange(s, voice, index, music, fx):
         rush(0,dur,.013)
         if s.get("action")=="warning":
             tone(dur*.66,61,.074,.6)
-    if effect == "footsteps":
-        for t in np.arange(0, dur, 0.24):
-            rush(t, 0.11, 0.058)
-    if effect == "clock":
-        for t in np.arange(0, dur, 1):
-            rush(t, 0.068, 0.07)
-            tone(t, 112, 0.048, 0.14)
     if effect == "phone":
         voice = 0.4 * voice + 0.7 * sosfilt(
             butter(2, [210, 5100], fs=RATE, btype="bandpass", output="sos"), voice
