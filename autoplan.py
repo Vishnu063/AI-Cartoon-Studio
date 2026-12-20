@@ -157,6 +157,9 @@ def plan(data):
     topic = data["topic"].strip()
     if not topic or len(topic) > 80000:
         raise ValueError("Enter a prompt of 1 to 80,000 characters.")
+    blocks = scene_blocks(topic)
+    if blocks is not None:
+        return blocks
     shots = sequence(topic) if re.search(r"\[[^]\n]*\|", topic) else stage(topic)
     shots = direct_objects(shots, bool(re.search(r"\[[^]\n]*\|",topic)))
     if not 1 <= len(shots) <= 400:
@@ -403,3 +406,64 @@ def direct_objects(rows, directed=False):
         if fear and row.get("v5") and row.get("mood")=="curious":
             row.update(mood="afraid",delivery="urgent")
     return rows
+
+
+SCENE_HEADER = re.compile(r"^scene\s+(\d+)\b\s*[:—–-]?\s*(.*)$", re.I)
+FIELD = re.compile(r"^(narration|voice[ -]?over|action|environment|camera|sound|end[ -]screen text|call to action|cta)\s*:\s*(.*)$", re.I)
+STAMP = r"(?:\d+:)?\d+(?:\.\d+)?"
+SPAN = re.compile(r"[\[(]?("+STAMP+r")\s*(?:s|secs?|seconds?)?\s*[-–—]\s*("+STAMP+r")\s*(?:s|secs?|seconds?)?\s*[\])]?\s*$", re.I)
+
+
+def scene_blocks(topic):
+    """One voice clip per scene. Preserve unspoken directions for the renderer."""
+    lines = [re.sub(r"^\s*(?:#+\s*|[-•]\s+)?", "", line.replace("**", "").replace("\xa0"," ")).strip()
+             for line in topic.splitlines()]
+    if not any(SCENE_HEADER.match(x) for x in lines) or not any(FIELD.match(x) for x in lines):
+        return None
+    rows, current, key = [], None, None
+    last_end = 0
+    def seconds(s):
+        minutes, _, secs = s.rpartition(":")
+        return int(minutes or 0)*60 + float(secs)
+    for line in lines:
+        if not line or line.startswith(("```", "---")):
+            continue
+        heading = SCENE_HEADER.match(line)
+        if heading:
+            number, title = heading.groups()
+            stamp = SPAN.search(title)
+            current = dict(number=number, title=title[:stamp.start()].strip() if stamp else title)
+            if stamp:
+                start, end = map(seconds, stamp.groups())
+                if start < last_end or not 0 < end-start <= 120:
+                    raise ValueError(f"Scene {number}: check overlapping times or duration (maximum 120 seconds).")
+                current["duration"] = end-start
+                last_end = end
+            rows.append(current)
+            key = None
+            continue
+        label = FIELD.match(line)
+        if current is None:
+            continue
+        if label:
+            key = re.sub(r"[- ]", "", label[1].lower())
+            key = {"voiceover":"narration","calltoaction":"cta","endscreentext":"end"}.get(key,key)
+            line = label[2]
+        elif re.match(r"^[A-Za-z -]{1,30}:",line):
+            raise ValueError(f"Scene {current['number']}: unknown field {line.split(':')[0]}. Check the dashboard format.")
+        if key:
+            current[key] = (current.get(key,"")+" "+line).strip()
+    if len(rows)>400:
+        raise ValueError("Use at most 400 scenes.")
+    shots = []
+    for row in rows:
+        text = row.pop("narration","")
+        if not 1 <= len(text) <= 400:
+            raise ValueError(f"Scene {row['number']}: add Narration of 1–400 characters.")
+        if any(len(str(v))>1200 for v in row.values()):
+            raise ValueError("Keep each direction under 1200 characters.")
+        direction = " ".join(f"{k}: {row[k]}" for k in ("action","environment","camera","sound") if row.get(k))
+        shots.append(dict(v5=True, text=text, speaker="narrator", castVoice="Narrator",
+                          place="street", action="stand", camera="wide", call="none",
+                          direction=direction, brief=row))
+    return dict(source=f"Scene script · {len(rows)} scenes",shots=shots)
