@@ -182,12 +182,16 @@ function loadPose(){
   });
   by("keysList").replaceChildren(...buttons);
 }
+const fingerPanel=document.createElement("details");
+fingerPanel.innerHTML="<summary>Finger extension · What If cast</summary><small>Positive values open the hand. Negative values curl fingers. Use free hands for custom gestures.</small>";
 for(const [field,max] of Object.entries(keyBounds)){
   const label=document.createElement("label"),slider=document.createElement("input");
-  label.textContent=({x:"Horizontal",y:"Vertical",lean:"Torso angle",left:"Left wrist height",right:"Right wrist height"})[field];
+  label.textContent=({x:"Horizontal",y:"Vertical",lean:"Torso angle",left:"Left wrist height",right:"Right wrist height"})[field]||field.replace(/([A-Z])/," $1");
   Object.assign(slider,{id:"pose-"+field,type:"range",min:-max,max,value:0});
-  label.append(slider);by("poseFields").append(label);
+  label.append(slider);
+  (/[A-Z]/.test(field)?fingerPanel:by("poseFields")).append(label);
 }
+by("poseFields").append(fingerPanel);
 by("poseRole").onchange=loadPose;
 by("posePanel").ontoggle=loadPose;
 by("seek").addEventListener("change",loadPose);

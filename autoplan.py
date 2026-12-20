@@ -172,6 +172,7 @@ def sequence(topic):
     moves.extend(["sit","enter door","pick up phone","throw ball","throw back"])
     shadow_actions = ["shadow wave","shadow dodge","dodge","shadow pair","warning","sigh"]
     moves.extend(sorted(TABLE)+["close door"])
+    moves.extend(["torch","silence","check watch","trio"])
     moves.extend(CONTACT)
     moves.extend(shadow_actions+["look up"])
     moves.extend(f"{hand} {kind} {direction}" for hand in ("left","right")
@@ -180,15 +181,17 @@ def sequence(topic):
     details = {"chart", "ship", "light", "needle"}
     tools = {"radio", "compass","call"}
     moods = "happy serious worried afraid surprised excited angry confused curious sad focused determined relieved hopeful shocked".split()
+    moods.extend("suspicious skeptical amused exhausted proud embarrassed terrified furious sleepy astonished bored nervous grateful mischievous disappointed puzzled delighted startled calm defiant".split())
+    roles={"hero":("Yellow hoodie","Young"),"investigator":("Teal investigator","Guide"),"future":("Dark hoodie","Deep")}
     for i, line in enumerate(topic.splitlines(), 1):
         if not line.strip():
             continue
-        m = re.fullmatch(r"\[([^]]+)\]\s*(Narrator|Lead|Other):\s*(.+)", line.strip(), re.I)
+        m = re.fullmatch(r"\[([^]]+)\]\s*(Narrator|Lead|Other|Hero|Investigator|Future):\s*(.+)", line.strip(), re.I)
         if not m or not 1 <= len(m[3].strip()) <= 400:
             raise ValueError(f"Line {i}: use [place | action | mood] Narrator: words (up to 400).")
         fields = [x.strip().lower() for x in m[1].split("|")]
         view = fields.pop() if len(fields)==4 else "front"
-        if view not in ("front","profile","back","left","three quarter","turn around"):
+        if view not in ("front","profile","back","left","three quarter","rear left","rear right","turn around"):
             raise ValueError(f"Line {i}: choose front, profile, left, three quarter, back or turn around.")
         if len(fields) != 3:
             raise ValueError(f"Line {i}: expected three directions.")
@@ -201,7 +204,11 @@ def sequence(topic):
         for value, options in zip((place,action,mood), [locations + (["world"] if setting else []), moves + sorted(details | tools), moods]):
             if value not in options:
                 raise ValueError(f"Line {i}: '{value}' must be one of {', '.join(options)}.")
-        who = m[2].lower()
+        role=m[2].lower()
+        who="lead" if role in roles else role
+        if action=="trio" and who!="narrator":
+            raise ValueError(f"Line {i}: use Narrator for trio.")
+
         if action in shadow_actions and setting!="dusk roof":
             raise ValueError(f"Line {i}: use world dusk roof for shadow actions.")
         if setting=="dusk roof" and (who=="other" or action not in shadow_actions+["wave","look up","stand","talk"]):
@@ -238,6 +245,15 @@ def sequence(topic):
                          pause="hold" if mood in ("shocked","relieved") else "short" if urgent else "normal",
                          delivery="urgent" if urgent else "gentle" if quiet else "natural",
                          transition="fade" if not prev else "cut"))
+        if role in roles:
+            actor,voice=roles[role]
+            rows[-1].update(person=actor,castVoice=voice)
+            if action in ("torch","silence","check watch") or view!="front":
+                rows[-1]["camera"]="push"
+            if action=="check watch":
+                rows[-1]["effect"]="clock"
+        if action=="trio":
+            rows[-1].update(person="Teal investigator",other="Dark hoodie",camera="wide",effect="whoosh")
     for i, row in enumerate(rows):
         if any(x["place"] == row["place"] and x["setting"] == row["setting"] and (x["speaker"] == "other" or x["action"] in ("pass","return","throw ball","throw back"))
                for x in rows[max(0,i-1):i+2]):

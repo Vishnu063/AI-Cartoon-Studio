@@ -1,0 +1,7 @@
+[world city lake night | check watch | puzzled] Hero: My watch just counted down to zero.
+[world city lake night | torch | suspicious] Investigator: Then why is your shadow still moving?
+[world city lake night | trio | startled] Narrator: Someone stepped out of the dark.
+[world city lake night | silence | serious] Future: Quiet. It can hear us.
+[world city lake night | talk | skeptical] Hero: Who are you?
+[world city lake night | check watch | disappointed] Future: You. Three seconds too late.
+[world city lake night | run | terrified] Investigator: Run!

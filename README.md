@@ -1,4 +1,20 @@
-# AI Cartoon Studio V8.7 preview
+# AI Cartoon Studio V9
+
+Choose **V9 · Three Seconds Too Late** and **Build storyboard** to try the What If trio. Select Kokoro, Pulse and 1080p to match the example. Play to generate timed dialogue. All cast artwork is drawn locally from joint positions.
+
+| Script role | Editor actor | Voice | Signature action |
+| --- | --- | --- | --- |
+| Hero | Yellow hoodie | Young | check watch |
+| Investigator | Teal investigator | Guide | torch |
+| Future | Dark hoodie | Deep | silence |
+
+The role labels are production directions. They are never read aloud. For a fixed group pose use the trio action with Narrator. To stage independent moves use the standard two-actor controls. Example script lines are in future.txt.
+
+**Pose keyframes and sound timing** includes finger extension controls for each digit. Use a free hand, save a key, move the playhead and save another key. Handheld objects and the silence gesture override finger poses. Select **Cast angle** on the main actor for a front, side, rear or turning view. A full turn uses 2D projection of facial features and body details. Hands keep front orientation during locked contact. The body silhouette and limb order are stylized. This is not a full 3D mesh or a physical cloth simulation.
+
+The trio has 35 expression presets. Older characters use their original facial system. Rhubarb supplies mouth timings when installed. Check the voice panel for fallback status. To test with a running server and Playwright, run `python tests/cast9.py`. Set CAST_PREVIEW to a PNG path for a sheet drawn by the studio.
+
+## V8.7 preview
 
 Choose **V8 · Behind the Door**, **Build storyboard**, then **Play**. For the demo use Kokoro, Rhubarb, Pulse and 1080p. The example in porch.txt uses ordinary English and speaker labels. Edit the story and build again to replace all shots. Save your editable project before rebuilding.
 

@@ -1,4 +1,4 @@
-Write an original second-person animated survival mystery for AI Cartoon Studio V8.7.
+Write an original second-person animated survival mystery for AI Cartoon Studio V9.
 Premise: [What if you could hear tomorrow's distress calls?]
 Duration: [2 minutes]. Language: [conversational English].
 Replace the bracketed inputs when I supply different ones. If I give no inputs, use these defaults.
@@ -12,6 +12,13 @@ Return ONLY one line per shot in exactly this format, without headings, markdown
 [place | action | mood] Lead: Spoken words.
 [place | action | mood] Other: Spoken words.
 
+For a What If episode, use these roles for dialogue in place of Lead or Other. Hero wears yellow and notices the impossible event. Investigator wears teal and tests it. Future wears a dark hood and knows what goes wrong. Never say their role labels out loud. Give each a distinct motivation. Examples of supported directions follow.
+[world city lake night | check watch | puzzled] Hero: Why is the second hand going backward?
+[world city lake night | torch | suspicious] Investigator: Look under the bridge.
+[world city lake night | silence | serious] Future: They can hear us.
+[world city lake night | trio | startled] Narrator: Both watches stopped.
+Use trio only with Narrator for a group shot. Use a separate line for each speaker. The action torch belongs to the investigator and check watch belongs to the hero or future self.
+
 Replace each placeholder using the following exact lowercase vocabulary.
 Places: deck, cabin, island, reef, beacon, forest, lobby, home, school, street, office, platform, observatory, ridge, hospital.
 For a generated location, replace the place with world followed by a short combination of snow, forest, desert, city, lake, tower, sunset, night or rain. Example: [world snow forest tower sunset | walk | worried] Narrator: Your tracks end here. Repeat the exact location wording for continuity. Only combine compatible terrain.
@@ -21,7 +28,7 @@ For a ball exchange only, Narrator can use pass (Lead hands Other a red ball) or
 Actions: stand, talk, run, walk, point, wave, nod, jump, smile, cheer.
 Additional directed actions: sit (a chair appears), enter door (Narrator only), pick up phone (Narrator only at home or office, a desk appears), call (Lead speaks into the phone at the same location). For throw ball or throw back use Narrator only, in the same location. Lead throws first, Other throws back. Do not change owner without a transfer. For the yellow hoodie lead only, an optional fourth field after mood can be front, profile or back. Use back only with Narrator and avoid it during interactions. Example: [world forest lake sunset | walk | worried | profile] Narrator: You follow the sound.
 Extra hand gestures use three lowercase words. Choose left or right, then reach, knock, sweep, pull, circle, push or signal, then overhead, high, upward, level, low, downward or below. Example: [world forest sunset | right signal high | hopeful] Narrator: You signal the distant pilot. Other hoodie angles include left, three quarter and turn around. The special world dusk roof is reserved for the built-in shadow story.
-Moods: happy, serious, worried, afraid, surprised, excited, angry, confused, curious, sad, focused, determined, relieved, hopeful, shocked.
+Moods: happy, serious, worried, afraid, surprised, excited, angry, confused, curious, sad, focused, determined, relieved, hopeful, shocked, suspicious, skeptical, amused, exhausted, proud, embarrassed, terrified, furious, sleepy, astonished, bored, nervous, grateful, mischievous, disappointed, puzzled, delighted, startled, calm, defiant.
 Special actions for Lead or Narrator only: compass (lead raises compass), radio (lead raises radio).
 Special cutaways for Narrator only: needle (compass close-up), chart (fixed reef and route bending south toward harbor), ship (ferry approaching rocks in rain), light (lighthouse flashing twice). Use these only if the story calls for exactly those visuals. Cabin is a marine control room. Reef and beacon are views of the same lighthouse before and after activation. Do not invent screen text, props, characters or additional actions. Each line has one action. For dialogue the action belongs to the speaker. Each spoken line must be under 400 characters. Stay under 400 lines and 80,000 characters total.
 

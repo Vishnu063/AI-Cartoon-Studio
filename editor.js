@@ -49,7 +49,7 @@ if (v3) {
     effect: fxlist,
     pause: ["normal", "short", "hold", "dramatic"],
     transition: ["cut", "fade", "flash"],
-    view: ["front","profile","back","left","three quarter","turn around"],
+    view: ["front","profile","back","left","three quarter","rear left","rear right","turn around"],
     captionStyle:["standard","gold","mint","off"],
     ambience:["auto","quiet","rain","wind","waves"],
     artMove:["still","float","roll","drop"],
@@ -65,7 +65,7 @@ if (v3) {
     "Sound cue",
     "Pause",
     "Transition",
-    "Hoodie angle",
+    "Cast angle",
     "Caption style", "Ambience", "Artwork motion",
   );
   for (const v of people) by("leadCast").add(new Option(v, v));
@@ -346,6 +346,7 @@ function parse(text, script) {
   return result;
 }
 const hints = {
+  future: "Three characters, one impossible countdown.",
   porch: "A run home, a call and a knock at the door.",
   signal: "A child and a parent share a phone at a rainy bus stop.",
   shadow: "An evening rooftop mystery with a moving shadow and a falling sign.",
@@ -369,9 +370,10 @@ async function plan() {
   let m = by("mode").value,
     topic = by("idea").value.trim(),
     arr;
+  const futureExample=m==="future";
   const porchExample=m==="porch";
   const signalExample = m === "signal";
-  if (porchExample || m === "signal" || m === "shadow" || m === "rescue" || m === "voyage" || m === "relay") {
+  if (futureExample || porchExample || m === "signal" || m === "shadow" || m === "rescue" || m === "voyage" || m === "relay") {
     topic = by("idea").value = await (await fetch("/"+m+".txt")).text();
     by("mode").value = m = "auto";
     by("mode").onchange();
@@ -392,7 +394,7 @@ async function plan() {
       worldArt.set("dusk roof",await decodeWorld("data:image/webp;base64,"+art.trim()));
     }
     by("source").textContent = result.source + " · " + arr.length + " shots";
-    by("title").value = porchExample ? "Behind the Door" : signalExample ? "The Last Signal" : arr[0].setting==="dusk roof"?"Three Seconds Ahead":arr[0].text.slice(0,90);
+    by("title").value = futureExample ? "Three Seconds Too Late" : porchExample ? "Behind the Door" : signalExample ? "The Last Signal" : arr[0].setting==="dusk roof"?"Three Seconds Ahead":arr[0].text.slice(0,90);
   } else if (m === "film") {
     arr = (await (await fetch("/one-call.json")).json()).map(enrich);
     by("title").value = "What if you could call the past?";
@@ -698,7 +700,7 @@ function gallery() {
           streetFace(streetCast[i], 0.4, "happy", "X", "talk");
         });
       else face(people.indexOf(n), 0.2, "happy", "X", "talk");
-      c.font = "24px sans-serif";
+      c.font = "18px sans-serif";
       c.textAlign = "center";
       c.fillStyle = "white";
       c.fillText(n, 0, 91);

@@ -454,7 +454,7 @@ function direct(raw) {
     active = "none";
   if (lead === other) other = "Blue cap";
   return raw.map((o, i) => {
-    if (o.v5) return enrich({ ...o, person: lead, other: o.other ? (lead === "Orange hat" ? "Sea scout" : "Orange hat") : "none", call:o.call||"none", crowd:"0", child:o.child||"none", seed:sets.indexOf(o.place)+3 },i);
+    if (o.v5) return enrich({ ...o, person: o.person||lead, other:o.action==="trio"?"Dark hoodie":o.other ? (lead === "Orange hat" ? "Sea scout" : "Orange hat") : "none", call:o.call||"none", crowd:"0", child:o.child||"none", seed:sets.indexOf(o.place)+3 },i);
     let s = { ...o },
       txt = (s.direction || s.text).toLowerCase();
     const label = !s.keepSet && txt.match(/^(kid|child|dad|father|parent|narrator|lead|other):\s*/);
@@ -575,6 +575,7 @@ function framed(s, k, info, num) {
     call = !s.call || s.call === "auto"
       ? (prop === "receiver" ? "lead receiver" : "none") : s.call,
     insert = ["ship","light","chart","needle","scope view", "turn telescope", "incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
+  if(s.action==="trio")duo=true;
   const throwing = duo && ["throw ball","throw back"].includes(s.action);
   const desk = tablePose(s.action,s.prop,u);
   const touching=duo&&["give phone","return phone","handshake","high five","hug"].includes(s.action);
@@ -662,6 +663,9 @@ function framed(s, k, info, num) {
   }
   if (["compass","radio"].includes(prop) && !duo && !tall && angle === "push") {
     z = 1.42 + .24*n; dy = 10; dx = -40;
+  }
+  if(!duo && !focus && !tall && ["check watch","silence","torch"].includes(s.action) && angle==="push"){
+    z=1.55+.32*n;dy=50;dx=s.action==="torch"?-68:0;
   }
   if(desk && !duo && !focus){dx=-62;dy=14;z=tall?1:1.18+.06*n;}
   if (insert) {
@@ -754,6 +758,7 @@ function framed(s, k, info, num) {
     const space = touching ? (s.action==="hug"?62:96) : screen&&duo?96:throwing?195:linked?109:195;
     const contact=(touching||screen)&&!exchange&&!desk?contactPose(s,u,duo?space:0):null;
     let sz = tall ? (duo || fight ? 0.51 : 0.89) : 1.18;
+    if(s.action==="trio"&&tall)sz=.48;
     if (s.action === "jump") sz *= 0.83;
     if ((baseZoom > 1.25 && !desk && angle!=="reveal") || focus) { if(!touching)sz *= 0.91; }
     let y = angle === "bird view" ? 540 : 561;
@@ -845,10 +850,22 @@ function framed(s, k, info, num) {
                 ? actions[scenes[num-1].action]?.slice(0,4):null,
              desk:lead?desk:null, view:lead?s.view:"front",blend:ease(t/.25),
              contact:contact?.amount(lead),
-             target:a==="look up"?{x:4,y:-7}:contact?.phone ? {x:6,y:child?-5+11*contact.amount(lead):6} : eyeTarget(lead,exchange,lead?desk:null,held,duo),
+             target:a==="check watch"?{x:-1,y:7}:a==="look up"?{x:4,y:-7}:contact?.phone ? {x:6,y:child?-5+11*contact.amount(lead):6} : eyeTarget(lead,exchange,lead?desk:null,held,duo),
              open:talk && info.mouth[k] ? articulatedMouth(info.mouth,k):undefined},
           );
         });
+      }
+      if(s.action==="trio"){
+        const lineup=[
+          ["Teal investigator",-222,.89,"torch","skeptical"],
+          ["Yellow hoodie",0,1,"check watch",s.mood],
+          ["Dark hoodie",222,1,"silence","serious"]
+        ];
+        for(const [name,px,scale,move,mood] of lineup)pose(px,0,0,()=>{
+          c.scale(px>0?-scale:scale,scale);
+          actor(people.indexOf(name),move,t,u,mood,"X",null,0,null,null,{target:{x:4,y:px===0?6:1}});
+        });
+        return;
       }
       if (duo && !fight) act(-1);
       act(1);

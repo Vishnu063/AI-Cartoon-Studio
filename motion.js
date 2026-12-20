@@ -164,6 +164,8 @@ function tableItem(p){
 
 // Pose keys use a fraction of shot duration so a voice retake keeps the animation.
 const keyBounds={x:420,y:220,lean:35,left:100,right:100};
+for(const hand of ["left","right"])
+  for(const digit of ["Thumb","Index","Middle","Ring","Little"])keyBounds[hand+digit]=100;
 function cleanKeys(input){
   if(!Array.isArray(input))return [];
   return input.slice(0,400).filter(k=>k&&["lead","other"].includes(k.role)&&Number.isFinite(k.at))

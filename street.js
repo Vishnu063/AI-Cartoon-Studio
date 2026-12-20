@@ -16,6 +16,8 @@ const streetCast = [
   ["Flux", "59156a", "e22294", "ffffff", "661969", "742498"],
   ["Cosmo", "25274b", "1a43cc", "ffcb00", "242746", "f9f5ff"],
   ["Sea scout", "20213a", "00c7ae", "ff6a35", "00a998", "ff7942"],
+  ["Teal investigator","352a31","008986","ad6734","0b7c79","0b615f"],
+  ["Dark hoodie","241d30","352d58","d92340","372e59","221c3b"],
   ["Yellow hoodie", "302e2f", "ffce18", "168991", "ffce18", "168991"],
 ].map(([name, ...cols], id) => ({ id, name, p: cols.map((x) => "#" + x) }));
 const edge = "#0b091a",
@@ -46,7 +48,7 @@ function shine(x, y, w, h, col, stroke = 3) {
   oval(x, y, w, h, col);
 }
 function streetFace(spec, t, m, v, a, acting={}) {
-  if (spec.name === "Yellow hoodie") return hoodieFace(t,m,v,a,acting);
+  if(cast9(spec))return face9(spec,t,m,v,a,acting);
   let {
     id: i,
     p: [skin, coat, kick, sleeve, hat],
@@ -222,7 +224,7 @@ function streetFace(spec, t, m, v, a, acting={}) {
   });
 }
 function streetBody(spec,t,swing=0,view) {
-  if (spec.name === "Yellow hoodie") return hoodieBody(t,swing,view);
+
   let {
     id: i,
     p: [skin, coat, kick, sleeve, hat],
@@ -284,66 +286,3 @@ function sneaker(x, y, col, d) {
   });
 }
 
-// Independent eye, brow and mouth layers share the live actor's head transform.
-function hoodieFace(t,m,v,a,acting) {
-  const white = "#fffaf2", grey = "#b3afab";
-  const tense = ["angry","determined","focused"].includes(m);
-  const wide = ["afraid","surprised","shocked"].includes(m);
-  const sad = ["worried","afraid","sad"].includes(m);
-  const laugh = a === "laugh" || m === "excited";
-  const eyelid=Math.min(1,Math.max(0,(cos(t*2.7+2)-.951)/.046));
-  const blink = a === "sleep" || eyelid>.92;
-  const soften = m==="relieved"?ease(t/.65):0;
-  const shock = wide?Math.sin(PI*ease(t/.45)):0;
-  const g = c.createRadialGradient(-22,-31,4,0,0,61);
-  g.addColorStop(0,"#393637"); g.addColorStop(1,"#282628");
-  dot(0,0,60,g);
-  if(acting.view==="back")return;
-  const side=acting.view==="profile";
-  const blend=acting.blend??1;
-  for (const d of (side?[1]:[-1,1])) {
-    const x = side?35:acting.view==="three quarter"?20+d*17:6+d*20, y = -6, h = 17+(wide?3*blend:0)+2*shock-4*soften;
-    if (laugh || blink) {
-      pose(x,y,0,()=>path("M-13 3 Q0 -17 13 3",null,white,3.6));
-    } else {
-      c.save();
-      c.translate(0,y);c.scale(1,1-.88*eyelid);c.translate(0,-y);
-      oval(x,y,13.5,h,white);
-      const gaze = acting.target?.x ?? ((m==="confused"?6:wide?-d*4:4)+1.5*sin(t*2));
-      oval(x+gaze,y+(acting.target?.y ?? (a==="look up"||m==="confused"?-7:a==="lower head"?7:0)),
-           wide?4.6-shock:5.5,wide?7-shock:8,"#161416");
-      c.restore();
-      if (tense) pose(x,-21,-d*.4,()=>rect(-16,-8,32,9,1,"#302e2f"));
-    }
-    pose(x,-32-5*shock+3*soften+(tense?5:m==="confused"?-6*d:sad?-3:0)+sin(t*3),
-         blend*(tense?-.4*d:sad?.35*d:.16*d),()=>{
-      path(tense?"M-14 0 H14":"M-12 2 Q0 -6 12 2",null,grey,3.2);
-    });
-  }
-  pose(side?36:7,24,0,()=>{
-    const h = acting.open ?? {A:0,B:2,C:5,D:9,E:7,F:4,G:2,H:5}[v];
-    if(v==="G") {rect(-9,-2,18,4,2,white);oval(0,3,6,2,"#e78279");}
-    else if(v==="H") {oval(0,0,10,6,white);oval(0,2,7,3,"#e78279");}
-    else if (h) oval(0,0,["E","F"].includes(v)?5:11,h,white);
-    else if (h===0 && !sad && !wide) line(-8,0,8,0,3,white);
-    else if (laugh) path("M-14 -4 H14 Q11 12 0 12 Q-11 12 -14 -4",white,null);
-    else if (wide) oval(0,0,6,8,white);
-    else if (sad || m==="confused" || m==="angry") path("M-9 3 Q0 -6 10 2",null,white,3);
-    else path("M-10 1 Q1 5 10 -5",null,white,3);
-  });
-}
-
-function hoodieBody(t,swing,view) {
-  path("M-34 -76 Q-55 -112 0 -101 Q53 -111 32 -74Z","#e2ad0c",null);
-  rect(-34,-5,69,13,4,"#eabb11");
-  path("M-35 -81 Q-25 -95 0 -83 Q25 -95 35 -81 L38 -7 Q39 5 0 1 Q-40 5 -38 -7Z","#ffce18",null);
-  if(view==="back")return;
-  path("M-16 -36 H20 L27 -16 Q26 -10 0 -10 Q-24 -10 -22 -16Z","#eab916",null);
-  for (const x of [-6,8]){
-    const sway=sin(4*t+x*.06)-7*swing;
-    line(x,-81,x+.32*sway,-69,3.6,paper);
-    line(x+.32*sway,-69,x+1+sway,-57+Math.abs(swing)*3,3.6,paper);
-  }
-  shape([14,-62,21,-62,24,-70,27,-62,33,-62,30,-56,17,-56],"#168991",null);
-  shape([21,-62,24,-70,24,-60],"#0d6674",null);
-}
