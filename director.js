@@ -274,7 +274,7 @@ async function localDirection(shots){
         if(s.prop.startsWith("detail "))s.prop="none";
         s.place="world";s.setting=prompts.get(description);s.artPrompt=description;
       }
-      if(s.brief && !s.brief.cuts.some(v=>v.fx||v.prop) && Array.isArray(plan.cuts)&&plan.cuts.length){
+      if(s.brief && !s.brief.cuts.some(v=>v.fx||v.prop||v.cutaway) && Array.isArray(plan.cuts)&&plan.cuts.length){
         const checked=[];
         for(const item of plan.cuts.slice(0,32)){
           if(!item||!allowed.action.includes(item.action)||!allowed.camera.includes(item.camera)){
@@ -294,7 +294,7 @@ async function localDirection(shots){
           if(s.artPrompt || !s.visualNote.includes("placeholder"))s.visualNote="";
         }
       }
-      if(s.brief && s.brief.cuts.length===1 && !s.brief.cuts[0].fx && !s.brief.cuts[0].prop)
+      if(s.brief && s.brief.cuts.length===1 && !s.brief.cuts[0].cutaway && !s.brief.cuts[0].fx && !s.brief.cuts[0].prop)
         s.brief.cuts[0].action=s.action;
       s.visualNote=[s.visualNote,...notes].filter(Boolean).join(" ").slice(0,500);
       previous={text:s.text,background:description,action:s.action,person:s.person};
@@ -440,9 +440,9 @@ function sceneBeat(s,k,info){
   const length=info.frames-endFrames;
   if(k>=length)return {s:{...s,fx:"end"},k:0,info};
   // Partition integer frames exactly and preserve the original speech clock.
-  const i=Math.min(b.cuts.length-1,Math.floor(k*b.cuts.length/length)), cut=b.cuts[i];
-  const start=Math.ceil(i*length/b.cuts.length);
-  const stop=Math.ceil((i+1)*length/b.cuts.length);
+  const spans=spans12(b,info.frames);
+  const i=spans.findIndex(span=>k<span.stop),cut=b.cuts[i];
+  const {start,stop}=spans[i];
   const shot={...s,...cut};
   if(cut.live)shot.setting=s.setting.replace("paused","live");
   if(cut.fx==="hidden"||cut.fx==="twist")shot.person="Dark hoodie";
@@ -592,6 +592,7 @@ const moveRules=[
   ["sit","sat|sitting"],["stand","stood"],["sleep","slept"],["climb","climbed"],
   ["look up","looks? up|looks? at the sky"],["lower head","looks? down"],
   ["handshake","shakes? hands"],["high five","high.fives?"],
+  ["return phone","(?:returns?|hands? back|passes? back) (?:the |his |her |my )?phone|(?:hands?|gives?|passes?) (?:the |his |her |my )?phone back"],
   ["give phone","(?:hands?|passes?|gives?) (?:over )?(?:the |a |his |her )?(?:mobile |cell )?phone"],
   ["throw ball","throws? (?:the |a )?ball"],["take photo","takes? (?:a )?(?:photo|picture)"],
   ["talk","speaks?|says?"],["kneel","drops? to (?:one |his |her )?knees?"],
@@ -688,6 +689,7 @@ function generalScene(s,previous){
     }
     b.carried=held;
     planInserts11(s,explicit,camera,notes);
+    directActors12(s,previous);
     s.action=b.cuts[0].action;s.camera=b.cuts[0].camera;
     s.prop="none";s.visualNote="";
     const shared=b.cuts.find(q=>q.other);
@@ -716,6 +718,8 @@ function planInserts11(s,description,camera,notes){
     for(let i=notes.length-1;i>=0;i--)if(notes[i].startsWith("No built-in set"))notes.splice(i,1);
   }
   const rules=[
+    ["gravity diagram","gravity diagram|orbital diagram|orbit diagram"],
+    ["wave diagram","sound waves? diagram|wave diagram|frequency diagram"],
     ["route map","(?:flight |route |navigation |animated )?map"],
     ["radar","radar(?: screen)?"],
     ...(flight?[
@@ -726,7 +730,7 @@ function planInserts11(s,description,camera,notes){
     ]:[]),
     ...shotRules
   ];
-  const names=new Set(["route map","radar","cockpit","cabin window","flyover","aircraft"]);
+  const names=new Set(["gravity diagram","wave diagram","route map","radar","cockpit","cabin window","flyover","aircraft"]);
   const sequence=orderedCues(camera,rules);
   if(!sequence.some(n=>names.has(n))){
     if(cabin)return;
@@ -736,7 +740,8 @@ function planInserts11(s,description,camera,notes){
     sequence.splice(0,sequence.length,detail||"aircraft");
   }
   const planeMoves=/\b(?:plane|aircraft|jet|airliner|seaplane) (?:flies|flew|is flying|flying)\b/i.test(b.action);
-  const actions=b.cuts.filter((q,i,a)=>(!i||q.action!==a[i-1].action)&&!(planeMoves&&q.action==="fly"));
+  const instruct=/^\s*(?:show|display|illustrate|visualize)\b/i.test(b.action);
+  const actions=b.cuts.filter((q,i,a)=>!(i===0&&instruct&&q.action==="show")&&(!i||q.action!==a[i-1].action)&&!(planeMoves&&q.action==="fly"));
   let index=0;
   const cuts=[];
   for(const name of sequence){
@@ -772,6 +777,30 @@ function drawInsert11(s,t,u,tall){
     dot(x,y,r*.045,aqua);
     const x1=x+r*(.5-.63*u),y1=y-r*.33;
     halo(x1,y1,r*.22,"#ff5549");dot(x1,y1,r*.05,"#ff7950");
+  }
+  if(kind==="gravity diagram"||kind==="wave diagram"){
+    rect(0,0,1280,720,0,grad(0,720,"#07122c","#143f5e"));
+    const radius=tall?162:290;
+    for(let i=0;i<114;i++)dot(rand(i)*1280,rand(i+221)*720,1+rand(i+100),"#b1deff88");
+    if(kind==="gravity diagram"){
+      const a=2*PI*u-.6, x=640+radius*cos(a),y=355+radius*.57*sin(a);
+      c.beginPath();c.ellipse(640,355,radius,radius*.57,0,0,PI*2);
+      c.strokeStyle="#94e5ff88";c.lineWidth=3;c.stroke();
+      halo(640,355,125,"#51beff");pose(640,355,0,()=>dot(0,0,72,volume9(-30,-39,110,"#96ffef","#1b92cc","#112a6d")));
+      for(let i=1;i<28;i++)dot(640+radius*cos(a-i*.03),355+radius*.57*sin(a-i*.03),6-i*.2,"#ffbe56");
+      dot(x,y,15,cream);
+      pose(x,y,Math.atan2(355-y,640-x),()=>{
+        line(21,0,81,0,4,aqua);shape([90,0,71,-9,71,9],aqua,null);
+      });
+    }else{
+      for(let i=0;i<6;i++)ring(640,355,1+radius*((i/6+t*.45)%1),aqua,2);
+      dot(640,355,18+4*sin(12*t),cream);
+      for(let i=-radius;i<radius;i+=2){
+        const y=x=>580+33*sin(x*.044-t*6);
+        line(640+i,y(i),642+i,y(i+2),4,cream);
+      }
+    }
+    return;
   }
   if(kind==="radar"){
     rect(0,0,1280,720,0,grad(0,720,"#183251",ink));
@@ -854,4 +883,78 @@ function drawInsert11(s,t,u,tall){
     }
   });
   clouds(2,2);
+}
+
+// V12. Keep one authoritative timeline for framing, thumbnails and review.
+// With equal weights this is the V11 integer partition, including odd lengths.
+function spans12(brief,frames){
+  const length=frames-((brief.end||brief.cta)?Math.min(66,Math.floor(frames*.4)):0);
+  const weights=brief.cuts.map(q=>[1,2,3,4].includes(q.weight)?q.weight:1);
+  const sum=weights.reduce((a,b)=>a+b,0);
+  let used=0,stop=0;
+  return weights.map(weight=>{
+    const start=stop;
+    used+=weight;
+    stop=Math.ceil(length*used/sum);
+    return {start,stop};
+  });
+}
+
+const moods12=[
+  ["terrified","terrified|panics?|panicked|horrified"],
+  ["angry","angry|furious|glares?"],["happy","happy|smiles?|grins?|laughs?"],
+  ["determined","determined|resolute"],["shocked","shocked|gasps?|stunned"],
+  ["relieved","relieved|relief"],["sad","sad|sadly|cries|crying"],
+  ["worried","worried|nervous|anxious"],["curious","curious|curiously"]
+];
+function directActors12(s,previous){
+  const b=s.brief;
+  const same=previous?.person===s.person && previous.place===s.place && previous.setting===s.setting;
+  const last=previous?.person===s.person?previous.brief?.handoff:null;
+  const before=same||last?.holder==="lead"?last:null;
+  let holder=before?.holder, partner=before?.partner;
+  let solo=!same||!!before?.solo;
+  const reactions=orderedCues(b.action||s.text,moods12);
+  const actorCuts=b.cuts.filter(q=>!q.cutaway);
+  let j=0;
+  for(const q of actorCuts){
+    if(reactions.length)q.mood=reactions[Math.floor(j*reactions.length/actorCuts.length)];
+    j++;
+    if(q.action==="give phone"||q.action==="return phone"){
+      const returning=q.action==="return phone";
+      if(holder && holder!==(returning?"partner":"lead"))
+        q.warning="The phone is already with the recipient.";
+      solo=false;
+      partner=partner||q.other;
+      q.other=partner;
+      holder=returning?"lead":"partner";
+      q.prop="none";
+      continue;
+    }
+    if(holder){
+      const moving=/^(run|walk|jump|sprint|hurry|chase)$/.test(q.action);
+      if(holder==="lead"&&(moving||solo)&&!q.prop&&!pairedMoves.has(q.action)&&
+         (moving||/^(stand|gasp|look up|talk|nod|smile)$/.test(q.action))){
+        q.carryPhone=true;
+        q.other="none";
+        solo=true;
+      }else if(q.prop||pairedMoves.has(q.action)||moving||/^(pick up|put down|fly|swim)/.test(q.action)){
+        q.warning="Check the phone handoff before "+q.action+".";
+        holder=null;
+      }else{
+        q.prop=holder+" screen";
+        q.other=partner;
+        if(!b.camera)q.camera=holder==="partner"?"partner close":"lead close";
+      }
+    }
+    if(!b.camera&&!pairedMoves.has(q.action)&&!holder){
+      if(/^(gasp|nod|talk|lower head|look up)$/.test(q.action))q.camera="lead close";
+      if(/^(pick up|put down)/.test(q.action))q.camera="push";
+      if(q.action==="jump")q.camera="low";
+    }
+  }
+  if(holder){
+    b.handoff={holder,partner,solo};
+    if(!solo)s.other=partner;
+  }else delete b.handoff;
 }

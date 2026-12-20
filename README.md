@@ -1,4 +1,15 @@
-# AI Cartoon Studio V11.1
+# AI Cartoon Studio V12
+
+Try [echo12.txt](echo12.txt) with **Story · paste your script** and the built-in director. Select **Build storyboard**, pick a scene, then choose **Preview cuts**. Click any thumbnail to seek. Each scene computes thumbnails only on request. Use **Export MP4** after editing. **Create video** rebuilds the whole project.
+
+- Adjust Camera, Expression and Time share on each character cut. A share of 3 beside a share of 1 gives the first cut 75% of the available action time. The end card keeps its reserved time. Narration duration stays unchanged.
+- **Replan this scene** reapplies the built-in director to the original directions for that scene. It replaces cut edits. Use Undo to recover them. Rebuild the full script after changing the order of connected handoffs.
+- **Check storyboard** flags short cuts, missing partners, repeated phone transfers and hidden jump landings. It checks plan data and cannot guarantee pixel-perfect contact.
+- Use “hands the phone to a friend” and “hands the phone back” with the same lead and setting. A lead who gets the phone back can carry it through a run or jump. This is a limited prop system. Desk pickups, handoffs and arbitrary props are not interchangeable.
+- Request **gravity diagram** or **wave diagram** under Camera for a schematic insert. For time-aligned movement sounds, include footsteps or whoosh under Sound. These follow cut timing, not exact foot contacts.
+- Use 720p for drafts on lower-memory computers. For tests, run `python tests/storyboard12.py` alongside the studio server.
+
+## Flight demo
 
 For a short test, paste [flight.txt](flight.txt) into **Story · paste your script**, choose **Yellow hoodie**, and build the storyboard. The four scenes use ten shots. Choose 720p at 30 fps and Kokoro for the demo. The shot list shows planned inserts. Use the pose dropdown for a still preview of each pose.
 

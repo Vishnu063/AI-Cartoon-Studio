@@ -10,9 +10,12 @@ function pitchBall(u,seconds,reverse) {
   const flight=Math.min(.74,seconds*.55), start=(seconds-flight)/2;
   const q=clamp((u*seconds-start)/flight), dir=reverse?-1:1;
   const wind=ease(u*seconds/start), settle=ease((u*seconds-start-flight)/start);
-  const h=4*q*(1-q)*Math.min(130,225*flight*flight);
-  const x=dir*((2*q-1)*92-35*(1-wind)+35*settle);
-  const y=-160-48*(wind-settle)-h+17*sin(PI*settle);
+  // Gravity in actor-space units per second squared. Match release and
+  // catch position, then absorb the incoming velocity at the wrist.
+  const h=.5*1800*flight*flight*q*(1-q);
+  const recoil=sin(PI*settle)*Math.exp(-2*settle);
+  const x=dir*((2*q-1)*92-35*(1-wind)+35*settle+16*recoil);
+  const y=-160-48*(wind-settle)-h+24*recoil;
   return {x,y,grip(lead) {
     const giver=lead!==reverse, side=lead?1:-1;
     const hold=giver?1-ease(q*3):ease((q-.69)/.31);

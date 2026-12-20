@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>AI Cartoon Studio · V11.1</title>
+  <title>AI Cartoon Studio · V12</title>
   <style>
     * {
       box-sizing: border-box;
@@ -229,10 +229,15 @@
     #layerBox input{width:100%}
     #recovery{color:#8fe6d6}
     #screen{touch-action:pan-y}
+    #beats12 {display:flex;overflow:auto;gap:12px;padding:10px 0}
+    #beats12 article {background:#172638;padding:10px;border:1px solid #395165;border-radius:12px;min-width:186px}
+    #beats12 select,#beats12 button {display:block;width:100%;margin:5px 0}
+    #beats12 canvas {display:block;width:158px;height:90px;object-fit:contain;background:#091421;margin:auto}
+    #beats12 label {display:block;font-size:12px}
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V11.1</small></h1>
+    <h1>AI Cartoon Studio <small> / V12</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><input type="file" id="cutFile" accept="video/mp4" hidden><button id="importCut">Edit MP4</button><button id="open">Open project</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -304,7 +309,7 @@
 **Narration:** Words to speak.
 **Action:** Describe the character's movement and reaction in order.
 **Environment:** Location, lighting and visible objects.
-**Camera:** Wide, tracking or close-up. For flights use cabin window, overhead, side view or cockpit. Use route map or radar screen for inserts.
+**Camera:** Wide, tracking or close-up. For flights use cabin window, overhead, side view or cockpit. Use route map, radar screen, gravity diagram or wave diagram for inserts.
 **Sound:** Sound effects and mood.
 
 Optionally add these two short on-screen lines on the final scene. Leave two seconds for them.
@@ -400,6 +405,8 @@ Narrator: His father smiles.</textarea>
       <details open><summary>Track overview · drag columns to reorder</summary><div id="tracks"></div></details>
       <div id="rail"></div>
       <section id="sceneNotes" hidden><p id="sceneInfo" style="white-space:pre-wrap"></p>
+        <div class="row tools"><button id="board12">Preview cuts</button><button id="rebuild12">Replan this scene</button></div>
+        <div id="beats12" aria-label="Cut previews"></div>
         <label><input type="checkbox" id="manualScene"> Use editor controls instead of automatic cuts for this scene</label>
       </section>
       <div class="row tools"><button id="undo">Undo</button><button id="redo">Redo</button>

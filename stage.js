@@ -565,7 +565,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
         if(a==="torch"&&d===1){ex=62;ey=-50;}
         if(a==="torch"&&d===-1){ex=-75;ey=-47;x=-53;y=-20;}
         if((!held || held==="none") && !grip){x=elbow.endX;y=elbow.endY;}
-        if(runner&&!grip&&(!held||held==="none")){
+        if(runner&&!grip&&(!held||held==="none"||d===-1&&held==="mobile carry")){
           const arm=runningArm(d,cycle);
           sx=d*17;ex=arm.ex;ey=arm.ey;
           x=arm.x;y=arm.y-(d===1?acting.key?.right||0:acting.key?.left||0);
@@ -612,7 +612,9 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   if (hoodie) {
     c.save();
     c.scale(1+inhale*.5,1+inhale);
-    body9(spec,t,moving?swing:0,acting);
+    // Let the cords lag the shoulders, with inertia on takeoff and landing.
+    const cords=moving ? cos(2*PI*cycle-.62) : leap ? sin(PI*2*u)*.85 : 0;
+    body9(spec,t,cords,acting);
     c.restore();
   }
   else if (spec) streetBody(spec,t,moving?swing:0,acting.view);
@@ -632,14 +634,14 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   }
   pose(
     a === "shake head" ? sin(t * 7) * 11 : 1,
-    hoodie ? -147 : spec ? -151 : -141,
+    hoodie ? -147+(runner?3*sin(4*PI*cycle-.65):0) : spec ? -151 : -141,
     a === "nod"
       ? 0.22 * sin(t * 7)
       : a === "lower head"
         ? 0.35
         : a === "look up"
           ? -0.34
-          : (studying ? .24*gesture : 0) + accent*.009 + (acting.desk?.bend||0)*.22,
+          : (runner?-.12+.035*cos(4*PI*cycle):0)+(studying ? .24*gesture : 0) + accent*.009 + (acting.desk?.bend||0)*.22,
     () => {
       if(hoodie)c.scale(.9,.94);
       if(spec)streetFace(spec,t,m,v,a,acting);
@@ -666,6 +668,18 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
       c.translate(0,120-lift);
       phoneDesk(acting.desk,spec?spec.p[0]:tone);
     }
+    return;
+  }
+  if(held==="mobile carry"){
+    const pulse=moving?sin(2*PI*cycle):sin(PI*u);
+    const x=76+13*pulse,y=-69-20*pulse;
+    arm(1,x,y);
+    pose(x,y,.12+.18*pulse,()=>{
+      rect(-14,-28,28,54,5,"#100e21");
+      rect(-11,-25,22,48,4,"#60d6ef");
+      rect(-6,-24,12,3,1,"#14102a");
+      for(let j=0;j<3;j++)line(-15,j*6,-3,j*6-2,5,spec?spec.p[0]:tone);
+    });
     return;
   }
   if (held === "receiver" || held === "mobile call") {

@@ -221,6 +221,7 @@ function focusShot() {
   by("number").textContent = "Shot " + (index + 1) + " / " + scenes.length;
   by("words").value = s.text;
   if(v3){
+    by("beats12").replaceChildren();
     by("sceneNotes").hidden=!s.brief;
     if(s.brief){
       const b=s.brief;
@@ -532,6 +533,18 @@ function reviewShots() {
   scenes.forEach((s, i) => {
     const issue = text => found.push({ i, text });
     visualReview(s,issue);
+    if(s.brief?.cuts?.length&&!s.brief.manual){
+      const spans=spans12(s.brief,times[i].frames);
+      s.brief.cuts.forEach((q,j)=>{
+        const warn=text=>issue("Cut "+(j+1)+" · "+text);
+        if(q.warning)warn(q.warning);
+        if(spans[j].stop-spans[j].start<12)warn("Under 0.4 s. Increase its share or split this scene.");
+        if(pairedMoves.has(q.action)&&(!q.other&&s.other==="none"||(q.other||s.other)===s.person))
+          warn("Choose two different actors.");
+        if(q.cutaway && q.prop && q.prop!=="none")warn("Insert hides the prop.");
+        if(q.action==="jump"&&q.camera==="lead close")warn("Close-up hides the landing.");
+      });
+    }
     if (!s.text.trim()) issue("Add a spoken line.");
     if ((s.speaker === "other" || s.call?.startsWith("other ")) && s.other === "none")
       issue("Select a second actor.");
@@ -762,7 +775,11 @@ async function openProject(v){
     layout();
 }
 if(v3){
-  by("manualScene").onchange=()=>{scenes[index].brief.manual=by("manualScene").checked;paint(frame);};
+  by("manualScene").onchange=()=>{
+    document.dispatchEvent(new Event("studio-edit"));
+    scenes[index].brief.manual=by("manualScene").checked;
+    reset(index);
+  };
   by("copyFormat").onclick=async()=>{
     const field=by("formatPrompt");
     try{await navigator.clipboard.writeText(field.value);by("copyStatus").textContent="Copied";}
@@ -929,3 +946,73 @@ if (v3) {
     });
 }
 
+
+// Only render thumbnails on demand. Keep live playback and export independent.
+if(v3){
+  function board12(){
+    if(busy||playing)return;
+    const scene=scenes[index],brief=scene.brief,info=times[index];
+    const list=by("beats12");
+    list.replaceChildren();
+    if(!brief||brief.manual){
+      list.textContent="Disable manual controls to preview automatic cuts.";
+      return;
+    }
+    const spans=spans12(brief,info.frames);
+    const offset=times.slice(0,index).reduce((n,t)=>n+t.frames,0);
+    const oldFrame=frame;
+    try{
+      brief.cuts.forEach((cut,i)=>{
+        const {start,stop}=spans[i];
+        const k=Math.min(info.frames-1,Math.floor((start+stop)/2));
+        const card=document.createElement("article");
+        const jump=document.createElement("button");
+        const thumb=document.createElement("canvas");
+        thumb.width=cv.width>cv.height?316:102;
+        thumb.height=180;
+        framed(scene,k,info,index);
+        thumb.getContext("2d").drawImage(cv,0,0,thumb.width,thumb.height);
+        jump.textContent=(i+1)+" · "+(cut.cutaway||cut.action)+" · "+((stop-start)/30).toFixed(1)+" s";
+        jump.prepend(thumb);
+        jump.onclick=()=>{if(!busy){halt();paint(offset+k);}};
+        card.append(jump);
+        function field(label,key,options,current){
+          const row=document.createElement("label"),select=document.createElement("select");
+          row.textContent=label;
+          for(const value of options)select.add(new Option(String(value),String(value)));
+          select.value=String(current);
+          select.onchange=()=>{
+            if(busy||playing)return;
+            document.dispatchEvent(new Event("studio-edit"));
+            cut[key]=key==="weight"?Number(select.value):select.value;
+            if(!i&&key==="camera")scene.camera=cut.camera;
+            reset(index);reviewShots();board12();
+          };
+          row.append(select);card.append(row);
+        }
+        if(!cut.cutaway){
+          field("Camera","camera",angles,cut.camera||scene.camera);
+          field("Expression","mood",moods,cut.mood||scene.mood);
+        }
+        field("Time share","weight",[1,2,3,4],cut.weight||1);
+        list.append(card);
+      });
+    }finally{paint(oldFrame);}
+  }
+  by("board12").onclick=board12;
+  by("rebuild12").onclick=()=>{
+    if(busy||playing||!scenes[index]?.brief)return;
+    const copy=structuredClone(scenes.slice(0,index+1));
+    const current=copy[index];
+    current.brief.manual=false;
+    current.other="none";
+    current.visualNote="";
+    delete current.brief.handoff;
+    delete current.brief.carried;
+    sceneDirections(copy);
+    document.dispatchEvent(new Event("studio-edit"));
+    scenes[index]=current;
+    reset(index);reviewShots();board12();
+    message("Replanned this scene from its directions with the built-in director. Undo restores your edits.");
+  };
+}

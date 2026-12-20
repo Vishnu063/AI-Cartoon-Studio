@@ -194,6 +194,20 @@ def arrange(s, voice, index, music, fx):
         for at in (.08,.41,.6):
             tone(at,2340,.016,.09)
             tone(at+.06,2790,.015,.14)
+    # Mirror spans12 including the end-card reservation and integer frame boundaries.
+    cuts = [] if brief.get("manual") else (brief.get("cuts") or [])[:32]
+    spans = []
+    if cuts and fx:
+        frames = round(dur * 30)
+        if brief.get("end") or brief.get("cta"):
+            frames -= min(66, frames * 2 // 5)
+        weights = [w if w in (1, 2, 3, 4) else 1 for w in (q.get("weight") for q in cuts)]
+        total, used, stop = sum(weights), 0, 0
+        for q, weight in zip(cuts, weights):
+            start = stop
+            used += weight
+            stop = (frames * used + total - 1) // total
+            spans.append((q.get("action"), start / 30, stop / 30))
     cues = [effect]
     if fx and not brief.get("manual"):
         cues.extend(brief.get("effects", [])[:5])
@@ -221,7 +235,10 @@ def arrange(s, voice, index, music, fx):
             for j in range(6):
                 tone(0.08 + j * 0.19, 440 * 2 ** ((j % 3) / 6), 0.031, 0.17)
         if cue == "whoosh":
-            rush(0, 0.54, 0.05)
+            points = [a + (b-a)*.36 for move,a,b in spans
+                      if move in ("jump","throw ball","throw back","dodge","fly")]
+            for at in points or [0]:
+                rush(at, 0.54, 0.05)
         if cue == "impact":
             at = dur*.61 if s.get("action")=="dodge" else 0
             rush(at, 0.14, 0.11)
@@ -230,8 +247,12 @@ def arrange(s, voice, index, music, fx):
                 for i,hz in enumerate([723,1200,2310,822]):
                     tone(at+i*.043,hz,.027,.42,(-1)**i*.32)
         if cue == "footsteps":
-            for t in np.arange(0, dur, 0.24):
-                rush(t, 0.11, 0.058)
+            moving = [(move,a,b) for move,a,b in spans
+                      if move in ("walk","run","sprint","hurry","chase")]
+            for move,a,b in moving or [("default",0,dur)]:
+                step = .56 if move == "walk" else .24 if move == "default" else .278
+                for t in np.arange(a, b, step):
+                    rush(t, 0.11, 0.058)
         if cue == "clock":
             for t in np.arange(0, dur, 1):
                 rush(t, 0.068, 0.07)

@@ -641,6 +641,12 @@ function framed(s, k, info, num) {
     dy = 26;
   }
   if (angle === "two shot") z = 1.08;
+  // Lead moving subjects and avoid a sudden change in zoom at mid-shot.
+  if(angle==="track"&&!duo&&!insert){
+    const facing=s.view==="left"?-1:1;
+    dx=dx*.7-facing*(tall?9:26);
+    z=Math.max(z,tall?1.04:1.15);
+  }
   if(touching && !tall){
     z=1.18+.20*sin(PI*u)**2;
     dy=-7;
@@ -756,6 +762,20 @@ function framed(s, k, info, num) {
   else scenery(s, t, u);
   if (s.place === "phone booth" && prop !== "scope view")
     booth(tall ? 640 : 859, t, !call.endsWith("receiver"));
+  if(!insert&&s.brief&&!worldArt.has(s.setting)&&!hasFeature(s,"paused")){
+    const weather=s.brief.environment||"";
+    const seconds=heldFrame?0:original.k/30;
+    if(/sunset|sunrise|golden hour|dawn/i.test(weather)){
+      const light=c.createLinearGradient(0,0,1230,470);
+      light.addColorStop(0,"#ff97485a");light.addColorStop(.65,"#ffc87c10");light.addColorStop(1,"#47106833");
+      rect(-200,-80,1680,930,0,light);
+      for(let j=0;j<26;j++)dot(30+rand(j)*1200+16*sin(seconds+j),70+rand(j+90)*400-9*seconds%60,1+j%3,"#fff1ac88");
+    }
+    if(/lightning|thunderstorm/i.test(weather)){
+      const glow=Math.exp(-7*((seconds+2.7)%3.6));
+      if(glow>.01){c.save();c.globalAlpha=glow*.43;rect(-200,-90,1700,940,0,"#e6edff");c.restore();}
+    }
+  }
   if (sets.indexOf(s.place) < 5 && ["rain", "snow"].includes(s.sky))
     for (let j = 0; j < 120; j++) {
       let x = rand(j) * 1550 - 150,
@@ -872,7 +892,7 @@ function framed(s, k, info, num) {
           if (child && !exchange) c.scale(0.8, 0.8);
           let id = people.indexOf(who);
           let use = call.startsWith(lead ? "lead " : "other ");
-          const held = contact ? null : use ? (call.endsWith("mobile") ? "mobile call" : "receiver")
+          const held = contact ? null : lead && s.carryPhone ? "mobile carry" : use ? (call.endsWith("mobile") ? "mobile call" : "receiver")
             : prop === "partner ball" ? (lead ? null : "ball") : lead && prop !== "receiver" ? prop : null;
           actor(
             id,
