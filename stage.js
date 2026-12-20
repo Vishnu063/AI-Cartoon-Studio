@@ -332,6 +332,11 @@ function face(id, t, m, v, a) {
 function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, grip = null, acting = {}) {
   const spec = streetCast[id - (people.length - streetCast.length)];
   const hoodie = cast9(spec);
+  const still=acting.idle==="still"||acting.idle==="hold frame";
+  const resting=["stand","listen","talk","smile","look up","lower head"].includes(a);
+  if(still&&resting){t=0;u=.5;}
+  const speech=!!acting.open;
+  const accent=!still && speech ? Math.min(1,acting.open/9) : 0;
   let [lx, ly, rx, ry, lean, dip = 0, speed = 0, prop] =
     actions[a] || actions.talk;
   const moving = ["walk", "run", "chase", "hurry", "sprint"].includes(a);
@@ -345,7 +350,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     hop = dip < 0 ? dip * Math.abs(sin(PI * u)) : dip;
   const leap = a==="jump" && hoodie && !acting.shadow ? jumpPose(u) : null;
   if (a === "jump") hop = -87 * 4 * u * (1 - u);
-  let lift = hop - (speed ? 9 * Math.abs(step) : 2 * sin(t * 3));
+  let lift = hop - (speed ? 9 * Math.abs(step) : 0);
   if(leap){speed=0;step=0;lift=leap.lift;hop=leap.feet;lean+=lift*.45;}
   if (moving) lift = (running ? 9 : 4) * cos(4 * PI * cycle) - (running ? 5 : 0);
   const sitting=a==="sit";
@@ -355,7 +360,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     lift=47*sit; lean=14*sin(PI*sit)-4*sit;
     rx=45;ry=-8;lx=-32;ly=-7;
   }
-  const weight = sin(PI*u)**2;
+  const weight = resting ? 1 : sin(PI*u)**2;
   const scared = ["afraid","worried","shocked"].includes(m);
   const energy = scared ? -7 : m==="sad" ? 9 : m==="determined" ? 7 : 0;
   if (!moving && !grip && !speed && !dip) {
@@ -367,10 +372,9 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     lean = (running?13:6)+2*sin(4*PI*cycle);
     lift += 1.6*sin(4*PI*cycle);
   }
-  if(!moving&&!leap&&!sitting&&!speed){
-    const breath=(scared?2.3:1.25)*sin(t*(scared?6.2:2.4));
-    lift+=breath;lean+=.4*breath;
-  }
+  // Keep the skeleton and its ground shadow fixed. Only the fabric expands.
+  const inhale=!still&&!moving&&!leap&&!sitting&&!speed&&!grip
+    ? (scared?.007:.004)*sin(t*(scared?2.15:1.55)+id*1.73) : 0;
   if(hoodie&&a==="torch")lean+=4;
   if(hoodie&&a==="check watch")lean-=6;
   if(acting.contact)lean=5*acting.contact;
@@ -452,9 +456,9 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   const studying = held === "compass";
   const gesture = sin(PI*u)**2;
   if (studying) lean += 8*gesture;
-  if (a === "talk") {rx += 14*gesture; ry -= 18*gesture + 6*sin(7*t);}
+  if (a==="talk" && !still && acting.open!==undefined){rx+=7*gesture;ry-=10*gesture;}
   lean+=acting.key?.lean||0;
-  const torso = ((lean + sin(t * 3) * (acting.desk?1:3)) * PI) / 180;
+  const torso = (lean * PI) / 180;
   c.rotate(torso);
   if (!id)
     shape(
@@ -514,7 +518,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     const [x,y]=gestureMotion(gestureSpec,u);
     if(gestureSpec.hand<0){lx=x;ly=y;}else{rx=x;ry=y;}
   }
-  if(acting.previous && !grip && !held && !moving && !acting.shadow){
+  if(!still && !resting && acting.previous && !grip && !held && !moving && !acting.shadow){
     [lx,ly,rx,ry]=blendPose(acting.previous,[lx,ly,rx,ry],acting.blend);
   }
   ly-=acting.key?.left||0;
@@ -589,8 +593,13 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   const watchPose=hoodie&&a==="check watch"&&!grip&&(!held||held==="none");
   if(watchPose)arm(-1,-55,8);
   else if(hoodie&&a==="silence")arm(-1,-52,8);
-  else arm(-1, lx, ly + 5 * sin(t * 4));
-  if (hoodie) body9(spec,t,moving?swing:0,acting);
+  else arm(-1, lx, ly);
+  if (hoodie) {
+    c.save();
+    c.scale(1+inhale*.5,1+inhale);
+    body9(spec,t,moving?swing:0,acting);
+    c.restore();
+  }
   else if (spec) streetBody(spec,t,moving?swing:0,acting.view);
   else {
     rect(-40, -96, 80, 107, 19, navy);
@@ -615,7 +624,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
         ? 0.35
         : a === "look up"
           ? -0.34
-          : (studying ? .24*gesture : 0) + 0.05 * sin(t * 2) + (acting.desk?.bend||0)*.22 + (scared?.025*sin(t*23):0),
+          : (studying ? .24*gesture : 0) + accent*.009 + (acting.desk?.bend||0)*.22,
     () => {
       if(hoodie)c.scale(.9,.94);
       if(spec)streetFace(spec,t,m,v,a,acting);
@@ -645,8 +654,8 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     return;
   }
   if (held === "receiver" || held === "mobile call") {
-    const x = (spec ? 76 : 58) - 1.4 * sin(t * 2) + 23 * sin(phoneDrop * PI);
-    const y = (spec ? -130 : -120) + 2.3 * sin(t * 2) + 84 * phoneDrop;
+    const x = (spec ? 76 : 58) + 23 * sin(phoneDrop * PI);
+    const y = (spec ? -130 : -120) + 84 * phoneDrop;
     arm(1, x, y);
     pose(x, y, 0.22 + phoneDrop * 0.82, () => {
       const glove = spec ? spec.p[0] : tone;
@@ -696,13 +705,13 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     return;
   }
   if (held === "ball" && !moving && !["throw","bounce","toss"].includes(a)) {
-    const y=-38+2*sin(t*3);
+    const y=-38;
     arm(1,48,y+7);
     pose(67,y,0,()=>item("ball",t,u,a));
     for(let j=0;j<3;j++)line(46,y+3+5*j,56,y+1+5*j,5,spec?spec.p[0]:tone);
     return;
   }
-  ry += 6 * sin(t * 4);
+
   arm(1, rx, ry);
   if (
     [

@@ -53,6 +53,7 @@ if (v3) {
     captionStyle:["standard","gold","mint","off"],
     ambience:["auto","quiet","rain","wind","waves"],
     artMove:["still","float","roll","drop"],
+    idle:["natural","still","hold frame"],
   });
   labels.push(
     "Child proportions",
@@ -66,7 +67,7 @@ if (v3) {
     "Pause",
     "Transition",
     "Cast angle",
-    "Caption style", "Ambience", "Artwork motion",
+    "Caption style", "Ambience", "Artwork motion", "Idle motion",
   );
   for (const v of people) by("leadCast").add(new Option(v, v));
   by("leadCast").value = "Yellow hoodie";

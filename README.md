@@ -1,4 +1,13 @@
-# AI Cartoon Studio V9.1
+# AI Cartoon Studio V9.2
+
+Select a shot and choose **Idle motion**. Existing projects default to **natural**.
+
+* **natural** keeps the What If trio grounded. Only fabric moves with breathing. Blinks, intentional gestures, talking, watch hands and the future self’s glitch effect remain active.
+* **still** stops breathing and idle blinks on the trio. Choose **stand** for a steady pose. Directed actions, keyframes, effects and camera moves still run.
+* **hold frame** holds the middle frame of the shot including the camera, background and props. Dialogue, mouth timing, captions and opening transitions continue. For a completely static picture use Narrator, no captions and a cut.
+
+Automatic close-ups no longer drift forward. Explicit camera moves and zoom keyframes remain available. With the server running, use `python tests/idle.py` to compare rendered pixels at different times.
+
 
 V9.1 refines the three animated rigs with longer legs, revised watch and flashlight poses, shaded sleeves, layered fabrics, goggles and sneaker details. The changes apply to saved scenes when you open them. Review custom framing and hand keys before exporting older projects. The renderer uses articulated vector parts, so lighting and silhouettes differ from the painted concept sheet.
 

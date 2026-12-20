@@ -79,7 +79,7 @@ function shadowBeat(s,t,u,info,k,tall){
     const size=1.18*(s.castScale||100)/100;
     c.scale(size,size);
     actor(id,act,t,a==="dodge"?q:u,s.mood,s.speaker==="lead"?info.mouth[k]:"X",null,0,null,null,
-      {target:{x:a==="warning"?-6:6,y:a==="look up"?-8:0},view:s.view,open:s.speaker==="lead"?articulatedMouth(info.mouth,k):undefined});
+      {idle:s.idle,target:{x:a==="warning"?-6:6,y:a==="look up"?-8:0},view:s.view,open:s.speaker==="lead"?articulatedMouth(info.mouth,k):undefined});
   });
   if(pair&&a==="warning"){
     c.save();c.globalAlpha=.36*ease((u-.63)/.37);

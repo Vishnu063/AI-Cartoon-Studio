@@ -564,10 +564,12 @@ function direct(raw) {
 let poseTransforms={};
 function framed(s, k, info, num) {
   poseTransforms={};
+  const heldFrame=s.idle==="hold frame";
+  const visualFrame=heldFrame?Math.floor(info.frames/2):k;
   let tall = cv.height > cv.width,
     w = tall ? 405 : 1280,
-    t = k / 30,
-    u = k / info.frames,
+    t = visualFrame / 30,
+    u = visualFrame / info.frames,
     n = ease(u),
     duo = s.other !== "none",
     fight = s.action === "fight",
@@ -592,7 +594,7 @@ function framed(s, k, info, num) {
             ? "track"
             : s.mood === "shocked"
               ? "impact"
-              : ["wide", "push", "close", "pull"][num % 4];
+              : "wide";
   let z =
     {
       push: 1 + 0.19 * n,
@@ -657,7 +659,7 @@ function framed(s, k, info, num) {
     const size = (tall ? (duo ? 0.51 : 0.89) : 1.18) * 0.91;
     const actorScale = size * (small ? 0.8 : 1);
     const headY = 561 - actorScale * (leads9.includes(focus===1?s.person:s.other)?292:271);
-    z = (tall ? 1.43 : 2.35 + n * 0.18) / actorScale;
+    z = (tall ? 1.43 : 2.35) / actorScale;
     dx = (duo ? (screen?96:195) * size : 0) * focus - (tall ? 0 : 94 * focus / z);
     dy = 360 - headY - 50 / z;
   }
@@ -665,7 +667,7 @@ function framed(s, k, info, num) {
     z = 1.42 + .24*n; dy = 10; dx = -40;
   }
   if(!duo && !focus && !tall && ["check watch","silence","torch"].includes(s.action) && angle==="push"){
-    z=1.55+.32*n;dy=79;dx=s.action==="torch"?-68:0;
+    z=1.62;dy=79;dx=s.action==="torch"?-68:0;
   }
   if(desk && !duo && !focus){dx=-62;dy=14;z=tall?1:1.18+.06*n;}
   if (insert) {
@@ -816,7 +818,7 @@ function framed(s, k, info, num) {
         const walkIn=ease((u-.25)/.65);
         if(entry && u>=.9)a="stand";
         if(entry)x=off-90*(1-walkIn);
-        const key=poseAt(s.keys,lead?"lead":"other",k/Math.max(1,info.frames-1));
+        const key=poseAt(s.keys,lead?"lead":"other",visualFrame/Math.max(1,info.frames-1));
         const free=key&&!linked&&!contact&&!desk&&!handle;
         if(!linked&&!contact&&!desk&&!handle)poseTransforms[lead?"lead":"other"]=c.getTransform();
         pose(x+(free?key.x:0), (entering ? -66 * (1 - advance) : 0)+(free?key.y:0), 0, () => {
@@ -846,7 +848,7 @@ function framed(s, k, info, num) {
               : s.handsetMotion === "lower" ? ease((t - 0.32) / 0.76) : 0,
             moving ? (entry?90*walkIn:entering ? advance*202 : u*distance) / (child?.8:1) : null,
             handle && lead ? handle : desk && lead ? {x:desk.handX,y:desk.handY} : (contact||exchange)?.grip(lead),
-            {key,previous:lead && num>0 && scenes[num-1]?.person===who && scenes[num-1].place===s.place
+            {key,idle:s.idle,previous:lead && num>0 && scenes[num-1]?.person===who && scenes[num-1].place===s.place
                 ? actions[scenes[num-1].action]?.slice(0,4):null,
              desk:lead?desk:null, view:lead?s.view:"front",blend:ease(t/.25),
              contact:contact?.amount(lead),
@@ -863,7 +865,7 @@ function framed(s, k, info, num) {
         ];
         for(const [name,px,scale,move,mood] of lineup)pose(px,0,0,()=>{
           c.scale(px>0?-scale:scale,scale);
-          actor(people.indexOf(name),move,t,u,mood,"X",null,0,null,null,{target:{x:4,y:px===0?6:1}});
+          actor(people.indexOf(name),move,t,u,mood,"X",null,0,null,null,{idle:s.idle,target:{x:4,y:px===0?6:1}});
         });
         return;
       }
@@ -947,6 +949,7 @@ function framed(s, k, info, num) {
     shape([x - 40, 105, x - 60, 126, x, 105], W, null);
     type(s.card, x, 84, Math.min(28, (1.48 * b) / s.card.length), N);
   }
+  t=k/30;u=k/info.frames;
   if (s.captionStyle!=="off" && by("captions").checked && t < (info.spoken || info.frames / 30) + 0.28) {
     let words = s.text.split(/\s+/),
       count = Math.ceil(words.length / (tall ? 4 : 8)),
