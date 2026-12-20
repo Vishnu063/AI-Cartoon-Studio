@@ -111,6 +111,8 @@ text|-6 -46 30 -57 14 0 0 phone
 high five|-37 -15 99 -146 7
 handshake|-47 -4 111 -46 4
 enter door|-46 -8 52 -6 0
+give phone|-42 4 50 -4 0
+return phone|-42 4 50 -4 0
 shadow wave|-42 4 42 4 0
 shadow dodge|-42 4 42 4 0
 shadow pair|-42 4 42 4 0
@@ -327,7 +329,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   const moving = ["walk", "run", "chase", "hurry", "sprint"].includes(a);
   const running = moving && a !== "walk";
   // Travel in pelvis units. During stance, cancel horizontal ground speed.
-  const stride = running ? 224 : 148;
+  const stride = running ? 196 : 148;
   const cycle = (travel ?? t * (running ? 352 : 132)) / stride;
   const swing = cos(2 * PI * cycle);
   let beat = sin(t * (speed === 4 ? 13 : 7)),
@@ -351,6 +353,11 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     lift += (scared?6:m==="sad"?9:0)*weight;
     if (scared) {lx-=8*weight;ly-=34*weight;rx+=8*weight;ry-=34*weight;}
   }
+  if(moving){
+    lean += (running?9:3)+2*sin(4*PI*cycle);
+    lift += 1.6*sin(4*PI*cycle);
+  }
+  if(acting.contact)lean=5*acting.contact;
   if(acting.desk) {lean=13*acting.desk.bend;lift+=13*acting.desk.bend;}
   if(!acting.shadow)oval(0, 1, 83 + lift * 0.4, 11, "#0a112843");
   c.translate(0, -120 + lift);
@@ -358,9 +365,10 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   if(hoodie){
     const view=acting.view==="turn around"||a==="turn"?
       ["front","three quarter","profile","back","back","left","three quarter","front"][Math.min(7,Math.floor(u*8))]:acting.view;
-    if(view==="left")c.scale(-1,1);
-    if(["left","profile"].includes(view))c.scale(.82,1);
-    acting={...acting,view:view==="left"?"profile":view};
+    if(grip)acting.view="front";
+    if(!grip&&view==="left")c.scale(-1,1);
+    if(!grip&&["left","profile"].includes(view))c.scale(.82,1);
+    acting={...acting,view:grip?"front":view==="left"?"profile":view};
   }
   let shirt = id ? colors[id % 8] : "#13737b",
     tone = ["#e9a469", "#b96844", "#854634", "#ffc38c", "#d88251"][id % 5];
@@ -496,7 +504,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
       bend = Math.min(41, Math.sqrt(Math.max(0, 55 ** 2 - dist ** 2 / 4)));
     let ex = (x + sx) / 2 - ((d * (y - sy)) / dist) * bend,
       ey = (y + sy) / 2 + ((d * (x - sx)) / dist) * bend;
-    if (moving) {
+    if (moving && !grip) {
       ex = sx + (x - sx) * 0.36 - (running ? 24 : 9);
       ey = sy + (running ? 42 : 45);
     }

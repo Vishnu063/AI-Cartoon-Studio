@@ -17,6 +17,8 @@ SETS = [
     *[(v, v) for v in "park street hospital office elevator stairs mall basement".split()],
 ]
 ACTS = [
+    ("handshake", r"shake[s]? hands|handshake"),
+    ("high five", r"high[ -]fives?"),
     ("look up", r"looks? up|watches? the sky|stargaz\w*"),
     ("sprint", r"sprints?|races?|rushes?|running|chases?"),
     ("run", r"runs?|ran"),
@@ -65,6 +67,7 @@ def stage(topic):
             pending = ""
     if pending:
         raise ValueError("Add a spoken line after the last scene direction.")
+    setting = ""
     place, sky, child, shots = "street", "clear", "none", []
     for cue, part in parts:
         text = part.strip()
@@ -85,17 +88,31 @@ def stage(topic):
             child = "none"
         speaker = "other" if role in ("dad", "father", "parent", "other") else "narrator" if role == "narrator" else "lead"
         if speaker == "narrator" or cue:
-            place = match(SETS, words, place)
+            if re.search(r"bus (?:stop|shelter)",words,re.I):
+                place = "world"
+                setting = "city bus stop" + "".join(" "+k for k in ("rain","night","sunset","snow") if k in words.lower())
+            else:
+                place = match(SETS, words, place)
+                if place != "world":
+                    setting = ""
             sky = match([("rain", r"rain\w*"), ("snow", r"snow\w*"), ("sunset", "sunset"), ("midnight", "night|midnight")], words, sky)
         action = match(ACTS, words, "stand") if speaker == "narrator" or cue else "talk"
         mood = match([("relieved", "safe|relieved"), ("happy", r"happy|smile\w*|hug\w*|laugh\w*"),
                       ("worried", "worried|lost|missing|scared"), ("sad", "sad|cries"),
-                      ("surprised", r"suddenly|appears|surprised")], words, "curious")
+                      ("surprised", r"suddenly|appears|surprised|shocked")], words, "curious")
         shot = dict(keepSet=True, direction=cue, text=speech, place=place, sky=sky, child=child,
                     action=action, mood=mood, speaker=speaker,
                     castVoice="Narrator" if speaker == "narrator" else "Parent" if speaker == "other" else "Bright" if child == "lead" else "Young",
                     shotCamera="track" if action in ("walk","run","sprint") else "speaker" if speaker == "other" else "auto")
         parent = re.match(r"^(?:(?:a|the|his|her|their|my) )?(?:dad|father|parent)\b", words, re.I)
+        if setting:
+            shot.update(v5=True,setting=setting,camera=shot["shotCamera"])
+        if re.search(r"\b(hands?|passes?|gives?|returns?)\b.*\b(phone|mobile|smartphone)\b",words,re.I) and (cue or speaker=="narrator"):
+            action = "return phone" if parent else "give phone"
+        if action in CONTACT:
+            shot.update(action=action,other="Orange hat",reaction=mood)
+            shots.append(shot)
+            continue
         if speaker == "other":
             shot.update(reply=action, action="stand", shotCamera="partner close")
         if parent and speaker == "narrator" and action != "hug":
@@ -133,7 +150,7 @@ def stage(topic):
                 shot["shotCamera"] = "partner close"
             elif shot["action"] == "wave" or shot["speaker"] == "lead":
                 shot["shotCamera"] = "lead close"
-    return shots
+    return shared_actions(shots)
 
 
 def plan(data):
@@ -153,6 +170,7 @@ def sequence(topic):
     moves = "stand talk run walk point wave nod jump smile cheer pass return".split()
     moves.extend(["sit","enter door","pick up phone","throw ball","throw back"])
     shadow_actions = ["shadow wave","shadow dodge","dodge","shadow pair","warning","sigh"]
+    moves.extend(CONTACT)
     moves.extend(shadow_actions+["look up"])
     moves.extend(f"{hand} {kind} {direction}" for hand in ("left","right")
                  for kind in "reach knock sweep pull circle push signal".split()
@@ -186,7 +204,7 @@ def sequence(topic):
             raise ValueError(f"Line {i}: use world dusk roof for shadow actions.")
         if setting=="dusk roof" and (who=="other" or action not in shadow_actions+["wave","look up","stand","talk"]):
             raise ValueError(f"Line {i}: use a solo shadow beat on the dusk roof.")
-        exchange = action in ("pass","return","throw ball","throw back")
+        exchange = action in CONTACT or action in ("pass","return","throw ball","throw back")
         if (exchange or action in ("pick up phone","enter door")) and who != "narrator":
             raise ValueError(f"Line {i}: use Narrator for this action.")
         if action in details and who != "narrator" or action in tools and who == "other":
@@ -252,4 +270,41 @@ def sequence(topic):
             row["prop"] = holder
             if holder == "partner ball":
                 row["other"] = "Orange hat"
+    return shared_actions(rows)
+
+CONTACT = ("give phone", "return phone", "handshake", "high five", "hug")
+
+def shared_actions(rows):
+    """Keep one screen between cuts. A change of set ends this interaction."""
+    owner = location = None
+    for i, row in enumerate(rows):
+        here = row["place"], row.get("setting", "")
+        if here != location:
+            owner = None
+        location = here
+        a = row["action"]
+        if a in CONTACT:
+            row.update(v5=True, other="Orange hat", camera="two shot", prop="none", call="none")
+            if a in CONTACT[:2]:
+                sender = "lead" if a == "give phone" else "partner"
+                if owner and sender != owner:
+                    raise ValueError(f"Shot {i+1}: the phone is already with the recipient. Reverse the handoff.")
+                owner = "partner" if sender == "lead" else "lead"
+            else:
+                owner = None
+            continue
+        words = row.get("direction") or (row["text"] if row["speaker"]=="narrator" else "")
+        if re.search(r"\b(checks?|reads?|shows?|looks? at)\b.*\b(phone|mobile|smartphone)\b",words,re.I):
+            owner = "partner" if re.match(r"(?:(?:the|his|her) )?(?:dad|father|parent)\b", words,re.I) else "lead"
+        elif (row.get("prop","none") != "none" or row.get("call","none") != "none"
+              or a in ("pass","return","throw ball","throw back","pick up phone","enter door")
+              or re.search(r"\b(puts? down|pockets?|answers?|hangs? up|calls?)\b",words,re.I)):
+            owner = None
+        if owner:
+            camera = {"lead":"lead close","other":"partner close"}.get(row["speaker"],"two shot")
+            if i==0 or (i and rows[i-1].get("camera")==camera):
+                camera="two shot"
+            row.update(v5=True, other="Orange hat", camera=camera, prop=owner+" screen", call="none")
+            if row["speaker"] != "other" and row.get("reaction","curious")=="curious":
+                row["reaction"] = "worried" if row["mood"] in ("worried","afraid","shocked") else "serious"
     return rows

@@ -117,11 +117,21 @@ function drawOverlay(s,t,u){
   pose(x,y,roll?840*u/w:0,()=>c.drawImage(image,-w/2,-h/2,w,h));
 }
 function checkSeven(found){
-  let owner="",place="";
+  let owner="",place="",mobile="";
   scenes.forEach((s,i)=>{
     const key=s.place+" "+s.setting;
     const issue=text=>found.push({i,text});
-    if(key!==place)owner="";
+    if(key!==place){owner="";mobile="";}
+    if(["give phone","return phone"].includes(s.action)){
+      const giver=s.action==="give phone"?"lead":"partner";
+      if(mobile && mobile!==giver)issue("Wrong phone holder. Reverse the handoff.");
+      if(s.call!=="none" || s.prop!=="none")issue("Clear the separate call or prop before handing over the phone.");
+      mobile=giver==="lead"?"partner":"lead";
+    }else if(["lead screen","partner screen"].includes(s.prop)){
+      const holder=s.prop.split(" ")[0];
+      if(mobile && mobile!==holder)issue("Phone changed hands without a handoff.");
+      mobile=holder;
+    }else mobile="";
     place=key;
     if(s.place==="world"&&!s.setting)issue("Name the generated location.");
     if(s.setting==="dusk roof"&&!worldArt.has(s.setting))issue("Rooftop plate missing. Rebuild or supply a backdrop.");

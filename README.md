@@ -1,4 +1,9 @@
-# AI Cartoon Studio V7
+# AI Cartoon Studio V7.1
+
+Choose **V7.1 · The Last Signal** and **Build storyboard** to try a six-shot phone exchange. Use Kokoro and Pulse for the sample mix. To customize it, edit the loaded story and rebuild. The editor also offers **give phone** (lead to partner), **return phone** (partner to lead), **handshake**, **high five** and **hug**. Set the child field to match the smaller actor.
+
+The offline planner recognizes simple English cues such as `[The child hands the phone to Dad] Narrator: He listened.` and `[Dad gives the phone back to the child] Narrator: Another message arrived.` Keep action cues separate from speech. For precise staging use the directed format in STORY-PROMPT.md. Screen ownership continues through dialogue in one location. To change ownership manually, update the following shots' **lead screen** or **partner screen** props as well. A live phone call and a shared screen are separate animations. Use the front view for contact. The hand poses are procedural and do not infer arbitrary object shapes.
+
 
 Make a narrated 2D story on your computer. The studio uses animated vector actors, illustrated sets and an editable timeline. It runs on localhost. No paid API key is required.
 

@@ -395,7 +395,7 @@ const props = [
   "bridge",
   "book",
   "ball",
-  "partner ball","desk phone",
+  "partner ball","desk phone","lead screen","partner screen",
   "watch",
   "phone",
   "photo",
@@ -452,7 +452,7 @@ function direct(raw) {
     active = "none";
   if (lead === other) other = "Blue cap";
   return raw.map((o, i) => {
-    if (o.v5) return enrich({ ...o, person: lead, other: o.other ? (lead === "Orange hat" ? "Sea scout" : "Orange hat") : "none", call:o.call||"none", crowd:"0", child:"none", seed:sets.indexOf(o.place)+3 },i);
+    if (o.v5) return enrich({ ...o, person: lead, other: o.other ? (lead === "Orange hat" ? "Sea scout" : "Orange hat") : "none", call:o.call||"none", crowd:"0", child:o.child||"none", seed:sets.indexOf(o.place)+3 },i);
     let s = { ...o },
       txt = (s.direction || s.text).toLowerCase();
     const label = !s.keepSet && txt.match(/^(kid|child|dad|father|parent|narrator|lead|other):\s*/);
@@ -573,7 +573,9 @@ function framed(s, k, info, num) {
     insert = ["ship","light","chart","needle","scope view", "turn telescope", "incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
   const throwing = duo && ["throw ball","throw back"].includes(s.action);
   const desk = s.action==="pick up phone" ? deskMotion(u) : s.prop==="desk phone" ? deskMotion(1) : null;
-  let angle = duo && (throwing || ["pass","return"].includes(s.action)) ? "two shot" : s.camera;
+  const touching=duo&&["give phone","return phone","handshake","high five","hug"].includes(s.action);
+  const screen=["lead screen","partner screen"].includes(prop);
+  let angle = duo && (touching || throwing || ["pass","return"].includes(s.action)) ? "two shot" : s.camera;
   if (angle === "auto")
     angle = insert
       ? "object"
@@ -627,6 +629,10 @@ function framed(s, k, info, num) {
     dy = 26;
   }
   if (angle === "two shot") z = 1.08;
+  if(touching && !tall){
+    z=1.18+.20*sin(PI*u)**2;
+    dy=-7;
+  }
   if (angle === "over shoulder" && duo) dx = s.speaker === "other" ? -108 : 108;
   z = Math.max(
     z,
@@ -647,7 +653,7 @@ function framed(s, k, info, num) {
     const actorScale = size * (small ? 0.8 : 1);
     const headY = 561 - actorScale * 271;
     z = (tall ? 1.43 : 2.35 + n * 0.18) / actorScale;
-    dx = (duo ? 195 * size : 0) * focus - (tall ? 0 : 94 * focus / z);
+    dx = (duo ? (screen?96:195) * size : 0) * focus - (tall ? 0 : 94 * focus / z);
     dy = 360 - headY - 50 / z;
   }
   if (["compass","radio"].includes(prop) && !duo && !tall && angle === "push") {
@@ -733,7 +739,7 @@ function framed(s, k, info, num) {
     if (extras) rect(-180, -80, 1700, 920, 0, "#08153444");
     const exchange = throwing ? pitchBall(u,info.frames/30,s.action==="throw back") : duo && ["pass","return"].includes(s.action)
       ? transfer(u,s.action==="return") : null;
-    const linked = throwing || [
+    const linked = touching || throwing || [
       "return",
       "pass",
       "high five",
@@ -741,10 +747,11 @@ function framed(s, k, info, num) {
       "help up",
       "handshake",
     ].includes(s.action);
-    let space = throwing?195:s.action === "hug" ? 72 : linked ? 109 : 195;
+    const space = touching ? (s.action==="hug"?62:96) : screen&&duo?96:throwing?195:linked?109:195;
+    const contact=(touching||screen)&&!exchange&&!desk?contactPose(s,u,duo?space:0):null;
     let sz = tall ? (duo || fight ? 0.51 : 0.89) : 1.18;
     if (s.action === "jump") sz *= 0.83;
-    if ((baseZoom > 1.25 && !desk && angle!=="reveal") || focus) sz *= 0.91;
+    if ((baseZoom > 1.25 && !desk && angle!=="reveal") || focus) { if(!touching)sz *= 0.91; }
     let y = angle === "bird view" ? 540 : 561;
     const scope = prop === "telescope" || prop === "telescope left";
     if (scope)
@@ -808,7 +815,7 @@ function framed(s, k, info, num) {
           if (child && !exchange) c.scale(0.8, 0.8);
           let id = people.indexOf(who);
           let use = call.startsWith(lead ? "lead " : "other ");
-          const held = use ? (call.endsWith("mobile") ? "mobile call" : "receiver")
+          const held = contact ? null : use ? (call.endsWith("mobile") ? "mobile call" : "receiver")
             : prop === "partner ball" ? (lead ? null : "ball") : lead && prop !== "receiver" ? prop : null;
           actor(
             id,
@@ -821,15 +828,17 @@ function framed(s, k, info, num) {
             s.handsetMotion === "raise" ? 1 - ease(t / 0.58)
               : s.handsetMotion === "lower" ? ease((t - 0.32) / 0.76) : 0,
             moving ? (entry?90*walkIn:entering ? advance*202 : u*distance) / (child?.8:1) : null,
-            desk && lead ? {x:desk.handX,y:desk.handY} : exchange?.grip(lead),
+            desk && lead ? {x:desk.handX,y:desk.handY} : (contact||exchange)?.grip(lead),
             {desk:lead?desk:null, view:lead?s.view:"front",blend:ease(t/.25),
-             target:eyeTarget(lead,exchange,lead?desk:null,held,duo),
+             contact:contact?.amount(lead),
+             target:a==="look up"?{x:4,y:-7}:contact?.phone ? {x:6,y:child?-5+11*contact.amount(lead):6} : eyeTarget(lead,exchange,lead?desk:null,held,duo),
              open:talk && info.mouth[k] ? articulatedMouth(info.mouth,k):undefined},
           );
         });
       }
       if (duo && !fight) act(-1);
       act(1);
+      if(contact?.phone && (!focus || contact.amount(focus===1)))sharedPhone(contact,s);
       if (exchange)
         pose(exchange.x, exchange.y, 0, () =>
           item("ball", t, u, ""),

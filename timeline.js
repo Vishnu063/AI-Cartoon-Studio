@@ -83,7 +83,7 @@ by("repair").onclick=()=>{
   checkpoint();
   let count=0;
   for(const s of scenes){
-    if((s.speaker==="other"||["pass","return","throw ball","throw back"].includes(s.action))&&s.other==="none"){
+    if((s.speaker==="other"||["pass","return","throw ball","throw back","give phone","return phone","handshake","high five","hug"].includes(s.action))&&s.other==="none"){
       s.other=s.person==="Orange hat"?"Yellow hoodie":"Orange hat";count++;
     }
     if(s.view==="back"&&s.speaker==="lead"){s.view="front";count++;}

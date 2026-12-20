@@ -344,6 +344,7 @@ function parse(text, script) {
   return result;
 }
 const hints = {
+  signal: "A child and a parent share a phone at a rainy bus stop.",
   shadow: "An evening rooftop mystery with a moving shadow and a falling sign.",
   rescue: "A phone pickup, call and two-way throw with the yellow hoodie lead.",
   relay: "A generated landscape and a two-way ball exchange. Select Kokoro for distinct voices.",
@@ -365,7 +366,8 @@ async function plan() {
   let m = by("mode").value,
     topic = by("idea").value.trim(),
     arr;
-  if (m === "shadow" || m === "rescue" || m === "voyage" || m === "relay") {
+  const signalExample = m === "signal";
+  if (m === "signal" || m === "shadow" || m === "rescue" || m === "voyage" || m === "relay") {
     topic = by("idea").value = await (await fetch("/"+m+".txt")).text();
     by("mode").value = m = "auto";
     by("mode").onchange();
@@ -386,7 +388,7 @@ async function plan() {
       worldArt.set("dusk roof",await decodeWorld("data:image/webp;base64,"+art.trim()));
     }
     by("source").textContent = result.source + " · " + arr.length + " shots";
-    by("title").value = arr[0].setting==="dusk roof"?"Three Seconds Ahead":arr[0].text.slice(0,90);
+    by("title").value = signalExample ? "The Last Signal" : arr[0].setting==="dusk roof"?"Three Seconds Ahead":arr[0].text.slice(0,90);
   } else if (m === "film") {
     arr = (await (await fetch("/one-call.json")).json()).map(enrich);
     by("title").value = "What if you could call the past?";
@@ -468,7 +470,7 @@ function reviewShots() {
     if (!s.text.trim()) issue("Add a spoken line.");
     if ((s.speaker === "other" || s.call?.startsWith("other ")) && s.other === "none")
       issue("Select a second actor.");
-    if (["pass","return","throw ball","throw back"].includes(s.action) && s.other === "none")
+    if (["pass","return","throw ball","throw back","give phone","return phone","handshake","high five","hug"].includes(s.action) && s.other === "none")
       issue("Select a second actor for the ball exchange.");
     if (s.person === s.other) issue("Both roles use the same character.");
     if (s.call?.startsWith("lead ") && ["book", "phone", "photo", "ball", "sword"].includes(s.prop))

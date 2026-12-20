@@ -68,3 +68,47 @@ function chair(seat) {
   for(const x of [-45,31])rect(x,-seat,11,seat,3,"#703d37");
   rect(-61,-seat-9,118,20,9,"#276973");
 }
+
+// Work in shared stage coordinates. Only convert to the two rigs at the wrists.
+function contactPose(s,u,space) {
+  const scale = lead => s.child===(lead?"lead":"other") ? .8 : 1;
+  const a=s.action, mobile=a==="give phone"||a==="return phone";
+  const parked=["lead screen","partner screen"].includes(s.prop);
+  const reverse=mobile?a==="return phone":s.prop==="partner screen";
+  const high=a==="high five", shake=a==="handshake", hug=a==="hug";
+  if(!mobile&&!parked&&!high&&!shake&&!hug)return null;
+  const reach=ease((u-.09)/.33), leave=ease((u-.56)/.36);
+  const hold=reach-leave;
+  const rest=lead=>(lead?-1:1)*(space-68*scale(lead));
+  let x=0,y=-175;
+  if(mobile||parked){
+    const from=!reverse;
+    x=parked?rest(from):rest(from)*(1-reach)+rest(!from)*leave;
+    y=parked?-182*scale(from):-182*(scale(from)*(1-reach)+scale(!from)*leave)-178*hold;
+  }else if(high)y=s.child==="none"?-264:-214;
+  else if(shake)y=-158+7*hold*sin(5*PI*(u-.42));
+  const amount=lead=>parked?Number(lead!==reverse):mobile?(lead!==reverse?1-leave:reach):hold;
+  return {x,y,phone:mobile||parked,amount,grip(lead){
+    const f=amount(lead), z=scale(lead);
+    if(!f&&parked)return null;
+    const targetX=hug?space+32:space+(lead?x:-x)-(this.phone?19:high?15:10)*z;
+    return {x:49+(targetX/z-49)*f,y:-115+((y+(this.phone?8:0))/z+115)*f};
+  }};
+}
+function sharedPhone(contact,s){
+  const {x,y}=contact;
+  pose(x,y,0,()=>{
+    rect(-14,-26,28,52,5,"#100e21");
+    rect(-11,-23,22,46,4,"#60d6ef");
+    rect(-6,-23,12,3,1,"#14102a");
+    dot(0,-6,5,"#fff9eb");
+    oval(0,4,8,4,"#fff9eb");
+    for(const lead of [true,false]){
+      const f=contact.amount(lead);
+      if(f<.91)continue;
+      const skin=streetCast.find(p=>p.name===(lead?s.person:s.other))?.p[0]||"#bd805b";
+      const d=lead?-1:1;
+      for(let j=0;j<3;j++)line(d*16,6+j*5,d*(15-7*ease((f-.91)/.09)),5+j*5,5,skin);
+    }
+  });
+}

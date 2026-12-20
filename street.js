@@ -166,6 +166,10 @@ function streetFace(spec, t, m, v, a, acting={}) {
       let px = x + (d < 0 ? 6 : -2) + 2.5 * Math.tanh(4 * sin(t * 1.7 + i)),
         py = y + (a === "look up" || a === "wave" ? -7 : a === "smile" ? 6 : a === "lower head" ? 8 : sad ? -4 : 2);
       if (a === "wave" || a === "smile") px += 4;
+      if(acting.target && !["wave","look up","lower head"].includes(a)){
+        px=x+acting.target.x*(d<0?1:.65);
+        py=y+Math.max(-7,Math.min(7,acting.target.y));
+      }
       oval(px, py, shock ? 5 : 8, shock ? 9 : 13, edge);
       oval(px - 2, py - 6, 2.5, 3.5, "white");
     }
@@ -210,6 +214,7 @@ function streetFace(spec, t, m, v, a, acting={}) {
       const rise = q * q * (3 - 2 * q);
       path("M-20 0 Q0 " + (3 + 12*rise) + " 20 0 Q0 " + (3 + 32*rise) + " -20 0", paper, edge, 3);
     }
+    else if (shock) line(-9,1,9,1,3,edge);
     else if (m === "curious" || m === "serious")
       path("M-13 1 Q0 4 13 0", null, edge, 3);
     else if (sad || mad) path("M-13 5 Q0 -8 13 3", null, edge, 3);
@@ -287,6 +292,8 @@ function hoodieFace(t,m,v,a,acting) {
   const sad = ["worried","afraid","sad"].includes(m);
   const laugh = a === "laugh" || m === "excited";
   const blink = a === "sleep" || cos(t*2.7+2)>0.993;
+  const soften = m==="relieved"?ease(t/.65):0;
+  const shock = wide?Math.sin(PI*ease(t/.45)):0;
   const g = c.createRadialGradient(-22,-31,4,0,0,61);
   g.addColorStop(0,"#393637"); g.addColorStop(1,"#282628");
   dot(0,0,60,g);
@@ -294,17 +301,17 @@ function hoodieFace(t,m,v,a,acting) {
   const side=acting.view==="profile";
   const blend=acting.blend??1;
   for (const d of (side?[1]:[-1,1])) {
-    const x = side?35:acting.view==="three quarter"?20+d*17:6+d*20, y = -6, h = 17+(wide?3*blend:0);
+    const x = side?35:acting.view==="three quarter"?20+d*17:6+d*20, y = -6, h = 17+(wide?3*blend:0)+2*shock-4*soften;
     if (laugh || blink) {
       pose(x,y,0,()=>path("M-13 3 Q0 -17 13 3",null,white,3.6));
     } else {
       oval(x,y,13.5,h,white);
       const gaze = acting.target?.x ?? ((m==="confused"?6:wide?-d*4:4)+1.5*sin(t*2));
       oval(x+gaze,y+(acting.target?.y ?? (a==="look up"||m==="confused"?-7:a==="lower head"?7:0)),
-           wide?4.6:5.5,wide?7:8,"#161416");
+           wide?4.6-shock:5.5,wide?7-shock:8,"#161416");
       if (tense) pose(x,-21,-d*.4,()=>rect(-16,-8,32,9,1,"#302e2f"));
     }
-    pose(x,-32+(tense?5:m==="confused"?-6*d:sad?-3:0)+sin(t*3),
+    pose(x,-32-5*shock+3*soften+(tense?5:m==="confused"?-6*d:sad?-3:0)+sin(t*3),
          blend*(tense?-.4*d:sad?.35*d:.16*d),()=>{
       path(tense?"M-14 0 H14":"M-12 2 Q0 -6 12 2",null,grey,3.2);
     });
