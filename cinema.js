@@ -669,7 +669,7 @@ function framed(s, k, info, num) {
     const small = s.child === (focus === 1 ? "lead" : "other");
     const size = (tall ? (duo ? 0.51 : 0.89) : 1.18) * 0.91;
     const actorScale = size * (small ? 0.8 : 1);
-    const headY = 561 - actorScale * (leads9.includes(focus===1?s.person:s.other)?292:271);
+    const headY = 561 - actorScale * (rigNames.includes(focus===1?s.person:s.other)?292:271);
     z = (tall ? 1.43 : 2.35) / actorScale;
     dx = (duo ? (screen?96:195) * size : 0) * focus - (tall ? 0 : 94 * focus / z);
     dy = 360 - headY - 50 / z;

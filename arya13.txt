@@ -1,0 +1,31 @@
+**Narration:** Halfway across the ocean, you spot a plane flying right beneath yours.
+**Action:** Two planes fly over the ocean.
+**Camera:** Cabin window, overhead, side view.
+**Sound:** Wind and mysterious music.
+
+**Narration:** Inside the plane, you lean closer. Same orange tail. Same wings.
+**Action:** Arya looks down then gasps.
+**Camera:** Wide then close-up.
+**Sound:** Wind.
+
+**Narration:** The radar shows two planes. But there's only one flight number.
+**Action:** Show the radar in the cockpit.
+**Camera:** Cockpit, radar screen.
+**Sound:** Beeps and rising tension.
+
+**Narration:** Your phone rings. The caller is you.
+**Action:** Inside the plane Arya answers the phone.
+**Camera:** Close-up.
+**Sound:** Phone ringing.
+
+**Narration:** Don't look down, the voice says. I already did.
+**Action:** Arya listens on the phone then gasps.
+**Camera:** Slow zoom, close-up.
+**Sound:** Heartbeat.
+
+**Narration:** You check the radar again. Now there are three dots.
+**Action:** Show the cockpit radar.
+**Camera:** Radar screen.
+**Sound:** Beeps.
+**End-screen text:** WHICH PLANE IS REAL?
+**Call to action:** Tell us your theory below.

@@ -154,6 +154,8 @@ def stage(topic):
 
 
 def plan(data):
+    if data.get("writer"):
+        return episode(data)
     topic = data["topic"].strip()
     if not topic or len(topic) > 80000:
         raise ValueError("Enter a prompt of 1 to 80,000 characters.")
@@ -474,3 +476,95 @@ def scene_blocks(topic):
                           place="street", action="stand", camera="wide", call="none",
                           direction=direction, brief=row))
     return dict(source=f"Scene script · {len(rows)} scenes",shots=shots)
+
+
+# Each beat uses the same editable fields as a pasted screenplay.
+# Offline stories are deliberately bounded. Never narrate an unsupported prompt.
+SHORTS = {
+    "flight": [
+        ("What if {premise}?","A plane flies over open water.","Airplane over the ocean","Cabin window, side view","Wind"),
+        ("Look down. See that little white line in the water?","He looks down through the window.","Aircraft cabin","Wide, close-up","Wind"),
+        ("That's our flight path. And we've already flown it twice.","Show the flight map looping in circles.","Aircraft cockpit","Route map","Beeps"),
+        ("Then a second plane appears on radar. Same speed. Same altitude.","The pilot checks the radar.","Aircraft cockpit","Cockpit, radar","Alarm"),
+        ("You turn to warn the pilot. His seat is empty.","He turns and gasps.","Aircraft cabin","Tracking, close-up","Rising tension"),
+        ("Outside, the storm swallows the last strip of sunlight.","A plane flies through a storm.","Airplane in a storm","Side view, overhead","Thunder and wind"),
+        ("You count the seconds between the blips. Ten. Exactly ten.","Show the radar.","Aircraft cockpit","Radar","Clock ticking"),
+        ("That's no second plane. It's us, ten seconds from now.","He looks up and smiles.","Aircraft cabin","Slow zoom","Mysterious music"),
+        ("The other dot turns left. You bank right.","Show the plane flying over water.","Aircraft cockpit","Cockpit, overhead","Wind"),
+        ("For the first time, the ocean below you is blue again.","A plane flies over the ocean.","Airplane over the ocean","Cabin window, side view","Wind"),
+        ("Then the radar blinks. This time, there are three of you.","Show the radar.","Aircraft cockpit","Radar","Alarm")],
+    "time": [
+        ("What if {premise}?","He checks his watch and sees a glowing red button.","Bedroom","Wide, watch face","Clock ticks"),
+        ("You try it at the busiest crossing in town.","He presses the red watch button. Everything stops.","City street with rain, cars and pedestrians","Close-up of watch button, wide","Click and energy pulse"),
+        ("The car stops. So does the rain. Even the birds hang in midair.","Cars freeze. Raindrops float. Birds freeze.","City street with cars, rain, birds and pedestrians","Rapid individual shots of cars, rain and birds","Traffic fades"),
+        ("You run down the road. For once, there's no chance you'll be late.","He runs down the street.","City street with rain and cars","Tracking","Footsteps"),
+        ("Then you hear it. A single tick.","He stops and looks up.","City street with clock tower","Close-up, clock tower","Clock ticks"),
+        ("Your watch is counting backwards.","He checks his watch. The button glows red.","City street","Close-up of watch button","Beeps"),
+        ("Three. Two. One.","The watch displays a countdown.","City street","Extreme close-up of watch countdown","Countdown beeps"),
+        ("The rain hits your face. Traffic starts moving again.","Time returns. Cars resume moving. Rain falls.","City street with rain and cars","Individual restoration shots of cars and rain","Traffic and rain"),
+        ("You smile. Until you notice the clock tower is still ticking backwards.","He smiles then looks up.","City street with clock tower","Close-up, clock tower","Clock ticking")],
+    "phone": [
+        ("What if {premise}?","His phone rings. He answers the phone.","Bedroom","Wide, close-up","Phone ring"),
+        ("The voice is yours. Just older.","He listens on the phone.","Bedroom","Slow zoom","Mysterious music"),
+        ("It says, whatever you do, do not get on that train.","He gasps and hangs up.","Bedroom","Close-up","Beep"),
+        ("You sprint to the station. The platform is empty.","He runs.","Train station","Wide, tracking","Footsteps"),
+        ("Then your phone rings again.","He answers the phone.","Train station","Close-up","Phone ring"),
+        ("This time it's a kid. He's asking if he should get on the train.","He listens on the phone.","Train station","Slow zoom","Clock ticks"),
+        ("You recognize that voice too.","He looks down sadly.","Train station","Close-up","Sad piano"),
+        ("You take a breath. Whatever you do, you tell him, don't get on that train.","He speaks into the phone.","Train station","Slow zoom","Wind")]
+}
+
+
+def episode(data):
+    topic = data["topic"].strip().rstrip("?.!")
+    if not 2 <= len(topic) <= 240 or "\n" in topic:
+        raise ValueError("Enter one short idea (2–240 characters). For a script choose Story.")
+    if data.get("writer") == "local":
+        import visual_ai
+        count = int(data.get("beats", 12))
+        if count not in (12, 36, 120):
+            raise ValueError("Invalid episode length.")
+        outline = visual_ai.ask(
+            'Plan an original second-person animated mystery. Return {"acts":["..."]} with exactly '
+            f'{count//6} consecutive plot beats, from immediate hook to final payoff. '
+            'Include a concrete visual event in each. Keep the same protagonist.', topic)
+        acts = outline.get("acts") if isinstance(outline, dict) else None
+        if not isinstance(acts,list) or len(acts)!=count//6 or not all(isinstance(a,str) and a.strip() for a in acts):
+            raise ValueError("Local writer returned an incomplete outline. Retry with a shorter length.")
+        rows = []
+        for i, act in enumerate(acts):
+            batch = visual_ai.ask(
+                'Write only the requested act. Return {"shots":[...]} with exactly six objects. '
+                'Each needs five nonempty string fields: narration (one spoken sentence, second person, '
+                '9 to 20 words), action (visible physical movement), environment (repeat identical name '
+                'for same set), camera (wide, tracking, close-up, slow zoom or meaningful insert), sound. '
+                'Alternate establishing views, actions, object details and emotional reactions. '
+                'Keep objects and locations continuous. Prefer bedroom, street, forest, school, platform, '
+                'aircraft cabin, office, mall, hospital, park. No titles or directions in narration.',
+                str(dict(prompt=topic, outline=acts, requested_act=i+1, event=act, previous=rows[-2:])))
+            shots = batch.get("shots") if isinstance(batch,dict) else None
+            if not isinstance(shots,list) or len(shots)!=6:
+                raise ValueError(f"Local writer missed shots in act {i+1}. Retry.")
+            for shot in shots:
+                row = [shot.get(k) for k in ("narration","action","environment","camera","sound")] if isinstance(shot,dict) else []
+                if not row or not all(isinstance(v,str) and 0<len(v.strip())<=400 for v in row):
+                    raise ValueError(f"Incomplete directions in act {i+1}. Retry.")
+                rows.append(tuple(" ".join(v.split()) for v in row))
+        source = "Local writer"
+    else:
+        key = next((k for k, pattern in [
+            ("time",r"\b(?:stop|pause|freeze|froze|stopped|freezing)\s+(?:all\s+)?time\b|time (?:froze|stops|stopped|freezes)"),
+            ("flight",r"\b(?:plane|flight|airplane|aircraft|bermuda triangle)\b"),
+            ("phone",r"\b(?:phone|call|called|calls|calling)\b")
+        ] if re.search(pattern,topic,re.I)), None)
+        if not key:
+            raise ValueError("Offline themes cover a looping flight, frozen time or a future phone call. Choose Local writer for other ideas, or paste a full script in Story.")
+        premise = re.sub(r"^what if\s+", "", topic, flags=re.I)
+        rows = [(line.format(premise=premise), *rest) for line,*rest in SHORTS[key]]
+        source = "Offline template · "+key
+    script = "\n\n".join(
+        f"Scene {i+1} — Beat {i+1}\nNarration: {n}\nAction: {a}\nEnvironment: {e}\nCamera: {c}\nSound: {s}"
+        for i,(n,a,e,c,s) in enumerate(rows))
+    result = scene_blocks(script)
+    result.update(source=source, script=script)
+    return result

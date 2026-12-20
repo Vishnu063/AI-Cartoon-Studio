@@ -1,4 +1,13 @@
-# AI Cartoon Studio V12
+# AI Cartoon Studio V13
+
+**Story · paste your script** accepts [this six-field example](arya13.txt). Open **Try Arya’s six-field example** in the dashboard and select **Use example in Story**, then **Create video**. Select Kokoro English and Deep to use the sample voice when installed. Arya is the default red hoodie rig. Earlier characters remain selectable.
+
+- Only Narration is spoken. Repeat Narration for a new scene. Action may contain ordered moves separated by “then”. Give matching camera cues in order. Describe the location in Action or Narration, or use an explicit Environment line. End-screen text and Call to action appear together at the end of their scene.
+- **Optional scene backgrounds** accepts numbered JPEG, PNG or WebP scenery, e.g. 02.png for scene two. Choose empty backgrounds so the animated actor can stand in front. Full-screen inserts such as radar keep their own graphics. Clear the file selection before starting a different story.
+- **What If · single prompt** uses three short offline templates. The prompt changes the hook and selects a template. For original plots, choose Local AI under Story writer with an OpenAI-compatible chat model running on localhost port 1234. It outlines the plot and writes six scenes at a time. This is independent of the optional image server. Start with 12 scenes on low-memory machines. Story lengths are scene counts, not guaranteed minutes. Use **Open generated script for editing** to keep a generated story before changing it. **Create video** reruns planning. **Export MP4** renders the current edits.
+- The built-in renderer uses a fixed collection of actions, sets, sound effects and camera angles. Check storyboard warnings and preview unfamiliar interactions. Generated writing does not create arbitrary new animation assets. For custom backgrounds use the numbered upload or configure the optional local image engine.
+
+## V12 editing controls
 
 Try [echo12.txt](echo12.txt) with **Story · paste your script** and the built-in director. Select **Build storyboard**, pick a scene, then choose **Preview cuts**. Click any thumbnail to seek. Each scene computes thumbnails only on request. Use **Export MP4** after editing. **Create video** rebuilds the whole project.
 

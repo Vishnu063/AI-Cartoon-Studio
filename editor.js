@@ -70,7 +70,7 @@ if (v3) {
     "Caption style", "Ambience", "Artwork motion", "Idle motion",
   );
   for (const v of people) by("leadCast").add(new Option(v, v));
-  by("leadCast").value = "Yellow hoodie";
+  by("leadCast").value = "Arya";
   by("leadCast").addEventListener("change",()=>castPortrait("leadCast"));
   by("testPose").onchange=()=>castPortrait("leadCast");
   castPortrait("leadCast");
@@ -392,6 +392,7 @@ function parse(text, script) {
   return result;
 }
 const hints = {
+  episode:"Build a storyboard to preview, or Create video to render directly.",
   frozen:"A stopped city, a running shot and a watch button. Uses the selected lead.",
   chase: "An impossible race against the clock.",
   future: "Three characters, one impossible countdown.",
@@ -401,16 +402,61 @@ const hints = {
   rescue: "A phone pickup, call and two-way throw with the yellow hoodie lead.",
   relay: "A generated landscape and a two-way ball exchange. Select Kokoro for distinct voices.",
   voyage: "Load The Wrong Light. Switch to Story to edit and render your own script.",
-  auto: "Paste one line per shot. Use Narrator:, Kid: or Dad: for voices. Put unspoken visual directions in [brackets] before a line.",
+  auto: "Paste Narration, Action, Camera and Sound. Repeat for each scene. End-screen text and Call to action are optional. Only narration is spoken in this format.",
   offline:
     "English keywords · separate actions with commas. Mention a cast member to bring them into the scene.",
   film: "An editable script. Choose Kokoro for separate character voices.",
   sample: "A complete 48-shot story. No language model needed.",
   script: v3 ? "One line per shot. Use Narrator:, Kid:, Dad: or Lead: to assign voices. Labels are never spoken." : "Paste one spoken line per shot. Up to 120 shots.",
 };
+if(v3){
+  by("tryArya").onclick=()=>{
+    if(by("idea").value!==by("idea").defaultValue && by("idea").value.trim() &&
+       !confirm("Replace the current script with the example?"))return;
+    by("mode").value="auto";
+    by("mode").onchange();
+    by("idea").value=by("aryaExample").value;
+    by("sixFields").open=false;
+  };
+  by("writer").onchange=()=>by("durationPanel").hidden=by("writer").value!=="local";
+  by("editEpisode").onclick=()=>{
+    by("mode").value="auto";
+    by("mode").onchange();
+    by("idea").value=by("editEpisode").dataset.script;
+    by("idea").focus();
+  };
+}
+async function episodePlates(next){
+  const files=Array.from(by("sceneImages").files);
+  if(files.length>24)throw Error("Choose at most 24 numbered backgrounds.");
+  const assets=new Map();
+  for(const file of files){
+    const match=file.name.match(/^(\d+)\.(png|jpe?g|webp)$/i);
+    const i=match?Number(match[1])-1:-1;
+    if(!next[i]||assets.has(i)||file.size>12000000)
+      throw Error("Use unique scene numbers like 01.jpg, up to 12 MB each. Check "+file.name);
+    const bitmap=await createImageBitmap(file);
+    const plate=document.createElement("canvas");
+    const scale=Math.min(1,1600/bitmap.width,1200/bitmap.height);
+    plate.width=Math.max(1,Math.round(bitmap.width*scale));
+    plate.height=Math.max(1,Math.round(bitmap.height*scale));
+    plate.getContext("2d").drawImage(bitmap,0,0,plate.width,plate.height);
+    bitmap.close();
+    assets.set(i,await decodeWorld(plate.toDataURL("image/jpeg",.9)));
+  }
+  for(const [i,image] of assets){
+    const s=next[i];
+    s.place="world";s.setting="Episode background "+(i+1);
+    worldArt.set(s.setting,image);
+  }
+}
 by("mode").onchange = () => {
   let m = by("mode").value;
-  by("idea").hidden = m === "sample" || m === "film";
+  if(v3){
+    by("promptPanel").hidden=m!=="episode";
+    by("backgroundPanel").hidden=!["episode","auto"].includes(m);
+  }
+  by("idea").hidden = m==="episode" || m === "sample" || m === "film";
   by("hint").textContent = hints[m];
   by("long").checked = m === "sample";
 };
@@ -418,6 +464,13 @@ async function plan() {
   let m = by("mode").value,
     topic = by("idea").value.trim(),
     arr;
+  const suppliedImages=m==="episode"||m==="auto";
+  const episode=m==="episode";
+  if(episode){
+    m="auto";
+    topic=by("premise").value.trim();
+    by("editEpisode").disabled=true;
+  }
   const frozenExample=m==="frozen";
   const race=m==="chase";
   const futureExample=m==="future";
@@ -437,8 +490,13 @@ async function plan() {
     message("Planning shots, voices and camera angles…");
     const result = await api("auto", {
       topic, voice: by("voice").value,
+      ...(episode?{writer:by("writer").value,beats:Number(by("beatCount").value)}:{}),
     });
     arr = result.shots;
+    if(episode){
+      by("editEpisode").dataset.script=result.script;
+      by("editEpisode").disabled=false;
+    }
     if(arr.some(s=>s.setting==="dusk roof") && !worldArt.has("dusk roof")){
       const art=await (await fetch("/rooftop.b64")).text();
       worldArt.set("dusk roof",await decodeWorld("data:image/webp;base64,"+art.trim()));
@@ -462,6 +520,7 @@ async function plan() {
     }else planVisuals(next,arr);
     if(by("directorMode").value!=="builtin")await localDirection(next);
   }
+  if(v3 && suppliedImages)await episodePlates(next);
   scenes=next;
   if (v3 && m === "auto" && casting.includes(by("narration").value))
     for (const s of scenes) if (s.speaker === "narrator") s.castVoice=by("narration").value;
@@ -723,7 +782,7 @@ function projectData(){return {
                 directorMode:by("directorMode").value,
                 score: by("score").value,
                 effects: by("effects").checked,
-                title: by("title").value, script:by("idea").value, lead:by("leadCast").value,
+                title: by("title").value, script:by("mode").value==="episode" ? by("editEpisode").dataset.script||"" : by("idea").value, lead:by("leadCast").value,
                 art: [...worldArt].filter(([key])=>scenes.some(s=>s.place==="world" && s.setting===key))
                                   .map(([key,image])=>[key,image.src]),
               }

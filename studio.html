@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>AI Cartoon Studio · V12</title>
+  <title>AI Cartoon Studio · V13</title>
   <style>
     * {
       box-sizing: border-box;
@@ -237,7 +237,7 @@
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V12</small></h1>
+    <h1>AI Cartoon Studio <small> / V13</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><input type="file" id="cutFile" accept="video/mp4" hidden><button id="importCut">Edit MP4</button><button id="open">Open project</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -272,7 +272,8 @@
         <nav><h2 class="grow">Story</h2><button id="toggleStory" aria-expanded="true" aria-controls="storyBox">Hide script</button></nav>
         <section id="storyBox">
         <select id="mode">
-          <option value="auto">Story · paste your script</option>
+          <option value="episode">What If · single prompt</option>
+          <option selected value="auto">Story · paste your script</option>
           <option value="frozen">V10 · Six Fifteen</option>
           <option value="chase">V9.3 · The Last Second</option>
           <option value="future">V9 · Three Seconds Too Late</option>
@@ -301,14 +302,49 @@
               maxlength="90"
           /></label>
         </div>
+        <details id="sixFields"><summary>Try Arya’s six-field example</summary>
+          <p>Copy this into Story. Repeat Narration to start another scene. Put the location in Action or Narration, or add Environment. The two end lines are displayed, never read aloud.</p>
+          <textarea rows="9" readonly id="aryaExample" aria-label="Six-field story example">**Narration:** Halfway across the ocean, you spot a plane flying right beneath yours.
+**Action:** Two planes fly over the ocean.
+**Camera:** Cabin window, overhead, side view.
+**Sound:** Wind and mysterious music.
+
+**Narration:** Inside the plane, you lean closer. Same orange tail. Same wings.
+**Action:** Arya looks down then gasps.
+**Camera:** Wide then close-up.
+**Sound:** Wind.
+
+**Narration:** The radar shows two planes. But there's only one flight number.
+**Action:** Show the radar in the cockpit.
+**Camera:** Cockpit, radar screen.
+**Sound:** Beeps and rising tension.
+
+**Narration:** Your phone rings. The caller is you.
+**Action:** Inside the plane Arya answers the phone.
+**Camera:** Close-up.
+**Sound:** Phone ringing.
+
+**Narration:** Don't look down, the voice says. I already did.
+**Action:** Arya listens on the phone then gasps.
+**Camera:** Slow zoom, close-up.
+**Sound:** Heartbeat.
+
+**Narration:** You check the radar again. Now there are three dots.
+**Action:** Show the cockpit radar.
+**Camera:** Radar screen.
+**Sound:** Beeps.
+**End-screen text:** WHICH PLANE IS REAL?
+**Call to action:** Tell us your theory below.
+</textarea>
+          <button id="tryArya">Use example in Story</button>
+        </details>
         <details style="margin:12px 0"><summary>Scene format · Copy prompt for ChatGPT</summary>
-          <p>Replace [TOPIC] and [DURATION] in ChatGPT. Paste the reply below in Story mode. Only Narration is spoken. Scene numbers and timestamps are optional. Without headings, begin each scene with Narration. Timing may expand for long lines.</p>
+          <p>Replace [TOPIC] and [DURATION] in ChatGPT. Paste the reply below in Story mode. Only Narration is spoken. Environment, scene numbers and timestamps are optional. Include the location in Action or Narration. Blank directions use defaults. Without headings, begin each scene with Narration. Timing may expand for long lines.</p>
           <textarea readonly rows="12" id="formatPrompt" aria-label="ChatGPT prompt">Write a [DURATION] animated story in any genre about [TOPIC]. Return only numbered scenes. Keep one location per scene. Write visible actions in execution order separated by “then”. Give matching camera moves in the same order. Maintain character, prop and location continuity. Use consecutive time ranges in seconds. Allow about two narrated words per second. Use this exact format for each scene.
 
 ## Scene 1 — Title (0–8 sec)
 **Narration:** Words to speak.
-**Action:** Describe the character's movement and reaction in order.
-**Environment:** Location, lighting and visible objects.
+**Action:** Describe Arya’s location, movement and reaction in order.
 **Camera:** Wide, tracking or close-up. For flights use cabin window, overhead, side view or cockpit. Use route map, radar screen, gravity diagram or wave diagram for inserts.
 **Sound:** Sound effects and mood.
 
@@ -317,6 +353,20 @@ Optionally add these two short on-screen lines on the final scene. Leave two sec
 **Call to action:** Invite viewers to comment</textarea>
           <button id="copyFormat">Copy ChatGPT prompt</button> <small role="status" id="copyStatus"></small>
         </details>
+        <details id="backgroundPanel"><summary>Optional scene backgrounds</summary>
+          <label>Number files by scene, e.g. 01.jpg, 02.png<input type="file" id="sceneImages" accept="image/jpeg,image/png,image/webp" multiple></label>
+          <small>Up to 24 images. Replaces scenery behind actors. Detail shots keep their animation.</small>
+        </details>
+        <section id="promptPanel" hidden>
+          <label>What if…<input id="premise" maxlength="240" value="What if your plane got stuck in a time loop?" /></label>
+          <label>Story writer<select id="writer">
+            <option value="offline">Offline · 3 story templates</option>
+            <option value="local">Local AI · custom story on port 1234</option>
+          </select></label>
+          <label id="durationPanel" hidden>Story length<select id="beatCount"><option>12</option><option>36</option><option>120</option></select> narrated scenes</label>
+          <small>Offline themes: looping flight, frozen time, future phone call. Local writing requires a running chat model. Keep the visual director on Built-in to skip image generation.</small>
+          <button id="editEpisode" disabled>Open generated script for editing</button>
+        </section>
         <textarea id="idea" rows="7" aria-label="Story script">
 Narrator: A child runs into a tall building.
 Narrator: The child waves.

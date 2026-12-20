@@ -19,6 +19,7 @@ const streetCast = [
   ["Teal investigator","352a31","008986","ad6734","0b7c79","0b615f"],
   ["Dark hoodie","241d30","352d58","d92340","372e59","221c3b"],
   ["Yellow hoodie", "302e2f", "ffce18", "168991", "ffce18", "168991"],
+  ["Arya","232329","ee2027","168991","ef2025","e42925"],
 ].map(([name, ...cols], id) => ({ id, name, p: cols.map((x) => "#" + x) }));
 const edge = "#0b091a",
   paper = "#fffaf6";

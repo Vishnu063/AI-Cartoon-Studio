@@ -46,7 +46,7 @@ function planVisuals(shots,raw) {
     if(features.has("drops"))s.ambience=frozen?"quiet":"rain";
     if(s.prop==="watch"&&watch)s.prop="none";
     if(s.other!=="none"||s.call!=="none" || !["none","watch"].includes(s.prop))continue;
-    if(/checked (?:my |his |her |the )?watch/i.test(words)&&leads9.includes(s.person))s.action="check watch";
+    if(/checked (?:my |his |her |the )?watch/i.test(words)&&rigNames.includes(s.person))s.action="check watch";
     if(watch && /second hand|watch.*tick/i.test(words)){
       s.prop="watch face";s.camera="object";s.effect="clock";
     }else if(watch && /button.*glow/i.test(words)){
@@ -327,11 +327,36 @@ async function inspectFrames(){
 }
 
 // Compile production notes independently of the narrator's words.
+// Resolve only known locations. Unmatched narration inherits the previous set.
+function inferSet13(action, narration){
+  const rules=[
+    ["aircraft cabin",/\b(?:cabin window|airplane cabin|plane cabin|aircraft cabin|passenger seat|inside (?:a |the )?(?:plane|aircraft))\b/i],
+    ["aircraft cockpit",/\bcockpit\b/i],
+    ["bedroom",/\b(?:bedroom|wakes? up|in bed)\b/i],
+    ["city street",/\b(?:traffic|pedestrians?|clock tower|crosswalk|city street)\b/i],
+    ["cafe",/\bcaf[eé]\b/i]
+  ];
+  for(const text of [action,narration]){
+    if(!text)continue;
+    const known=rules.find(([,pattern])=>pattern.test(text));
+    if(known)return known[0];
+    const set=orderedCues(text,setRules)[0];
+    if(set==="world"){
+      const word=text.match(/\b(forest|jungle|woods|lake|ocean|river|desert|arctic|snow|mars|dunes?|winter|city|skyline|town|street|storm|bus stop)\b/i);
+      if(word)return word[0].toLowerCase();
+    }else if(set)return set;
+  }
+  return "";
+}
 function sceneDirections(shots){
   let previous=null,place="street", setting="", paused=false, bubble=false;
   const seen=new Set();
   for(const s of shots){
     const b=s.brief, act=b.action||s.text, camera=b.camera||"", sound=b.sound||"";
+    if(!b.environment){
+      const location=inferSet13(b.action,s.text);
+      if(location)b.environment=location;
+    }
     const words=act, where=b.environment||act;
     const returns=/resume|moving again|fly again|returns to normal|time returns|starts ticking/i.test(words);
     const stops=/freez|frozen|motionless|everything stops|stationary cars/i.test(words);
@@ -611,7 +636,7 @@ const shotRules=[
   ...angles.map(a=>[a,a])
 ];
 const soundRules=[
-  ["footsteps","footsteps?|footfalls?"],["ring","alarm|ring(?:ing)?|beeps?"],
+  ["footsteps","footsteps?|footfalls?"],["ring","alarm|(?:phone )?(?:rings?|ringing)|beeps?"],
   ["clock","ticking|ticks?"],["chime","bells?|chimes?|electronic"],["impact","crash|thunder|slam|explosion|bang"],
   ["keys","typing|keyboard"],["knock","knocking|knocks?"],["latch","door closing|door shuts?"],
   ["whoosh","swoosh|swish|pulse"],["squelch","static"],...fxlist.slice(1).map(a=>[a,a])
@@ -653,7 +678,8 @@ function generalScene(s,previous){
   }
   if(!special){
     b.bubble=!!previous?.brief?.bubble&&!/returns to normal|resume/i.test(explicit);
-    const moves=orderedCues(act,moveRules);
+    const moves=orderedCues(act,moveRules).map(move=>
+      move==="turn"&&!/wheel|steer|valve/i.test(act)?"look up":move);
     const cameras=orderedCues(camera,shotRules);
     const count=Math.min(32,Math.max(1,moves.length,cameras.length));
     const fragments=act.split(/[,;.!]|\b(?:then|afterwards|next)\b/i).map(t=>t.trim()).filter(Boolean);
@@ -667,6 +693,8 @@ function generalScene(s,previous){
       const action=moves[Math.floor(i*moves.length/count)]||"stand";
       const camera=cameras[Math.floor(i*cameras.length/count)]||(/^(walk|run|sprint)$/.test(action)?"track":"wide");
       const cut={action,camera};
+      if(action==="look up"&&/turns? (?:around|back|to)|turns? and/i.test(act))
+        cut.view="turn around";
       if(pairedMoves.has(action)){
         cut.other=s.person==="Orange hat"?"Blue cap":"Orange hat";
         cut.camera="two shot";
@@ -690,6 +718,20 @@ function generalScene(s,previous){
     b.carried=held;
     planInserts11(s,explicit,camera,notes);
     directActors12(s,previous);
+    const answering=/\banswers? (?:the |his |her |a )?(?:phone|call|mobile)\b/i.test(act);
+    const hanging=/hangs? up|ends? the call/i.test(act);
+    const onPhone=answering||/on (?:the |his |her )?phone|into the phone/i.test(act);
+    if((onPhone||previous?.brief?.inCall)&&!b.handoff&&!b.cuts.some(q=>q.prop||q.cutaway||q.other)){
+      b.inCall=!hanging;
+      b.cuts.forEach((cut,i)=>{
+        cut.call="lead mobile";
+        if(answering&&!i)cut.handsetMotion="raise";
+        if(hanging&&i===b.cuts.length-1)cut.handsetMotion="lower";
+        if(cut.action==="stand")cut.action="listen";
+      });
+      if(answering)for(let i=notes.length-1;i>=0;i--)
+        if(notes[i].startsWith("No supported movement"))notes.splice(i,1);
+    }
     s.action=b.cuts[0].action;s.camera=b.cuts[0].camera;
     s.prop="none";s.visualNote="";
     const shared=b.cuts.find(q=>q.other);
@@ -711,7 +753,7 @@ function generalScene(s,previous){
 // A camera can leave the actor for a physical detail, diagram or location.
 function planInserts11(s,description,camera,notes){
   const b=s.brief;
-  const flight=/\b(airplane|aircraft|plane|seaplane|cockpit|airliner|flight|jet)\b/i.test(description+" "+camera);
+  const flight=/\b(airplanes*|aircraft|planes*|seaplanes*|cockpit|airliners*|flight|jets*)\b/i.test(description+" "+camera);
   const cabin=/\b(?:airplane|plane|aircraft|jet) cabin\b/i.test(b.environment);
   if(cabin){
     s.place="world"; s.setting="aircraft cabin";
@@ -739,7 +781,7 @@ function planInserts11(s,description,camera,notes){
     if(!/close.up|insert|cutaway/i.test(camera) && b.cuts.some(q=>q.action!=="stand"))return;
     sequence.splice(0,sequence.length,detail||"aircraft");
   }
-  const planeMoves=/\b(?:plane|aircraft|jet|airliner|seaplane) (?:flies|flew|is flying|flying)\b/i.test(b.action);
+  const planeMoves=/\b(?:planes*|aircraft|jets*|airliners*|seaplanes*) (?:fly|flies|flew|are flying|is flying|flying)\b/i.test(b.action);
   const instruct=/^\s*(?:show|display|illustrate|visualize)\b/i.test(b.action);
   const actions=b.cuts.filter((q,i,a)=>!(i===0&&instruct&&q.action==="show")&&(!i||q.action!==a[i-1].action)&&!(planeMoves&&q.action==="fly"));
   let index=0;
@@ -775,6 +817,10 @@ function drawInsert11(s,t,u,tall){
       line(x,y,x+r*cos(a),y+r*sin(a),3,"#42ffb92e");
     }
     dot(x,y,r*.045,aqua);
+    if(/three of you|three (?:dots|planes|signals)/i.test(s.text) && u>.35){
+      const dx=x-r*.32,dy=y+r*.32;
+      halo(dx,dy,r*.24,"#ffae54");dot(dx,dy,r*.05,cream);
+    }
     const x1=x+r*(.5-.63*u),y1=y-r*.33;
     halo(x1,y1,r*.22,"#ff5549");dot(x1,y1,r*.05,"#ff7950");
   }
@@ -843,7 +889,12 @@ function drawInsert11(s,t,u,tall){
     }
   }
   clouds(.45,8);
+  const pair=/\b(?:two (?:planes|aircraft)|another plane|second plane|plane (?:flying )?(?:right )?(?:beneath|below))/i.test(
+    [s.text,s.brief?.action].join(" "));
   if(kind==="cabin window"){
+    if(pair)pose(640-(tall?72:203)+u*75,455-23*u,-.1,()=>{
+      c.scale(tall?.20:.34,tall?.20:.34);airframe();
+    });
     c.save();c.beginPath();c.rect(0,0,1280,720);c.roundRect(640-(tall?166:395),80,tall?332:790,545,108);
     c.fillStyle=grad(0,720,"#334663","#92afc6","#273b59");c.fill("evenodd");
     c.strokeStyle="#102843";c.lineWidth=18;c.stroke();c.restore();
@@ -860,8 +911,7 @@ function drawInsert11(s,t,u,tall){
     }
     return;
   }
-  pose(640+(tall?42:235)*(u-.5),337+16*sin(t*2),top?-.25+.33*ease(u):-.06+.04*sin(t),()=>{
-    const z=(tall?.57:1.18)*(1-.2*ease(u));c.scale(z,z);
+  function airframe(){
     if(top){
       oval(-52,67,258,37,"#00162d55");
       for(const d of [-1,1])pose(0,0,0,()=>{
@@ -881,6 +931,16 @@ function drawInsert11(s,t,u,tall){
       shape([62,11,-119,94,-164,90,-51,9],"#e9f3f7",ink,3);
       rect(-41,38,92,36,15,"#ff9f42");oval(39,56,12,16,ink);
     }
+  }
+  const z=(tall?.57:1.18)*(1-.2*ease(u));
+  const x=640+(tall?42:235)*(u-.5);
+  const rotation=top?-.25+.33*ease(u):-.06+.04*sin(t);
+  if(pair)pose(x+(tall?60:185)-55*u,490+9*sin(t),rotation,()=>{
+    c.scale(z*.53,z*.53);airframe();
+  });
+  pose(x-(pair&&!tall?98:0),(pair?223:337)+16*sin(t*2),rotation,()=>{
+    const size=pair?z*.76:z;
+    c.scale(size,size);airframe();
   });
   clouds(2,2);
 }

@@ -439,7 +439,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
       kx=knee.x;ky=knee.y;
       if(sitting)kx=knee.x;
       else if(!moving&&!speed)kx=(x+d*17)/2+Math.max(0,lift)*.8;
-      const jeans=["#1e1723","#3c313a","#1b1520"];
+      const jeans=spec.name==="Arya"?["#06216d","#235dd7","#0c3398"]:["#1e1723","#3c313a","#1b1520"];
       limb9(hip,0,kx,ky,17,jeans);
       limb9(kx,ky,x,y-11,15,jeans);
       pose(x,y,tilt,()=>{
@@ -683,7 +683,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     return;
   }
   if (held === "receiver" || held === "mobile call") {
-    const x = (spec ? 76 : 58) + 23 * sin(phoneDrop * PI);
+    const x = (hoodie ? 52 : spec ? 76 : 58) + 23 * sin(phoneDrop * PI);
     const y = (spec ? -130 : -120) + 84 * phoneDrop;
     arm(1, x, y);
     pose(x, y, 0.22 + phoneDrop * 0.82, () => {

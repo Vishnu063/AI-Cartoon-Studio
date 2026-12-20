@@ -1,6 +1,7 @@
 // The three What If rigs share joint space. Angles project features onto a round head.
 const leads9=["Yellow hoodie","Teal investigator","Dark hoodie"];
-const cast9=spec=>leads9.includes(spec?.name);
+const rigNames=[...leads9,"Arya"];
+const cast9=spec=>rigNames.includes(spec?.name);
 function gradient9(light,dark,x=-30,y=-90,X=30,Y=0){
   const g=c.createLinearGradient(x,y,X,Y);
   g.addColorStop(0,light);g.addColorStop(1,dark);return g;
@@ -43,7 +44,7 @@ function cap11(front,side){
 function face9(spec,t,m,v,a,act={}){
   const dark=spec.name===leads9[2], scout=spec.name===leads9[1];
   const yaw=act.yaw??angle9(act.view,a,0),front=cos(yaw),side=sin(yaw);
-  const white="#fff1d9",face=volume9(-31,-42,72,"#55484b","#33292e","#21191e");
+  const white="#fff1d9",face=spec.name==="Arya"?volume9(-31,-42,78,"#49484b","#242429","#101017"):volume9(-31,-42,72,"#55484b","#33292e","#21191e");
   if(dark){
     path("M-79 10 Q-76 -64 -10 -88 Q0 -93 13 -86 Q70 -65 80 12 Q83 41 0 66 Q-77 48 -79 10Z",gradient9("#473d6f","#18152d"),null);
     if(front>-.55)path("M-73 20 Q-43 -29 0 -66 Q53 -24 74 21 Q69 44 0 62 Q-65 41 -73 20Z",gradient9("#300e26","#c32036"),null);
@@ -137,7 +138,8 @@ function face9(spec,t,m,v,a,act={}){
 const fabrics9=[
   ["#bf6300","#f6a000","#ffcf05","#ffe354","#cb6800"],
   ["#04373d","#086260","#148e88","#37aca2","#033c40"],
-  ["#100c21","#241d3e","#372d54","#4e436f","#17132b"]
+  ["#100c21","#241d3e","#372d54","#4e436f","#17132b"],
+  ["#880924","#d51420","#f62424","#ff503a","#ae0c20"]
 ];
 function satin9(x,y,X,Y,colors){
   const g=c.createLinearGradient(x,y,X,Y);
@@ -154,7 +156,7 @@ function limb9(x,y,X,Y,width,palette){
   line(x,y,X,Y,width,satin9(x-dx,y-dy,x+dx,y+dy,palette));
 }
 function sleeve9(spec,sx,sy,ex,ey,x,y){
-  const i=leads9.indexOf(spec.name),pal=fabrics9[i],scout=i===1;
+  const i=rigNames.indexOf(spec.name),pal=fabrics9[i],scout=i===1;
   limb9(sx,sy,ex,ey,scout?23:28,pal);
   pose(ex,ey,0,()=>dot(0,0,scout?12:14,volume9(-3,-4,16,pal[3],pal[2],pal[1])));
   const len=Math.hypot(x-ex,y-ey);
@@ -173,7 +175,7 @@ function sleeve9(spec,sx,sy,ex,ey,x,y){
   });
 }
 function body9(spec,t,swing,act){
-  const i=leads9.indexOf(spec.name),dark=i===2,scout=i===1;
+  const i=rigNames.indexOf(spec.name),dark=i===2,scout=i===1;
   const yaw=act.yaw||0,f=cos(yaw),s=sin(yaw),p=fabrics9[i];
   const col=satin9(-40,-30,41,-24,p), trim=satin9(-35,0,36,0,[p[0],p[2],p[1],p[0]]);
   rect(-34,-8,68,16,5,trim);
@@ -183,7 +185,7 @@ function body9(spec,t,swing,act){
     path("M-31 -60 Q-61 -99 -29 -102 L0 -90 L33 -103 Q61 -96 33 -59 Q31 -87 0 -73 Q-28 -86 -31 -60Z",satin9(0,-102,0,-62,[p[3],p[2],p[0],p[2]]),null);
     if(f>0)path("M-26 -91 L0 -73 L25 -91Z","#211925",null);
   }
-  if(i===0){
+  if(i===0||i===3){
     path("M-35 -44 Q-37 -24 -20 -19 L-34 -23 L-25 -13 Q-45 -16 -35 -44Z","#b856004a",null);
     path("M35 -38 Q22 -16 10 -17 L34 -24Z","#fffb9870",null);
     for(let k=-28;k<=28;k+=5)line(k,-2,k,5,1,"#963b003a");
@@ -206,7 +208,15 @@ function body9(spec,t,swing,act){
         dot(x,-76,2.8,p[0]);line(x,-76,x+delta,-51,4.5,"#42162238");
         line(x,-77,x+delta,-52,3.3,"#fff1dd");rect(x+delta-2,-54,4,7,1,"#eabb7d");
       }
+      if(i===3){
+        path("M12 -59 L19 -56 L23 -64 L27 -56 L33 -59 L29 -51 H17 Z M19 -56 L29 -51 M27 -56 L17 -51",null,paper,1.4);
+        return;
+      }
       shape([12,-58,20,-58,24,-65,28,-58,35,-58,31,-52,16,-52],dark?"#c91b39":"#07757e",null);
+      if(i===3){
+        path("M12 -59 L19 -56 L23 -64 L27 -56 L33 -59 L29 -51 H17 Z M19 -56 L29 -51 M27 -56 L17 -51",null,paper,1.4);
+        return;
+      }
       shape([12,-58,24,-59,31,-52],dark?"#ff4251":"#22b1b3",null);
       shape([20,-58,24,-65,24,-57],dark?"#a3132d":"#085463",null);
     }
@@ -223,9 +233,10 @@ function body9(spec,t,swing,act){
 function shoe9(spec){
   const scout=spec.name===leads9[1],dark=spec.name===leads9[2];
   const upper=scout?["#2c1d23","#664033","#37232a"]:["#c8a483","#fff8ed","#e0bda1"];
-  const sole=scout?["#bb8651","#ffe7bc","#bb8959"]:dark?["#700d27","#e62a46","#921026"]:["#065357","#10a3a1","#09585b"];
+  const sole=spec.name==="Arya"?["#ad1520","#ff4736","#ae1222"]:scout?["#bb8651","#ffe7bc","#bb8959"]:dark?["#700d27","#e62a46","#921026"]:["#065357","#10a3a1","#09585b"];
   path("M-16 -3 L-16 -24 Q-5 -32 7 -26 L14 -17 Q31 -15 29 -3Z",satin9(-16,-15,25,-10,upper),null);
   rect(-17,-6,47,7,3,satin9(-17,0,30,0,sole));
+  if(spec.name==="Arya")path("M-15 -18 L1 -11 L11 -17 L15 -14 L2 -7 H-15Z","#dd1825",null);
   line(-12,-23,-5,-16,4,scout?"#a6693d":"#fffcf7");
   for(let i=0;i<3;i++)line(-4+i*3,-21+i*4,6+i*3,-22+i*4,2.4,scout?"#fbe8c5":"#cba684");
   path("M9 -7 Q12 -20 23 -15 Q30 -13 29 -6Z",gradient9("#fff8e9","#e5c4a2",12,-17,17,-6),null);
