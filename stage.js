@@ -371,9 +371,13 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     const breath=(scared?2.3:1.25)*sin(t*(scared?6.2:2.4));
     lift+=breath;lean+=.4*breath;
   }
+  if(hoodie&&a==="torch")lean+=4;
+  if(hoodie&&a==="check watch")lean-=6;
   if(acting.contact)lean=5*acting.contact;
   if(acting.desk) {lean=13*acting.desk.bend;lift+=13*acting.desk.bend;}
   if(!acting.shadow)oval(0, 1, 83 + lift * 0.4, 11, "#0a112843");
+  // Raise the hips without changing the foot plane or world-space grips.
+  if(hoodie&&!sitting&&!acting.shadow)lift-=25;
   c.translate(0, -120 + lift);
   if (speed === 6 && !hoodie) c.scale(cos(t * 4), 1);
   if(hoodie){
@@ -413,19 +417,17 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
       ky = dy / 2 - dx * bend / length;
     }
     if (hoodie) {
+      if(!moving&&!speed&&!sitting)x=d*(a==="torch"?43:39);
       // The sole ends one unit below its pivot. Keep it on y=0 in stance.
       if(moving)y+=4;
       else if(!speed)y=119-lift+Math.min(0,hop);
-      const knee=joint(d*17,0,x,y-11,60,-1);
+      const knee=joint(d*17,0,x,y-11,72,-1);
       kx=knee.x;ky=knee.y;
       if(sitting)kx=knee.x;
       else if(!moving&&!speed)kx=(x+d*17)/2+Math.max(0,lift)*.8;
-      if(!acting.shadow){
-        line(d*17,0,kx,ky,21,"#827481");
-        line(kx,ky,x,y-11,19,"#827481");
-      }
-      line(d*17,0,kx,ky,18,spec.p[0]);
-      line(kx,ky,x,y-11,16,spec.p[0]);
+      const jeans=["#1e1723","#3c313a","#1b1520"];
+      limb9(d*17,0,kx,ky,17,jeans);
+      limb9(kx,ky,x,y-11,15,jeans);
       pose(x,y,tilt,()=>{
         c.scale(moving?1:d,1);
         shoe9(spec);
@@ -543,15 +545,13 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
             ey=(sy+y)*.5+13;
           }
         }
-        if(a==="check watch"&&d===-1){ex=-68;ey=-22;}
-        if(a==="silence"&&d===1){ex=55;ey=-33;}
-        if(a==="torch"&&d===1){ex=69;ey=-46;}
+        if(a==="check watch"&&d===1){ex=72;ey=-35-44*ease(u/.32);}
+        if(a==="check watch"&&d===-1){ex=-48;ey=-28;}
+        if(a==="silence"&&d===1){ex=63;ey=-36;}
+        if(a==="torch"&&d===1){ex=62;ey=-50;}
+        if(a==="torch"&&d===-1){ex=-75;ey=-47;x=-53;y=-20;}
         if((!held || held==="none") && !grip){x=elbow.endX;y=elbow.endY;}
-        const trim=spec.name==="Yellow hoodie"?"#db8d04":spec.name==="Dark hoodie"?"#544c76":"#085858";
-        line(sx,sy,ex,ey,27,trim);
-        line(ex,ey,x,y,24,trim);
-        line(sx,sy,ex,ey,24,col);
-        line(ex,ey,x,y,21,col);
+        sleeve9(spec,sx,sy,ex,ey,x,y);
         const angle=Math.atan2(y-ey,x-ex);
         pose(x,y,angle,()=>hand9(spec,d,a,t,u,angle,acting.shadow,grip||held&&held!=="none"?null:acting.key));
         return;
@@ -587,7 +587,9 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     dot(x, y, 11, tone);
   }
   const watchPose=hoodie&&a==="check watch"&&!grip&&(!held||held==="none");
-  if(!watchPose)arm(-1, lx, ly + 5 * sin(t * 4));
+  if(watchPose)arm(-1,-55,8);
+  else if(hoodie&&a==="silence")arm(-1,-52,8);
+  else arm(-1, lx, ly + 5 * sin(t * 4));
   if (hoodie) body9(spec,t,moving?swing:0,acting);
   else if (spec) streetBody(spec,t,moving?swing:0,acting.view);
   else {
@@ -606,7 +608,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   }
   pose(
     a === "shake head" ? sin(t * 7) * 11 : 1,
-    spec ? -151 : -141,
+    hoodie ? -147 : spec ? -151 : -141,
     a === "nod"
       ? 0.22 * sin(t * 7)
       : a === "lower head"
@@ -614,7 +616,11 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
         : a === "look up"
           ? -0.34
           : (studying ? .24*gesture : 0) + 0.05 * sin(t * 2) + (acting.desk?.bend||0)*.22 + (scared?.025*sin(t*23):0),
-    () => (spec ? streetFace(spec, t, m, v, a, acting) : face(id, t, m, v, a)),
+    () => {
+      if(hoodie)c.scale(.9,.94);
+      if(spec)streetFace(spec,t,m,v,a,acting);
+      else face(id,t,m,v,a);
+    },
   );
   if(hoodie && a==="silence" && !grip && (!held||held==="none")){
     const q=ease(u/.25);
@@ -623,8 +629,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   }
   if(watchPose){
     const q=ease(u/.32);
-    arm(-1,-50+65*q,-9-48*q);
-    arm(1,48,-6);
+    arm(1,56-21*q,-7-65*q);
     return;
   }
   // Draw the sleeve, device and curled fingers in the same moving head space.

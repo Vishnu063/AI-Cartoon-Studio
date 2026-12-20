@@ -656,7 +656,7 @@ function framed(s, k, info, num) {
     const small = s.child === (focus === 1 ? "lead" : "other");
     const size = (tall ? (duo ? 0.51 : 0.89) : 1.18) * 0.91;
     const actorScale = size * (small ? 0.8 : 1);
-    const headY = 561 - actorScale * 271;
+    const headY = 561 - actorScale * (leads9.includes(focus===1?s.person:s.other)?292:271);
     z = (tall ? 1.43 : 2.35 + n * 0.18) / actorScale;
     dx = (duo ? (screen?96:195) * size : 0) * focus - (tall ? 0 : 94 * focus / z);
     dy = 360 - headY - 50 / z;
@@ -665,7 +665,7 @@ function framed(s, k, info, num) {
     z = 1.42 + .24*n; dy = 10; dx = -40;
   }
   if(!duo && !focus && !tall && ["check watch","silence","torch"].includes(s.action) && angle==="push"){
-    z=1.55+.32*n;dy=50;dx=s.action==="torch"?-68:0;
+    z=1.55+.32*n;dy=79;dx=s.action==="torch"?-68:0;
   }
   if(desk && !duo && !focus){dx=-62;dy=14;z=tall?1:1.18+.06*n;}
   if (insert) {
@@ -850,7 +850,7 @@ function framed(s, k, info, num) {
                 ? actions[scenes[num-1].action]?.slice(0,4):null,
              desk:lead?desk:null, view:lead?s.view:"front",blend:ease(t/.25),
              contact:contact?.amount(lead),
-             target:a==="check watch"?{x:-1,y:7}:a==="look up"?{x:4,y:-7}:contact?.phone ? {x:6,y:child?-5+11*contact.amount(lead):6} : eyeTarget(lead,exchange,lead?desk:null,held,duo),
+             target:a==="check watch"?{x:6,y:7}:a==="look up"?{x:4,y:-7}:contact?.phone ? {x:6,y:child?-5+11*contact.amount(lead):6} : eyeTarget(lead,exchange,lead?desk:null,held,duo),
              open:talk && info.mouth[k] ? articulatedMouth(info.mouth,k):undefined},
           );
         });

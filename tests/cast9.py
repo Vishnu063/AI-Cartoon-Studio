@@ -46,7 +46,7 @@ with sync_playwright() as pw:
               const name=leads9[i],id=people.indexOf(name);
               pose(300+j*600,783,0,()=>{
                 const scale=[1.86,1.65,1.86][i];c.scale(scale,scale);
-                actor(id,["check watch","torch","silence"][i],.64,.65,["puzzled","skeptical","focused"][i],"X",null,0,null,null,{target:{x:2,y:i===0?7:1}});
+                actor(id,["check watch","torch","silence"][i],.64,.65,["puzzled","skeptical","focused"][i],"X",null,0,null,null,{target:{x:i===2?0:6,y:i===0?7:1}});
               });
               for(const [k,mood] of ["happy","terrified","angry","curious"].entries())
                 pose(88+j*600+k*140,920,0,()=>{

@@ -1,4 +1,6 @@
-# AI Cartoon Studio V9
+# AI Cartoon Studio V9.1
+
+V9.1 refines the three animated rigs with longer legs, revised watch and flashlight poses, shaded sleeves, layered fabrics, goggles and sneaker details. The changes apply to saved scenes when you open them. Review custom framing and hand keys before exporting older projects. The renderer uses articulated vector parts, so lighting and silhouettes differ from the painted concept sheet.
 
 Choose **V9 · Three Seconds Too Late** and **Build storyboard** to try the What If trio. Select Kokoro, Pulse and 1080p to match the example. Play to generate timed dialogue. All cast artwork is drawn locally from joint positions.
 
