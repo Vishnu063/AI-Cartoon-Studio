@@ -86,7 +86,7 @@ function visualReview(s,issue){
   if(avenue(s)&&freezeCue.test(s.text)&&!hasFeature(s,"paused"))issue("Freeze the street by replacing live with paused.");
   if(pressCue.test(s.text)&&/watch|button/i.test(s.text)&&s.prop!=="watch press"&&!s.brief?.cuts?.some(c=>c.prop==="watch press"))
     issue("Check finger contact. Choose watch press for a wrist button.");
-  if(runningCue.test(s.text)&&!["run","sprint","hurry","chase"].includes(s.action))issue("Check the running action.");
+  if(runningCue.test(beat)&&!(s.brief?.cuts||[s]).some(v=>["run","sprint","hurry","chase"].includes(v.action)))issue("Check the running action.");
 }
 
 // A persistent street with independent camera, scenery and world time.
@@ -234,7 +234,9 @@ async function localDirection(shots){
     const batch=shots.slice(i,i+6);
     message("Directing shots "+(i+1)+"–"+(i+batch.length)+" of "+shots.length);
     const {shots:plans}=await api("direct",{allowed,previous,shots:batch.map((s,j)=>({
-      id:i+j,text:s.text,direction:s.direction,lead:s.person,partner:s.other,speaker:s.speaker,
+      id:i+j,text:s.text,direction:s.direction,
+      fields:s.brief?{action:s.brief.action,environment:s.brief.environment,camera:s.brief.camera,sound:s.brief.sound}:undefined,
+      lead:s.person,partner:s.other,speaker:s.speaker,
       set:s.setting||s.place,action:s.action,prop:s.prop,camera:s.camera
     }))});
     for(const [j,s] of batch.entries()){
@@ -250,7 +252,7 @@ async function localDirection(shots){
         if(!allowed[key].includes(value)){notes.push("Unsupported "+key+": "+String(value).slice(0,60));continue;}
         s[key]=value;
       }
-      if(s.other==="none" && ["pass","return","handshake","high five","hug","give phone","return phone","throw ball","throw back"].includes(s.action)){
+      if(!s.brief && s.other==="none" && ["pass","return","handshake","high five","hug","give phone","return phone","throw ball","throw back"].includes(s.action)){
         s.other=s.person==="Orange hat"?"Blue cap":"Orange hat";
         s.camera="two shot";
       }
@@ -271,6 +273,26 @@ async function localDirection(shots){
         }
         if(s.prop.startsWith("detail "))s.prop="none";
         s.place="world";s.setting=prompts.get(description);s.artPrompt=description;
+      }
+      if(s.brief && !s.brief.cuts.some(v=>v.fx||v.prop) && Array.isArray(plan.cuts)&&plan.cuts.length){
+        const checked=[];
+        for(const item of plan.cuts.slice(0,32)){
+          if(!item||!allowed.action.includes(item.action)||!allowed.camera.includes(item.camera)){
+            notes.push("AI suggested a cut outside the supported controls.");continue;
+          }
+          const cut={action:item.action,camera:item.camera};
+          for(const key of ["mood","view","prop","reply","reaction"])
+            if(allowed[key].includes(item[key]))cut[key]=item[key];
+          if(pairedMoves.has(cut.action)){
+            cut.other=s.person==="Orange hat"?"Blue cap":"Orange hat";cut.camera="two shot";
+          }
+          checked.push(cut);
+        }
+        if(checked.length===plan.cuts.length){
+          s.brief.cuts=checked;
+          s.action=checked[0].action;s.camera=checked[0].camera;
+          if(s.artPrompt || !s.visualNote.includes("placeholder"))s.visualNote="";
+        }
       }
       if(s.brief && s.brief.cuts.length===1 && !s.brief.cuts[0].fx && !s.brief.cuts[0].prop)
         s.brief.cuts[0].action=s.action;
@@ -306,11 +328,11 @@ async function inspectFrames(){
 
 // Compile production notes independently of the narrator's words.
 function sceneDirections(shots){
-  let place="street", setting="", paused=false, bubble=false;
+  let previous=null,place="street", setting="", paused=false, bubble=false;
   const seen=new Set();
   for(const s of shots){
     const b=s.brief, act=b.action||s.text, camera=b.camera||"", sound=b.sound||"";
-    const words=act+" "+s.text, where=b.environment||act;
+    const words=act, where=b.environment||act;
     const returns=/resume|moving again|fly again|returns to normal|time returns|starts ticking/i.test(words);
     const stops=/freez|frozen|motionless|everything stops|stationary cars/i.test(words);
     if(returns)paused=false;
@@ -338,7 +360,7 @@ function sceneDirections(shots){
     const cuts=[];
     const add=(action,extra={})=>cuts.push({action,...extra});
     const watch=(kind,fx="")=>add("check watch",{prop:"watch "+kind,camera:"object",fx});
-    const detail=Object.entries(cityCues).filter(([,re])=>re.test(words));
+    const detail=Object.entries(cityCues).filter(([,re])=>re.test(words+" "+(b.environment||"")));
     if(/butterfly/i.test(act)&&/fountain/i.test(act)){
       add("look up",{fx:"park",camera:"wide"});
       add("lower head",{camera:"pull"});
@@ -405,6 +427,10 @@ function sceneDirections(shots){
       s.visualNote="Approximate staging. Check contact, camera and props against the scene notes.";
     if(cuts.length===1&&cuts[0].action==="stand"&&!cuts[0].fx)s.visualNote="No specific action matched. Choose an action in the editor.";
     s.action=cuts[0].action;
+    generalScene(s,previous);
+    previous=s;
+    place=s.place==="world"&&avenue(s)?"street":s.place;
+    setting=s.setting;
   }
 }
 
@@ -535,4 +561,125 @@ function frozenPark(){
     }
     line(0,-23,0,29,9,N);
   });
+}
+
+// Parse commands in story order. A longer phrase wins over a verb inside it.
+function orderedCues(text,rules){
+  const found=[];
+  for(const [name,pattern] of rules){
+    const re=new RegExp("\\b(?:"+pattern+")\\b","gi");
+    for(const m of text.matchAll(re))found.push({name,start:m.index,end:m.index+m[0].length});
+  }
+  found.sort((a,b)=>a.start-b.start||b.end-a.end);
+  let until=-1;
+  return found.filter(v=>{
+    if(v.start<until)return false;
+    until=v.end;return true;
+  }).map(v=>v.name);
+}
+const moveRules=[
+  ["run","ran|running|races?"],["swim","swam|swimming"],["clap","clapping|clapped"],
+  ["nod","nodded|nodding"],["skip","skipping|skipped"],["hug","hugging|hugged"],
+  ["point","pointed"],["jump","jumped"],["throw","threw"],["hold book","holds? (?:the |a )?book"],["walk","walked|enters?|steps? forward"],
+  ["wave","waved|waving"],["jump","leaps?|leaping"],["fly","flew|flies|flying"],
+  ["sit","sat|sitting"],["stand","stood"],["sleep","slept"],["climb","climbed"],
+  ["look up","looks? up|looks? at the sky"],["lower head","looks? down"],
+  ["handshake","shakes? hands"],["high five","high.fives?"],
+  ["give phone","(?:hands?|passes?|gives?) (?:over )?(?:the |a |his |her )?(?:mobile |cell )?phone"],
+  ["throw ball","throws? (?:the |a )?ball"],["take photo","takes? (?:a )?(?:photo|picture)"],
+  ["talk","speaks?|says?"],["kneel","drops? to (?:one |his |her )?knees?"],
+  ...Object.keys(actions).filter(a=>!a.startsWith("shadow ")&&a!=="trio").map(a=>{
+    const [verb,...rest]=a.split(" ");
+    const forms=verb+"(?:s|es|ed|ing)?"+(verb.endsWith("e")?"|"+verb.slice(0,-1)+"(?:ing|ed)":"");
+    return [a,"(?:"+forms+")"+rest.map(word=>" (?:(?:a|the|his|her|their) )?"+word).join("")];
+  })
+];
+const shotRules=[
+  ["lead close","(?:extreme )?close[ -]?up|portrait"],["wide","wide(?: shot)?|establishing|full body"],
+  ["track","track(?:ing)?|follow(?:ing)?"],["push","push[ -]?in|zoom in"],
+  ["pull","pull[ -]?(?:back|out)|zoom out"],["slow zoom","slow zoom(?: in)?"],
+  ["low","low[ -]angle"],["bird view","aerial|overhead|top[ -]down"],
+  ["two shot","two[ -]shot"],["dolly left","(?:pan|dolly) left"],["dolly right","(?:pan|dolly) right"],
+  ...angles.map(a=>[a,a])
+];
+const soundRules=[
+  ["footsteps","footsteps?|footfalls?"],["ring","alarm|ring(?:ing)?|beeps?"],
+  ["clock","ticking|ticks?"],["chime","bells?|chimes?|electronic"],["impact","crash|thunder|slam|explosion|bang"],
+  ["keys","typing|keyboard"],["knock","knocking|knocks?"],["latch","door closing|door shuts?"],
+  ["whoosh","swoosh|swish|pulse"],["squelch","static"],...fxlist.slice(1).map(a=>[a,a])
+];
+const setRules=[
+  ["phone booth","payphone"],["platform","train station|railway station|subway"],
+  ["crossing","bridge"],["lobby","building entrance|foyer"],["school","classroom"],
+  ["hospital","clinic"],["observatory","telescope"],["deck","ship deck|on deck"],
+  ["island","beach|tropical island"],["beacon","lighthouse"],["reef","coral reef"],
+  ["ridge","mountain|cliff"],["home","living room|kitchen|apartment|house"],
+  ["world","forest|jungle|woods|lake|ocean|river|desert|arctic|snow|mars|dunes?|winter|city|skyline|town|street|storm|bus stop"],
+  ...sets.filter(v=>!["world","night"].includes(v)).map(v=>[v,v])
+];
+const pairedMoves=new Set(["give phone","return phone","handshake","high five","hug","throw ball","throw back","pass","help up"]);
+function generalScene(s,previous){
+  const b=s.brief, notes=[];
+  const env=(b.environment||"").trim().toLowerCase();
+  const act=b.action||s.text, camera=b.camera||"", sound=b.sound||"";
+  const explicit=(b.environment||"")+" "+act;
+  const watchCue=/\b(?:wristwatch|wrist|(?:my|the|a|his|her|your) watch|watch (?:button|begins|displays))\b/i.test(explicit);
+  const special=/butterfly.*fountain|air molecules|oxygen.*molecules|microscopic|photon|total darkness|protective bubble|energy sphere|hour 1|hours pass|days pass|coffee cups/i.test(explicit)
+    ||(watchCue&&b.cuts.some(c=>c.prop?.startsWith("watch ")))
+    ||b.cuts.some(c=>c.prop?.startsWith("detail "));
+  if(env && /^(?:same|continue|previous|unchanged)/.test(env)&&previous){
+    s.place=previous.place;s.setting=previous.setting;s.sky=previous.sky;
+  }else if(env&&!/bedroom|caf[eé]/.test(env)&&!(avenue(s)&&/city|street|road|traffic/.test(env))){
+    const set=orderedCues(env,setRules)[0];
+    if(set){
+      s.place=set;s.setting=set==="world"?env.replace(/woods/g,"forest").slice(0,100):"";
+      if(/rain/.test(env))s.sky="rain";
+      else if(/night|midnight/.test(env))s.sky="midnight";
+      else if(/sunset|dusk/.test(env))s.sky="sunset";
+    }else{
+      s.place="world";s.setting=env.slice(0,100);
+      notes.push("No built-in set for “"+env.slice(0,70)+"”. Check the placeholder or generate artwork.");
+    }
+  }else if(!env&&previous&&!special&&!avenue(s)&&!orderedCues(act,setRules).length){
+    s.place=previous.place;s.setting=previous.setting;s.sky=previous.sky;
+  }
+  if(!special){
+    b.bubble=!!previous?.brief?.bubble&&!/returns to normal|resume/i.test(explicit);
+    const moves=orderedCues(act,moveRules);
+    const cameras=orderedCues(camera,shotRules);
+    const count=Math.min(32,Math.max(1,moves.length,cameras.length));
+    const fragments=act.split(/[,;.!]|\b(?:then|afterwards|next)\b/i).map(t=>t.trim()).filter(Boolean);
+    if(moves.length)for(const f of fragments){
+      if(!orderedCues(f,moveRules).length&&f.length>4)notes.push("Verify action: "+f.slice(0,80));
+    }
+    if(!moves.length)notes.push("No supported movement found. Select an action or try Local AI.");
+    if(camera&&!cameras.length)notes.push("Camera direction needs review. Using a wide shot.");
+    if(moves.length>32||cameras.length>32)notes.push("Split this scene into fewer than 33 beats.");
+    b.cuts=Array.from({length:count},(_,i)=>{
+      const action=moves[Math.floor(i*moves.length/count)]||"stand";
+      const camera=cameras[Math.floor(i*cameras.length/count)]||(/^(walk|run|sprint)$/.test(action)?"track":"wide");
+      const cut={action,camera};
+      if(pairedMoves.has(action)){
+        cut.other=s.person==="Orange hat"?"Blue cap":"Orange hat";
+        cut.camera="two shot";
+      }
+      if(action==="run"||action==="sprint")cut.view="profile";
+      return cut;
+    });
+    s.action=b.cuts[0].action;s.camera=b.cuts[0].camera;
+    s.prop="none";s.visualNote="";
+    const shared=b.cuts.find(q=>q.other);
+    if(shared)s.other=shared.other;
+    if(/360|orbit|crane/i.test(camera))notes.push("Complex camera move approximated in 2D.");
+  }
+  const cues=[...new Set(orderedCues(sound,soundRules))];
+  if(!special)s.effect=cues[0]||"none";
+  if(/^\s*(?:none|silence|silent)\s*[.!]?$/i.test(sound)){
+    s.effect="none";b.score="Off";s.ambience="quiet";
+  }
+  b.effects=cues.filter(x=>x!==s.effect).slice(0,5);
+  if(/ocean|surf|waves/i.test(sound))s.ambience="waves";
+  if(sound&&!cues.length&&!/rain|wind|ocean|surf|waves|music|silent|silence|quiet|none|heartbeat|click|bird|hum|countdown/i.test(sound))
+    notes.push("No matching sound cue. Review audio.");
+  s.visualNote=[s.visualNote,...notes].filter(Boolean).join(" ");
 }
