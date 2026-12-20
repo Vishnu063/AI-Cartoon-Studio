@@ -72,6 +72,7 @@ if (v3) {
   for (const v of people) by("leadCast").add(new Option(v, v));
   by("leadCast").value = "Yellow hoodie";
   by("leadCast").addEventListener("change",()=>castPortrait("leadCast"));
+  by("testPose").onchange=()=>castPortrait("leadCast");
   castPortrait("leadCast");
   for (const voice of casting) by("narration").add(new Option(voice,voice));
   try {
@@ -159,7 +160,8 @@ function castPortrait(id) {
     field.after(photo);
   }
   photo.style.display = people.includes(name) ? "block" : "none";
-  if (!people.includes(name) || photo.dataset.name === name) return;
+  const action=id==="leadCast" ? by("testPose").value : "stand";
+  if (!people.includes(name) || (photo.dataset.name === name && photo.dataset.action === action)) return;
   const old = c;
   try {
     c = photo.getContext("2d");
@@ -167,10 +169,12 @@ function castPortrait(id) {
     oval(150,333,90,8,"#33221526");
     pose(150,323,0,()=>{
       c.scale(.74,.74);
-      actor(people.indexOf(name),"stand",.32,.4,"happy","X");
+      const mood={stand:"happy",run:"focused",gasp:"shocked",point:"determined"}[action];
+      actor(people.indexOf(name),action,.32,.4,mood,"X");
     });
+    photo.dataset.action = action;
     photo.dataset.name = name;
-    photo.setAttribute("aria-label",name+" character preview");
+    photo.setAttribute("aria-label",name+" "+action+" character preview");
   } finally { c = old; }
 }
 
@@ -594,14 +598,14 @@ async function render() {
     paint(f);
     const jpeg = await new Promise((ok) => cv.toBlob(ok, "image/jpeg", v3 ? 0.97 : 0.91));
     if (!jpeg) throw Error("Could not render frame " + f);
-    if (bytes + jpeg.size > 15000000 && batch.length) {
+    if (bytes + jpeg.size > 6000000 && batch.length) {
       await api("frames", new Blob(batch));
       batch = [];
       bytes = 0;
     }
     batch.push(jpeg);
     bytes += jpeg.size;
-    if (batch.length >= 12 || f + rate / fps >= n) {
+    if (batch.length >= 4 || f + rate / fps >= n) {
       await api("frames", new Blob(batch));
       batch = [];
       bytes = 0;

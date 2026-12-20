@@ -24,6 +24,22 @@ const expressions9={
  disappointed:[-7,.65,-8,2,6],puzzled:[2,.98,-3,10,-5,3],delighted:[0,.68,15,0,0,10],
  startled:[2,1.2,-4,5,2,7],calm:[0,.84,5],defiant:[9,.87,2,3,-4]
 };
+// V11: keep the hat silhouette continuous through a turn. Only the badge
+// rotates with the forehead, so the brim never obscures the eyebrows.
+function cap11(front,side){
+  const ink="#11172d";
+  path("M-59 -17 Q-61 -67 -13 -69 Q41 -77 58 -24 Q18 -48 -59 -17Z",
+       satin9(-58,-45,56,-56,["#075067","#13b8b4","#42e9cc","#098c99","#063f5c"]),ink,2);
+  path("M-47 -40 Q-36 -62 -9 -63 Q-32 -57 -47 -40Z","#d7fff4",null);
+  path("M-58 -30 Q-8 -51 57 -34 Q65 -30 60 -17 Q6 -36 -59 -12 Q-66 -19 -58 -30Z",
+       satin9(-59,-20,60,-27,["#103850","#087687","#13a3a5","#09465d"]),ink,2);
+  path("M-54 -28 Q-8 -46 54 -32",null,"#80f7db",1.4);
+  if(front>.08)pose(52*side,-34+9*side*side,-.09+.24*side,()=>{
+    c.scale(front,1);
+    path("M-9 -9 H10 L9 7 L0 11 L-9 7Z","#ffca22",ink,1.6);
+    path("M-7 -1 H-3 L0 -6 L3 -1 H7 L4 4 H-4Z","#074859",null);
+  });
+}
 function face9(spec,t,m,v,a,act={}){
   const dark=spec.name===leads9[2], scout=spec.name===leads9[1];
   const yaw=act.yaw??angle9(act.view,a,0),front=cos(yaw),side=sin(yaw);
@@ -57,6 +73,12 @@ function face9(spec,t,m,v,a,act={}){
     path("M-72 5 Q-50 -53 -9 -85 Q-2 -91 8 -88 Q57 -55 73 6 Q41 -35 0 -58 Q-45 -32 -72 5Z",satin9(-71,0,71,-17,["#201937","#463b6e","#302b50","#1c1834"]),null);
     path("M0 -58 L-4 -86 Q-6 -72 0 -58",null,"#160f3040",1.5);
   }
+  const hero=spec.name===leads9[0];
+  if(hero){
+    path("M-60 0 A60 60 0 1 0 60 0",null,"#121427",2.2);
+    path("M-57 3 Q-52 42 -14 55 Q-55 46 -57 3Z","#ffab534d",null);
+    pose(0,-7,0,()=>cap11(front,side));
+  }
   if(front<-.48)return;
   const signature=dark&&m==="serious"?"focused":m;
   const [tilt,aperture,curve,asym=0,look=0,opening=0]=expressions9[signature]||expressions9.serious;
@@ -73,14 +95,29 @@ function face9(spec,t,m,v,a,act={}){
       c.scale(Math.max(.32,Math.sqrt(Math.max(0,visibility))),1);
       if(h<2)path("M-12 1 Q0 -6 12 1",null,white,3);
       else{
+        if(hero){
+          oval(0,0,16.5,h+1.7,"#151122");
+          for(const k of [-1,1])line(d*15+k*3,h+1,d*13+k*3,h+5,2,"#ff8865");
+        }
         c.save();c.beginPath();c.ellipse(0,0,15,h,0,0,2*PI);c.clip();
         rect(-16,-26,32,52,0,gradient9("#c79d7f","#fff2d9",0,-24,0,1));
         const px=act.target?.x??(side*6-d*3);
-        oval(px,act.target?.y??look,5.3,8.6,"#1d121a");
+        const py=act.target?.y??look;
+        if(hero){
+          const r=opening>9?.72:1;
+          pose(px,py,0,()=>{
+            c.scale(r,r);
+            oval(0,0,7,10,"#100e20");
+            oval(0,3,5,6,"#068596");
+            oval(0,-1,5.2,7,"#161128");
+            dot(-2,-5,2.4,"#fff");
+            dot(3,4,1.1,"#ccffff");
+          });
+        }else oval(px,py,5.3,8.6,"#1d121a");
         if(tilt>3)shape([-18,-26,18,-26,18,-h+4-d*tilt,-18,-h+4+d*tilt],face,null);
         c.restore();
       }
-      pose(0,-23-asym*d*.73+(tilt>3?5:0),-d*tilt*.046,()=>path(tilt>4||asym>=6&&d<0?"M-15 2 L14 0":"M-13 3 Q0 -7 13 2",null,white,3));
+      pose(0,(hero?-21:-23)-asym*d*.73+(tilt>3?5:0),-d*tilt*.046,()=>path(tilt>4||asym>=6&&d<0?"M-15 2 L14 0":"M-13 3 Q0 -7 13 2",null,white,3));
     });
   }
   if(front>-.1)pose(49*side,24,0,()=>{
@@ -88,6 +125,7 @@ function face9(spec,t,m,v,a,act={}){
     const h=act.open??({A:0,B:2,C:6,D:10,E:7,F:4,G:3,H:6}[v]??opening);
     const w=["E","F"].includes(v)?5:opening&&!act.open?8:12;
     if(h>1){
+      if(hero)oval(0,0,w+2,h+2,"#110d21");
       oval(0,0,w,h,"#fff3d9");
       if(h>4)oval(0,1,w*.84,h*.78,"#522332");
       if(h>5||v==="G")oval(0,h*.56,w*.55,h*.3,"#ff8c89");
@@ -144,6 +182,11 @@ function body9(spec,t,swing,act){
   if(!scout){
     path("M-31 -60 Q-61 -99 -29 -102 L0 -90 L33 -103 Q61 -96 33 -59 Q31 -87 0 -73 Q-28 -86 -31 -60Z",satin9(0,-102,0,-62,[p[3],p[2],p[0],p[2]]),null);
     if(f>0)path("M-26 -91 L0 -73 L25 -91Z","#211925",null);
+  }
+  if(i===0){
+    path("M-35 -44 Q-37 -24 -20 -19 L-34 -23 L-25 -13 Q-45 -16 -35 -44Z","#b856004a",null);
+    path("M35 -38 Q22 -16 10 -17 L34 -24Z","#fffb9870",null);
+    for(let k=-28;k<=28;k+=5)line(k,-2,k,5,1,"#963b003a");
   }
   if(f>0)pose(24*s,0,0,()=>{
     c.scale(Math.max(.22,f),1);

@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>AI Cartoon Studio · V10.2</title>
+  <title>AI Cartoon Studio · V11 preview</title>
   <style>
     * {
       box-sizing: border-box;
@@ -232,7 +232,7 @@
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V10.2</small></h1>
+    <h1>AI Cartoon Studio <small> / V11 preview</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><input type="file" id="cutFile" accept="video/mp4" hidden><button id="importCut">Edit MP4</button><button id="open">Open project</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -283,7 +283,11 @@
           <option value="script">Script · one shot per line</option>
         </select>
         <div class="row">
-          <label>Lead<select id="leadCast"></select></label
+          <div><label>Lead<select id="leadCast"></select></label>
+          <label>Preview pose<select id="testPose">
+            <option value="stand">Happy</option><option value="run">Running</option>
+            <option value="gasp">Shocked</option><option value="point">Determined</option>
+          </select></label></div
           ><label class="grow"
             >Episode title<input
               style="display: block; width: 100%"
