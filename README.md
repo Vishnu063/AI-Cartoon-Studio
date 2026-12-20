@@ -1,4 +1,4 @@
-# AI Cartoon Studio V10
+# AI Cartoon Studio V10.1
 
 Run `bash start.command`. Choose a lead to preview the actual rig. The shot editor shows the main and second actor separately. Named roles in scripted templates can override the lead. Select **V10 · Six Fifteen** and **Build storyboard** for the frozen street demo, or use **Story · paste your script**. Write natural narration, with optional unspoken directions in brackets.
 
@@ -6,6 +6,14 @@ Run `bash start.command`. Choose a lead to preview the actual rig. The shot edit
 [A glass observatory on Mars, two blue moons outside] I was alone.
 [I wave at the window] Then someone waved back.
 ```
+
+## Structured scene scripts
+
+Select **Story · paste your script** and open **Scene format · Copy prompt for ChatGPT**. Paste the reply into Story, then build the storyboard. See [the 18-scene watch example](tests/watch.txt). Only Narration goes to the voice engine. End-screen text and Call to action appear on the final card. Each scene becomes one timeline entry with internal cuts. Select the manual override to replace those cuts with editor controls.
+
+Use consecutive ranges such as (0–8 sec) or (0:08–0:14). The duration of each range is a target, not an absolute position. Gaps do not insert silence. With the eight-minute option off, narration can speed up by up to 25 percent and the shot expands if needed to avoid clipping. Allow two seconds for the end card. Keep each narration under 401 characters. The built-in renderer approximates unsupported motion, camera, audio and artwork. Check each preview.
+
+Run `python tests/blocks.py` with the studio running and Playwright installed for scene import and frame checks.
 
 ## Visual director
 

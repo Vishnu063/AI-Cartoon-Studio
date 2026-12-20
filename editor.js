@@ -216,6 +216,14 @@ function focusShot() {
   let s = scenes[index];
   by("number").textContent = "Shot " + (index + 1) + " / " + scenes.length;
   by("words").value = s.text;
+  if(v3){
+    by("sceneNotes").hidden=!s.brief;
+    if(s.brief){
+      const b=s.brief;
+      by("sceneInfo").textContent="Scene "+b.number+" · "+b.title+" · "+(b.duration?b.duration+"s target":"voice timing")+"\n"+s.direction+"\n"+b.cuts.map(q=>q.prop||q.action).join(" → ");
+      by("manualScene").checked=!!b.manual;
+    }
+  }
   if (v3) {
     for(const k of ["volume","hold","zoom","music","zoomEnd","offset","fxGain"]) by(k).value=s[k]??(["hold","zoomEnd","offset"].includes(k)?0:100);
     by("castScale").value=s.castScale||100;
@@ -274,7 +282,7 @@ function reset(i = 0) {
   if (audio) URL.revokeObjectURL(audio.src);
   audio = null;
   times = scenes.map((s) => ({
-    frames: Math.max(48, Math.ceil(s.text.length * 1.8))+Math.round((s.hold||0)*rate),
+    frames: s.brief?.duration ? Math.round(30*s.brief.duration) : Math.max(48, Math.ceil(s.text.length * 1.8))+Math.round((s.hold||0)*rate),
     mouth: "",
   }));
   by("seek").max = total() - 1;
@@ -443,7 +451,10 @@ async function plan() {
   const next = v3 && m !== "film" ? direct(arr) : arr;
   if (v3 && m === "auto") {
     next.forEach((s,i)=>{s.direction=arr[i].direction||"";});
-    planVisuals(next,arr);
+    if(arr[0].brief){
+      next.forEach((s,i)=>s.brief=arr[i].brief);
+      sceneDirections(next);
+    }else planVisuals(next,arr);
     if(by("directorMode").value!=="builtin")await localDirection(next);
   }
   scenes=next;
@@ -535,6 +546,10 @@ function reviewShots() {
   });
   checkSeven(found);
   reviewMotion(found);
+  scenes.forEach((s,i)=>{
+    if(s.brief?.duration && times[i].frames>Math.round(s.brief.duration*30)+1)
+      found.push({i,text:"Voice exceeds the scene target. Shorten narration to keep the requested duration."});
+  });
   if (!found.length) area.textContent = "No rule-based conflicts found. Check motion and framing visually.";
   for (const {i, text} of found) {
     const b = document.createElement("button");
@@ -564,6 +579,7 @@ let lastMovie=null, exportedTimeline=null;
 async function render() {
   if (v3) reviewShots();
   await prepare();
+  if(v3)reviewShots();
   if(v3 && by("directorMode").value==="vision"){
     await inspectFrames();
     if(scenes.some(s=>s.frameIssue) && !confirm("Frame review found possible mismatches. Export anyway? Cancel to review the flagged shots.")){
@@ -740,6 +756,14 @@ async function openProject(v){
     by("captions").checked = v.captions !== false;
     reset();
     layout();
+}
+if(v3){
+  by("manualScene").onchange=()=>{scenes[index].brief.manual=by("manualScene").checked;paint(frame);};
+  by("copyFormat").onclick=async()=>{
+    const field=by("formatPrompt");
+    try{await navigator.clipboard.writeText(field.value);by("copyStatus").textContent="Copied";}
+    catch{field.select();by("copyStatus").textContent="Press ⌘C or Ctrl+C to copy";}
+  };
 }
 function gallery() {
   let old = c;
