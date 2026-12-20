@@ -581,7 +581,7 @@ function framed(s, k, info, num) {
     prop = s.prop,
     call = !s.call || s.call === "auto"
       ? (prop === "receiver" ? "lead receiver" : "none") : s.call,
-    insert = (avenue(s)&&prop.startsWith("detail ")) || ["watch face","watch light","watch press","ship","light","chart","needle","scope view", "turn telescope", "incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
+    insert = !!s.cutaway || (avenue(s)&&prop.startsWith("detail ")) || ["watch face","watch light","watch press","ship","light","chart","needle","scope view", "turn telescope", "incoming", "timer", "dial", "meteor", "bridge"].includes(prop);
   if(s.action==="trio")duo=true;
   const throwing = duo && ["throw ball","throw back"].includes(s.action);
   const desk = tablePose(s.action,s.prop,u);
@@ -674,6 +674,10 @@ function framed(s, k, info, num) {
   if(!duo && !focus && !tall && ["check watch","silence","torch"].includes(s.action) && angle==="push"){
     z=1.62;dy=79;dx=s.action==="torch"?-68:0;
   }
+  if(desk && !duo && focus){
+    // Keep the entire hand-to-object path visible in close-ups.
+    z=tall?1.22:1.82+.09*n; dx=-56; dy=66;
+  }
   if(desk && !duo && !focus){dx=-62;dy=14;z=tall?1:1.18+.06*n;}
   if (insert) {
     dx = dy = 0;
@@ -697,11 +701,33 @@ function framed(s, k, info, num) {
   c.translate(-640 + dx, -360 + dy);
   const streetRun=avenue(s) && !duo && angle==="track" && ["run","walk","sprint"].includes(s.action)
     ? avenueMotion(s,t,u,tall,(tall?.89:1.18)*(s.castScale||100)/100,info.frames/30) : null;
-  if(["watch press","watch face","watch light"].includes(prop)) watchInsert(s,u,tall);
+  if(s.cutaway)drawInsert11(s,t,u,tall);
+  else if(["watch press","watch face","watch light"].includes(prop)) watchInsert(s,u,tall);
   else if(s.place==="mall"&&s.setting==="cafe"&&!insert)cafeSet();
   else if(s.place==="home"&&s.setting==="bedroom"&&!insert)bedroomSet(t);
   else if(avenue(s)&&(!insert||prop.startsWith("detail "))) avenueSet(s,t,u,tall,streetRun?.scroll||0);
   else if (["ship","light","chart","needle"].includes(prop)) voyageInsert(prop,t,u,tall);
+  else if(s.place==="world"&&s.setting==="aircraft cabin"&&!worldArt.has(s.setting)){
+    rect(-300,-200,1880,1130,0,grad(0,720,"#273857","#8698af","#32415c"));
+    // One continuous horizon behind all the windows.
+    c.save();
+    c.beginPath();
+    for(let j=0;j<5;j++)c.roundRect(540+(j-2)*330,108,200,271,49);
+    c.strokeStyle="#18283c";c.lineWidth=22;c.stroke();
+    c.strokeStyle="#a1b6cc";c.lineWidth=9;c.stroke();
+    c.clip();
+    rect(-140,80,1560,350,0,grad(80,320,"#234570","#859bbc","#f7dbc0"));
+    rect(-140,286,1560,120,0,grad(286,120,"#397da2","#144766"));
+    for(let i=0;i<19;i++){
+      const x=(i*193+1700-original.k*1.6%1700)%1700-200;
+      const y=140+rand(i)*125;
+      oval(x,y,74,14,"#f1f4ff9c");oval(x+14,y-12,32,22,"#f1f4ff9c");
+    }
+    shape([718,372,1150,190,1180,191,990,372],"#c3d1dc","#304765",3);
+    c.restore();
+    rect(-320,430,1950,9,0,"#f6d198");
+    rect(-320,520,1950,400,0,grad(520,220,"#192035","#384462"));
+  }
   else if (s.place === "world") drawWorld(s, t,u,angle==="track");
   else if (["deck","reef","beacon","island","cabin"].includes(s.place)) voyageSet(s.place,t,u);
   else if (prop === "scope view") {
@@ -860,7 +886,7 @@ function framed(s, k, info, num) {
               : s.handsetMotion === "lower" ? ease((t - 0.32) / 0.76) : 0,
             moving ? (entry?90*walkIn:entering ? advance*202 : streetRun?.travel ?? u*distance) / (child?.8:1) : null,
             handle && lead ? handle : desk && lead ? {x:desk.handX,y:desk.handY} : (contact||exchange)?.grip(lead),
-            {key,idle:s.idle,previous:lead && num>0 && scenes[num-1]?.person===who && scenes[num-1].place===s.place
+            {key,idle:s.idle,previous:lead && s.previousMove ? actions[s.previousMove]?.slice(0,4) : lead && num>0 && scenes[num-1]?.person===who && scenes[num-1].place===s.place
                 ? actions[scenes[num-1].action]?.slice(0,4):null,
              desk:lead?desk:null, view:lead?s.view:"front",blend:ease(t/.25),
              contact:contact?.amount(lead),

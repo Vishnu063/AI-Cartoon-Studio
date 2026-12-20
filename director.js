@@ -439,12 +439,15 @@ function sceneBeat(s,k,info){
   const endFrames=(b.end||b.cta)?Math.min(66,Math.floor(info.frames*.4)):0;
   const length=info.frames-endFrames;
   if(k>=length)return {s:{...s,fx:"end"},k:0,info};
-  const q=k/length*b.cuts.length, i=Math.floor(q), cut=b.cuts[i];
+  // Partition integer frames exactly and preserve the original speech clock.
+  const i=Math.min(b.cuts.length-1,Math.floor(k*b.cuts.length/length)), cut=b.cuts[i];
+  const start=Math.ceil(i*length/b.cuts.length);
+  const stop=Math.ceil((i+1)*length/b.cuts.length);
   const shot={...s,...cut};
   if(cut.live)shot.setting=s.setting.replace("paused","live");
   if(cut.fx==="hidden"||cut.fx==="twist")shot.person="Dark hoodie";
-  const frames=Math.max(1,Math.round(length/b.cuts.length));
-  return {s:shot,k:Math.floor((q-i)*frames),info:{...info,frames}};
+  shot.previousMove=b.cuts[i-1]?.action;
+  return {s:shot,k:k-start,info:{...info,frames:stop-start,mouth:info.mouth?.slice(start,stop)}};
 }
 
 function sceneFX(s,u,w){
@@ -578,6 +581,10 @@ function orderedCues(text,rules){
   }).map(v=>v.name);
 }
 const moveRules=[
+  ...["cup","book","hammer","phone"].flatMap(item=>[
+    ["pick up "+item,"(?:picks? up|lifts?|grabs?|picked up) (?:a |the |his |her |their )?"+item+"|picks? (?:the |a )?"+item+" up"],
+    ["put down "+item,"(?:puts?|sets?|places?|placed|putting) (?:the |a |his |her )?"+item+" (?:back|down|on the table)"]
+  ]),
   ["run","ran|running|races?"],["swim","swam|swimming"],["clap","clapping|clapped"],
   ["nod","nodded|nodding"],["skip","skipping|skipped"],["hug","hugging|hugged"],
   ["point","pointed"],["jump","jumped"],["throw","threw"],["hold book","holds? (?:the |a )?book"],["walk","walked|enters?|steps? forward"],
@@ -666,6 +673,21 @@ function generalScene(s,previous){
       if(action==="run"||action==="sprint")cut.view="profile";
       return cut;
     });
+    // Carry desk objects through reaction cuts until the release.
+    let held=previous?.person===s.person && previous.place===s.place && previous.setting===s.setting
+      ? previous.brief?.carried : null;
+    for(const cut of b.cuts){
+      const match=/^(pick up|put down) (cup|phone|hammer|book)$/.exec(cut.action);
+      if(match)held=match[1]==="pick up"?match[2]:null;
+      else if(held && /^(stand|look up|lower head|nod|talk|gasp|listen|smile)$/.test(cut.action))
+        cut.prop=held==="phone"?"desk phone":"held "+held;
+      else if(held){
+        notes.push("Check the "+held+" before "+cut.action+". Add a put down action if needed.");
+        held=null;
+      }
+    }
+    b.carried=held;
+    planInserts11(s,explicit,camera,notes);
     s.action=b.cuts[0].action;s.camera=b.cuts[0].camera;
     s.prop="none";s.visualNote="";
     const shared=b.cuts.find(q=>q.other);
@@ -682,4 +704,154 @@ function generalScene(s,previous){
   if(sound&&!cues.length&&!/rain|wind|ocean|surf|waves|music|silent|silence|quiet|none|heartbeat|click|bird|hum|countdown/i.test(sound))
     notes.push("No matching sound cue. Review audio.");
   s.visualNote=[s.visualNote,...notes].filter(Boolean).join(" ");
+}
+
+// A camera can leave the actor for a physical detail, diagram or location.
+function planInserts11(s,description,camera,notes){
+  const b=s.brief;
+  const flight=/\b(airplane|aircraft|plane|seaplane|cockpit|airliner|flight|jet)\b/i.test(description+" "+camera);
+  const cabin=/\b(?:airplane|plane|aircraft|jet) cabin\b/i.test(b.environment);
+  if(cabin){
+    s.place="world"; s.setting="aircraft cabin";
+    for(let i=notes.length-1;i>=0;i--)if(notes[i].startsWith("No built-in set"))notes.splice(i,1);
+  }
+  const rules=[
+    ["route map","(?:flight |route |navigation |animated )?map"],
+    ["radar","radar(?: screen)?"],
+    ...(flight?[
+      ["cockpit","cockpit|pilot.s view"],
+      ["cabin window","(?:airplane |plane |cabin )?window"],
+      ["flyover","overhead|aerial|top.down|bird.s.eye"],
+      ["aircraft","side view|exterior|side profile"]
+    ]:[]),
+    ...shotRules
+  ];
+  const names=new Set(["route map","radar","cockpit","cabin window","flyover","aircraft"]);
+  const sequence=orderedCues(camera,rules);
+  if(!sequence.some(n=>names.has(n))){
+    if(cabin)return;
+    const detail=orderedCues(description,rules).find(n=>names.has(n));
+    if(!detail && !flight)return;
+    if(!/close.up|insert|cutaway/i.test(camera) && b.cuts.some(q=>q.action!=="stand"))return;
+    sequence.splice(0,sequence.length,detail||"aircraft");
+  }
+  const planeMoves=/\b(?:plane|aircraft|jet|airliner|seaplane) (?:flies|flew|is flying|flying)\b/i.test(b.action);
+  const actions=b.cuts.filter((q,i,a)=>(!i||q.action!==a[i-1].action)&&!(planeMoves&&q.action==="fly"));
+  let index=0;
+  const cuts=[];
+  for(const name of sequence){
+    if(names.has(name)){
+      cuts.push({cutaway:name,action:"stand",camera:"object",loopRoute:/circles?|loop/i.test(description+" "+s.text),stormy:/storm|thunder|lightning/i.test(description)});
+    }else if(index<actions.length && (actions[index].action!=="stand" || name==="wide")){
+      cuts.push({...actions[index++],camera:name});
+    }
+  }
+  for(const q of actions.slice(index))if(q.action!=="stand")cuts.push(q);
+  if(!cuts.length)return;
+  b.cuts=cuts.slice(0,32);
+  if(cuts.length>32)notes.push("Split long camera sequences into fewer than 33 shots.");
+  if(b.cuts.every(q=>q.cutaway)){
+    for(let i=notes.length-1;i>=0;i--)if(/^(No built-in set|Camera direction|No supported movement)/.test(notes[i]))notes.splice(i,1);
+  }
+}
+
+function drawInsert11(s,t,u,tall){
+  const kind=s.cutaway, night=s.stormy||s.sky==="midnight";
+  const aqua="#5ffee3",ink="#0c1c35", cream="#ffefbc";
+  const drift=t*105;
+  const xAt=(j,speed)=>((rand(j+64)*1800-drift*speed)%1800+1800)%1800-260;
+  const panel=(x,y,w,h)=>{rect(x-7,y-7,w+14,h+14,16,"#435472");rect(x,y,w,h,10,ink);};
+  function radar(x,y,r){
+    dot(x,y,r+9,"#294560");dot(x,y,r,"#092f3a");
+    for(let j=1;j<=4;j++)ring(x,y,j*r/4,"#7ecfbc70",2);
+    for(let j=0;j<8;j++)line(x,y,x+r*cos(j*PI/4),y+r*sin(j*PI/4),1,"#7ecfbc70");
+    for(let j=0;j<32;j++){
+      const a=2*t-.021*j;
+      line(x,y,x+r*cos(a),y+r*sin(a),3,"#42ffb92e");
+    }
+    dot(x,y,r*.045,aqua);
+    const x1=x+r*(.5-.63*u),y1=y-r*.33;
+    halo(x1,y1,r*.22,"#ff5549");dot(x1,y1,r*.05,"#ff7950");
+  }
+  if(kind==="radar"){
+    rect(0,0,1280,720,0,grad(0,720,"#183251",ink));
+    radar(640,345,tall?177:294);return;
+  }
+  if(kind==="route map"){
+    rect(0,0,1280,720,0,grad(0,720,"#174e73","#082944"));
+    for(let j=0;j<28;j++){
+      line(j*50,0,j*50,720,1,"#8bd6fc38");line(0,j*50,1280,j*50,1,"#8bd6fc38");
+      oval(xAt(j,0),rand(j)*720,9+rand(j+7)*28,5,"#62bbae80");
+    }
+    path("M0 0H266L202 88L258 141L198 259L103 337L162 447L104 630L0 690Z","#62bbae",cream,3);
+    path("M1280 35L1024 86L978 139L1038 249L1214 300L1280 425Z","#62bbae",cream,3);
+    const width=tall?310:790;
+    for(let i=0;i<=100;i++){
+      const q=i/100,a=2*PI*q;
+      const x=640+width*(s.loopRoute?.44*cos(a):q-.5);
+      const y=s.loopRoute?350+170*sin(a):475-212*q-130*sin(PI*q);
+      const bearing=s.loopRoute?Math.atan2(170*cos(a),-.44*width*sin(a)):Math.atan2(-212-130*PI*cos(PI*q),width);
+      if(i%2===0)dot(x,y,4,q<=u?cream:"#89adc8");
+      if(i===Math.floor(u*100))pose(x,y,bearing,()=>{
+        halo(0,0,66,"#ff9651");shape([-24,-5,-6,-5,-14,-30,-4,-30,10,-5,35,0,10,5,-4,30,-14,30,-6,5,-24,5],"#ffce53",ink,2);
+      });
+    }
+    return;
+  }
+  const top=kind==="flyover";
+  rect(0,0,1280,720,0,grad(0,720,...(night?["#131832","#536380","#7894a5"]:["#2268b8","#72cdee","#fff8ce"])));
+  if(!top){halo(893,163,186,night?"#ccdafa":"#ffcf73");dot(893,163,49,night?"#ccdfef":cream);}
+  const horizon=top?0:412;
+  rect(0,horizon,1280,720-horizon,0,grad(horizon,720-horizon,night?"#355576":"#27bbc8","#084065"));
+  for(let j=0;j<105;j++){
+    const y=horizon+rand(j)*(720-horizon);
+    oval(xAt(j,.25+y/620),y+3*sin(t+j),12+rand(j+7)*66,2+rand(j)*4,"#c0ffff38");
+  }
+  function clouds(speed,n){
+    for(let j=0;j<n;j++){
+      const x=xAt(j+Math.round(speed*13),speed),y=65+rand(j+29)*(top?560:255);
+      for(let h=0;h<4;h++)oval(x+h*41,y-24*sin(h),62,37+12*sin(h),night?"#26334be8":"#edfaffde");
+    }
+  }
+  clouds(.45,8);
+  if(kind==="cabin window"){
+    c.save();c.beginPath();c.rect(0,0,1280,720);c.roundRect(640-(tall?166:395),80,tall?332:790,545,108);
+    c.fillStyle=grad(0,720,"#334663","#92afc6","#273b59");c.fill("evenodd");
+    c.strokeStyle="#102843";c.lineWidth=18;c.stroke();c.restore();
+    shape([506,550,774,297,827,284,711,515],"#d5e3ed",ink,3);
+    shape([774,297,827,284,819,236],"#ff8442",null);return;
+  }
+  if(kind==="cockpit"){
+    for(const d of [-1,1])line(640+340*d,0,640+501*d,490,41,ink);
+    line(640,0,640,460,14,ink);
+    rect(0,444,1280,300,29,ink);panel(437,482,406,202);radar(640,580,88);
+    for(const x of [306,974]){
+      panel(x-92,490,184,151);
+      for(let j=0;j<7;j++)rect(x-69+j*21,610,12,-40-28*sin(t*4+j),2,j===6?R:aqua);
+    }
+    return;
+  }
+  pose(640+(tall?42:235)*(u-.5),337+16*sin(t*2),top?-.25+.33*ease(u):-.06+.04*sin(t),()=>{
+    const z=(tall?.57:1.18)*(1-.2*ease(u));c.scale(z,z);
+    if(top){
+      oval(-52,67,258,37,"#00162d55");
+      for(const d of [-1,1])pose(0,0,0,()=>{
+        c.scale(1,d);
+        shape([-89,11,-144,221,-117,224,63,12],"#cedee8",ink,4);
+        rect(-57,93,94,29,12,"#ffc44e");rect(20,94,13,27,5,ink);
+        shape([-245,0,-255,72,-231,72,-170,0],"#ff824b",ink,3);
+      });
+    }else{
+      shape([-233,4,-278,-113,-232,-113,-134,-7],"#ff8845",ink,4);
+    }
+    path("M-256 0 Q-201 -39 133 -38 Q205 -39 250 0 Q226 51 -62 32 Q-178 29 -256 0Z",grad(-38,76,"#ffffff","#dceaf5","#7391a8"),ink,4);
+    path("M-204 5 Q-90 28 171 9",null,"#058795",9);
+    path("M141 -30 L188 -25 L211 -8 L148 -8Z",ink,null);
+    if(!top){
+      for(let j=0;j<9;j++)rect(-127+j*30,-19,17,15,5,ink);
+      shape([62,11,-119,94,-164,90,-51,9],"#e9f3f7",ink,3);
+      rect(-41,38,92,36,15,"#ff9f42");oval(39,56,12,16,ink);
+    }
+  });
+  clouds(2,2);
 }

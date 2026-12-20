@@ -1,0 +1,27 @@
+Scene 1 — The signal
+Narration: At thirty thousand feet, my phone rang. The call came from our own plane.
+Action: A plane flies above the ocean.
+Environment: Airplane over the Atlantic
+Camera: Cabin window, overhead, side view
+Sound: Wind, ringing and mysterious music
+
+Scene 2 — Look again
+Narration: Then the radar showed another plane. Right underneath us.
+Action: The pilot checks the radar.
+Environment: Aircraft cockpit in a storm
+Camera: Cockpit, radar screen
+Sound: Beeps and rising tension
+
+Scene 3 — The caller
+Narration: I picked up the phone. A voice whispered, don't land.
+Action: He picks up the phone, nods, then puts the phone down.
+Environment: Airplane cabin
+Camera: Wide, close-up, wide
+Sound: Click and tension
+
+Scene 4 — The loop
+Narration: I checked our flight path. We'd been flying in circles for six years.
+Action: The plane heads back into the storm.
+Environment: Airplane over a stormy ocean
+Camera: Route map, overhead
+Sound: Thunder and wind

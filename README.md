@@ -1,4 +1,13 @@
-# AI Cartoon Studio V10.2
+# AI Cartoon Studio V11.1
+
+For a short test, paste [flight.txt](flight.txt) into **Story · paste your script**, choose **Yellow hoodie**, and build the storyboard. The four scenes use ten shots. Choose 720p at 30 fps and Kokoro for the demo. The shot list shows planned inserts. Use the pose dropdown for a still preview of each pose.
+
+- Use **Airplane cabin** as the environment for shots of the lead. For aircraft exteriors, mention the plane in the environment or action and request **overhead** or **side view**. **Cabin window** and **cockpit** switch to passenger and pilot views.
+- Request **radar screen** or **route map** in Camera for a full-screen diagram. Mention a loop or circles for a circular route. The map is schematic.
+- Use “picks up the phone, nods, then puts the phone down” for a desk interaction. Phone, book, hammer and cup can stay held for a nod, look up, lowered head, speech, listening or a gasp. Walking with these desk props is unsupported.
+- This built-in director uses programmed actions and sets. Review unmatched directions in the editor. The local AI artwork service is optional and runs separately.
+
+Run `python tests/flight11.py` with the studio running to check the shot list, speech timing and both aspect ratios.
 
 Run `bash start.command`. Choose a lead to preview the actual rig. The shot editor shows the main and second actor separately. Named roles in scripted templates can override the lead. Select **V10 · Six Fifteen** and **Build storyboard** for the frozen street demo, or use **Story · paste your script**. Write natural narration, with optional unspoken directions in brackets.
 
