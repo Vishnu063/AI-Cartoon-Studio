@@ -1,0 +1,4 @@
+[world city sunset | run | determined | profile] Hero: I had five seconds to outrun sunset.
+[world city sunset | check watch | startled] Hero: Four. Three. Two.
+[world city night | run | terrified | three quarter] Investigator: Keep running! It's right behind you!
+[world city night | silence | serious] Future: Too late. You're already tomorrow.

@@ -1,4 +1,6 @@
-# AI Cartoon Studio V9.2
+# AI Cartoon Studio V9.3
+
+Choose **V9.3 · The Last Second** for the running demo. The What If cast uses distance-driven foot placement, heel lift and opposite arm swings. Run `node tests/rig.js` to check the gait.
 
 Select a shot and choose **Idle motion**. Existing projects default to **natural**.
 

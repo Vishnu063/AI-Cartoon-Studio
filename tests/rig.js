@@ -18,3 +18,13 @@ for(const k of ['cup','hammer','book','phone'])for(let i=0;i<=100;i++){
 const keys=ctx.cleanKeys([{role:'lead',at:1,x:600},{role:'lead',at:0,x:0}]);
 assert.equal(ctx.poseAt(keys,'lead',.5).x,210);
 assert.equal(ctx.poseAt(keys,'other',.5),null);
+for(let i=0;i<=100;i++){
+  const phase=i/100, foot=ctx.runningFoot(phase,196);
+  if(i<=34)assert(Math.abs(foot.x+phase*196-33.32)<1e-6 && foot.up===0);
+  assert(foot.up>=0 && foot.up<80);
+  for(const side of [-1,1]){
+    const arm=ctx.runningArm(side,phase);
+    assert(Math.abs(Math.hypot(arm.x-arm.ex,arm.y-arm.ey)-48)<1e-6);
+  }
+}
+assert(Math.abs(ctx.runningFoot(1,196).x-ctx.runningFoot(0,196).x)<1e-6);

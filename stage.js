@@ -341,6 +341,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     actions[a] || actions.talk;
   const moving = ["walk", "run", "chase", "hurry", "sprint"].includes(a);
   const running = moving && a !== "walk";
+  const runner=running&&hoodie;
   // Travel in pelvis units. During stance, cancel horizontal ground speed.
   const stride = running ? 196 : 148;
   const cycle = (travel ?? t * (running ? 352 : 132)) / stride;
@@ -353,6 +354,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   let lift = hop - (speed ? 9 * Math.abs(step) : 0);
   if(leap){speed=0;step=0;lift=leap.lift;hop=leap.feet;lean+=lift*.45;}
   if (moving) lift = (running ? 9 : 4) * cos(4 * PI * cycle) - (running ? 5 : 0);
+  if(runner)lift=5+8*cos(4*PI*(cycle-.15));
   const sitting=a==="sit";
   if(sitting){
     const sit=ease((u-.07)/.42);
@@ -387,7 +389,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
   if(hoodie){
     const yaw=grip?0:angle9(acting.view,a,u);
     acting={...acting,yaw};
-    c.scale(1-.17*Math.abs(sin(yaw)),1);
+    if(!runner)c.scale(1-.17*Math.abs(sin(yaw)),1);
   }
   let shirt = id ? colors[id % 8] : "#13737b",
     tone = ["#e9a469", "#b96844", "#854634", "#ffc38c", "#d88251"][id % 5];
@@ -400,6 +402,12 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
     let tilt = 0;
     if (moving) {
       const phase = ((cycle + (d < 0 ? 0.5 : 0)) % 1 + 1) % 1;
+      if(runner){
+        const foot=runningFoot(phase,stride);
+        x=foot.x+d*5;
+        y=115-lift-foot.up;
+        tilt=foot.tilt;
+      }else{
       const stance = running ? 0.37 : 0.56;
       const air = Math.max(0, (phase - stance) / (1 - stance));
       const arc = sin(PI * air);
@@ -407,6 +415,7 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
         + stance * air * air * (3 - 2 * air));
       y = 115 - lift - (running ? 54 : 25) * arc * arc;
       tilt = arc * (running ? 0.65 : 0.32) * cos(PI * air);
+    }
     }
     if (speed === 5 && d === 1) {
       x = 99;
@@ -425,12 +434,13 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
       // The sole ends one unit below its pivot. Keep it on y=0 in stance.
       if(moving)y+=4;
       else if(!speed)y=119-lift+Math.min(0,hop);
-      const knee=joint(d*17,0,x,y-11,72,-1);
+      const hip=d*(runner?5:17);
+      const knee=joint(hip,0,x,y-11,72,-1);
       kx=knee.x;ky=knee.y;
       if(sitting)kx=knee.x;
       else if(!moving&&!speed)kx=(x+d*17)/2+Math.max(0,lift)*.8;
       const jeans=["#1e1723","#3c313a","#1b1520"];
-      limb9(d*17,0,kx,ky,17,jeans);
+      limb9(hip,0,kx,ky,17,jeans);
       limb9(kx,ky,x,y-11,15,jeans);
       pose(x,y,tilt,()=>{
         c.scale(moving?1:d,1);
@@ -555,6 +565,11 @@ function actor(id, a, t, u, m, v, held = null, phoneDrop = 0, travel = null, gri
         if(a==="torch"&&d===1){ex=62;ey=-50;}
         if(a==="torch"&&d===-1){ex=-75;ey=-47;x=-53;y=-20;}
         if((!held || held==="none") && !grip){x=elbow.endX;y=elbow.endY;}
+        if(runner&&!grip&&(!held||held==="none")){
+          const arm=runningArm(d,cycle);
+          sx=d*17;ex=arm.ex;ey=arm.ey;
+          x=arm.x;y=arm.y-(d===1?acting.key?.right||0:acting.key?.left||0);
+        }
         sleeve9(spec,sx,sy,ex,ey,x,y);
         const angle=Math.atan2(y-ey,x-ex);
         pose(x,y,angle,()=>hand9(spec,d,a,t,u,angle,acting.shadow,grip||held&&held!=="none"?null:acting.key));

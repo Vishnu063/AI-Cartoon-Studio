@@ -347,6 +347,7 @@ function parse(text, script) {
   return result;
 }
 const hints = {
+  chase: "An impossible race against the clock.",
   future: "Three characters, one impossible countdown.",
   porch: "A run home, a call and a knock at the door.",
   signal: "A child and a parent share a phone at a rainy bus stop.",
@@ -371,10 +372,11 @@ async function plan() {
   let m = by("mode").value,
     topic = by("idea").value.trim(),
     arr;
+  const race=m==="chase";
   const futureExample=m==="future";
   const porchExample=m==="porch";
   const signalExample = m === "signal";
-  if (futureExample || porchExample || m === "signal" || m === "shadow" || m === "rescue" || m === "voyage" || m === "relay") {
+  if (race || futureExample || porchExample || m === "signal" || m === "shadow" || m === "rescue" || m === "voyage" || m === "relay") {
     topic = by("idea").value = await (await fetch("/"+m+".txt")).text();
     by("mode").value = m = "auto";
     by("mode").onchange();
@@ -395,7 +397,7 @@ async function plan() {
       worldArt.set("dusk roof",await decodeWorld("data:image/webp;base64,"+art.trim()));
     }
     by("source").textContent = result.source + " · " + arr.length + " shots";
-    by("title").value = futureExample ? "Three Seconds Too Late" : porchExample ? "Behind the Door" : signalExample ? "The Last Signal" : arr[0].setting==="dusk roof"?"Three Seconds Ahead":arr[0].text.slice(0,90);
+    by("title").value = race ? "The Last Second" : futureExample ? "Three Seconds Too Late" : porchExample ? "Behind the Door" : signalExample ? "The Last Signal" : arr[0].setting==="dusk roof"?"Three Seconds Ahead":arr[0].text.slice(0,90);
   } else if (m === "film") {
     arr = (await (await fetch("/one-call.json")).json()).map(enrich);
     by("title").value = "What if you could call the past?";

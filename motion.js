@@ -202,3 +202,22 @@ function hallDoor(u,child){
   dot(knob,y,10,G);
   return {x:44*(1-reach)+(knob/z-7)*reach,y:-119-46*reach};
 }
+
+// Distance-driven contact followed by heel recovery, knee drive and landing.
+function runningFoot(phase,stride){
+  const stance=.34,half=stance*stride/2;
+  if(phase<=stance)return {x:half-phase*stride,up:0,tilt:0};
+  const q=(phase-stance)/(1-stance);
+  const arc=Math.sin(Math.PI*q);
+  return {
+    x:half*(2*q*q*(3-2*q)-1)-stride*(1-stance)*q*(1-q)*(1-2*q)-28*Math.sin(2*Math.PI*q)*arc,
+    up:arc*arc*(59+26*Math.cos(Math.PI*q)),
+    tilt:arc*(.34+.85*Math.cos(Math.PI*q))
+  };
+}
+function runningArm(side,cycle){
+  const swing=-side*Math.cos(2*Math.PI*(cycle-.04));
+  const upper=.92*swing-.35, lower=upper+1.47;
+  const ex=side*17+51*Math.sin(upper),ey=-72+51*Math.cos(upper);
+  return {ex,ey,x:ex+48*Math.sin(lower),y:ey+48*Math.cos(lower)};
+}
