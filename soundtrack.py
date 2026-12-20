@@ -145,6 +145,9 @@ def arrange(s, voice, index, music, fx):
         put(at, n * level * np.sin(t * np.pi / d) ** 2, 0.24)
 
     dur = len(voice) / RATE
+    brief = s.get("brief") or {}
+    if music != "Off" and brief.get("score") in ("Pulse","Quiet","Wonder","Off"):
+        music = brief["score"]
     if music != "Off":
         chord = {
             "Wonder": [53, 48, 50, 46],
@@ -174,6 +177,23 @@ def arrange(s, voice, index, music, fx):
     score_layer = mix.copy()
     mix.fill(0)
     effect = s.get("effect") if fx else "none"
+    sound = brief.get("sound","").lower() if fx else ""
+    if "heartbeat" in sound:
+        for at in np.arange(.08,dur,.52):
+            tone(at,67,.078,.14)
+            tone(at+.17,52,.058,.15)
+    if "countdown" in sound:
+        for j in range(3):
+            tone(j*dur/4,880+j*110,.055,.22)
+        effect = "none"
+    if "click" in sound:
+        rush(dur*.51,.042,.18)
+    if "hum" in sound:
+        tone(0,133,.034,dur)
+    if "bird" in sound:
+        for at in (.08,.41,.6):
+            tone(at,2340,.016,.09)
+            tone(at+.06,2790,.015,.14)
     if effect == "knock":
         for at in (.03,.24,.5):
             rush(at,.065,.09)
@@ -333,7 +353,14 @@ def mix(d):
         for i, s in enumerate(shots):
             v, cues = get(s)
             orig = len(v)
-            if tempo != 1:
+            brief = s.get("brief") or {}
+            requested = 0 if target else max(0,min(120,float(brief.get("duration",0))))
+            tail = 2.2 if brief.get("end") or brief.get("cta") else .12
+            speed = tempo
+            if requested:
+                available = max(.1,requested-tail-.12-float(s.get("voiceDelay",0)))
+                speed = max(1,min(1.25,len(v)/RATE/available))
+            if speed != 1:
                 v = np.frombuffer(
                     base.execute(
                         "ffmpeg",
@@ -348,7 +375,7 @@ def mix(d):
                         "-i",
                         "-",
                         "-af",
-                        f"atempo={tempo}",
+                        f"atempo={speed}",
                         "-f",
                         "f32le",
                         "-",
@@ -360,6 +387,10 @@ def mix(d):
             if target and i == len(shots) - 1:
                 frames = 14400 - written
             onset=5760+round(min(3,max(0,float(s.get("voiceDelay",0))))*RATE)
+            if requested:
+                frames = max(round(requested*30), (len(v)+onset+round(tail*RATE)+1599)//1600) + round(30*min(8,max(0,float(s.get("hold",0)))))
+            elif not target and tail>1:
+                frames += round(tail*30)
             if frames * 1600 < len(v) + onset:
                 raise ValueError("Timing too tight. Disable fixed duration.")
             raw = np.zeros(frames * 1600, dtype="float32")
