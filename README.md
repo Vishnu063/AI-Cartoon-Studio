@@ -1,4 +1,23 @@
-# AI Cartoon Studio V9.3
+# AI Cartoon Studio V10
+
+Run `bash start.command`. Choose a lead to preview the actual rig. The shot editor shows the main and second actor separately. Named roles in scripted templates can override the lead. Select **V10 · Six Fifteen** and **Build storyboard** for the frozen street demo, or use **Story · paste your script**. Write natural narration, with optional unspoken directions in brackets.
+
+```text
+[A glass observatory on Mars, two blue moons outside] I was alone.
+[I wave at the window] Then someone waved back.
+```
+
+## Visual director
+
+- **Built-in** runs without a model. Uses known sets, props and actions, including a city avenue with traffic, birds, rain, clock tower and watch inserts. It cannot illustrate arbitrary descriptions.
+- **Local AI** sends shot batches to a local OpenAI-compatible chat server at 127.0.0.1:1234. Load a single instruction model with JSON support. The adapter uses GET /v1/models and POST /v1/chat/completions without credentials. For new background art run Stable Diffusion WebUI with a loaded model and --api on 127.0.0.1:7860. Identical background prompts reuse artwork. Generated scenery and objects in it are flat images. Motion, contact and sound choices come from existing controls. Unsupported choices appear in Check storyboard.
+- **Local AI with frame review** also needs a vision model on the same chat server that accepts JPEG data URLs. Export samples three frames per shot without captions, checks them against narration and directions, and offers to pause on flagged shots. It can miss errors. Use Show script to change modes. Existing saved projects retain drawings and shot decisions. Rebuilding regenerates them.
+
+Local AI is optional and must be set up separately. Only use servers you trust. Generated shots can take time and memory. Start with two lines. Review the storyboard before exporting. Use Export MP4 after edits, as Create video rebuilds from the story.
+
+With the studio running, run `python tests/director.py` with Playwright and Chromium installed. This exercises the actual built-in renderer and mocked local AI services.
+
+## Earlier features
 
 Choose **V9.3 · The Last Second** for the running demo. The What If cast uses distance-driven foot placement, heel lift and opposite arm swings. Run `node tests/rig.js` to check the gait.
 
