@@ -1,3 +1,4 @@
+import errno
 import artwork, production, soundtrack, autoplan, cuts
 """Local, single-user animation renderer. Python standard library + FFmpeg."""
 import array, json, math, os, shutil, subprocess, sys, tempfile, wave, webbrowser
@@ -156,11 +157,22 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             self.send((str(e)+(getattr(e,'stderr',b'') or b'').decode(errors='replace')[:300]).encode(),'text/plain',400)
 
+def bind_studio():
+    try:
+        return HTTPServer(("127.0.0.1", PORT), Handler)
+    except OSError as exc:
+        if exc.errno != errno.EADDRINUSE:
+            raise
+        print(f"Port {PORT} is busy. Starting a separate studio on a free port.", flush=True)
+        return HTTPServer(("127.0.0.1", 0), Handler)
+
+
 if __name__=='__main__':
     if not shutil.which('ffmpeg'): sys.exit('Install FFmpeg first. On Mac use brew install ffmpeg')
     with tempfile.TemporaryDirectory() as folder:
         os.chdir(folder)
-        with HTTPServer(('127.0.0.1',PORT),Handler) as server:
+        with bind_studio() as server:
+            ORIGIN = f"http://127.0.0.1:{server.server_port}"
             print('Open',ORIGIN,flush=True)
             if '--quiet' not in sys.argv: webbrowser.open(ORIGIN)
             try: server.serve_forever()
