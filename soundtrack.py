@@ -384,7 +384,7 @@ def mix(d):
             v, cues = get(s)
             orig = len(v)
             brief = s.get("brief") or {}
-            requested = 0 if target else max(0,min(120,float(brief.get("duration",0))))
+            requested = 0 if target else max(0,min(120,float((s.get("imageScene") or {}).get("duration",brief.get("duration",0)))))
             tail = 2.2 if brief.get("end") or brief.get("cta") else .12
             speed = tempo
             if requested:

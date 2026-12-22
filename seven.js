@@ -119,6 +119,7 @@ function drawOverlay(s,t,u){
 function checkSeven(found){
   let owner="",place="",mobile="";
   scenes.forEach((s,i)=>{
+    if(s.imageScene){owner="";place="";mobile="";return;}
     const key=s.place+" "+s.setting;
     const issue=text=>found.push({i,text});
     if(key!==place){owner="";mobile="";}
@@ -153,6 +154,7 @@ function checkSeven(found){
 // Advisory checks use the same normalized key positions as the renderer.
 function reviewMotion(found){
   scenes.forEach((s,i)=>{
+    if(s.imageScene)return;
     const warn=text=>found.push({i,text});
     const info=times[i], keys=s.keys||[];
     const pair=["hug","give phone","return phone","pass","return","handshake","high five","help up","throw ball","throw back"].includes(s.action);

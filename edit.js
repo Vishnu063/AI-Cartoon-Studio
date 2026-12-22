@@ -7,7 +7,7 @@ by("toggleStory").onclick=()=>showScript(by("storyBox").hidden);
 // Animation edits operate on the project. MP4 cuts have a separate source and history.
 (() => {
   const past=[], future=[];
-  const snapshot=()=>({scenes:structuredClone(scenes),index,art:new Map(worldArt)});
+  const snapshot=()=>({scenes:structuredClone(scenes),index,art:new Map(worldArt),images:new Map(imageAssets15)});
   function remember(){
     past.push(snapshot());
     if(past.length>40)past.shift();
@@ -24,6 +24,7 @@ by("toggleStory").onclick=()=>showScript(by("storyBox").hidden);
     to.push(snapshot());
     const state=from.pop();
     scenes=state.scenes;
+    installLibrary15(state.images);
     worldArt.clear();
     for(const pair of state.art)worldArt.set(...pair);
     reset(state.index);

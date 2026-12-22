@@ -1,5 +1,5 @@
 import errno
-import artwork, production, soundtrack, autoplan, cuts
+import artwork, production, soundtrack, autoplan, cuts, image_motion
 """Local, single-user animation renderer. Python standard library + FFmpeg."""
 import array, json, math, os, shutil, subprocess, sys, tempfile, wave, webbrowser
 from pathlib import Path
@@ -89,7 +89,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(json.dumps(dict(**soundtrack.capabilities(),neural=production.MODEL.exists() and Path(str(production.MODEL)+'.json').exists() and __import__('importlib.util').util.find_spec('piper_tts') is not None,sync=bool(shutil.which('rhubarb')))).encode())
         if self.path=='/v2':return self.send((ROOT/'v2.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/one-call.json':return self.send((ROOT/'one-call.json').read_bytes())
-        if self.path in ("/shadow14.txt","/director.js","/frozen.txt","/timeline.js","/seven.js","/cast9.js","/chase.txt","/future.txt","/porch.txt","/signal.txt","/shadow.txt","/rooftop.b64","/motion.js","/edit.js","/rescue.txt","/relay.txt","/voyage.txt","/voyage.js","/cinema.js",'/street.js','/stage.js','/story.js','/primitives.js','/editor.js','/episode.txt'):
+        if self.path in ("/image15.js","/shadow14.txt","/director.js","/frozen.txt","/timeline.js","/seven.js","/cast9.js","/chase.txt","/future.txt","/porch.txt","/signal.txt","/shadow.txt","/rooftop.b64","/motion.js","/edit.js","/rescue.txt","/relay.txt","/voyage.txt","/voyage.js","/cinema.js",'/street.js','/stage.js','/story.js','/primitives.js','/editor.js','/episode.txt'):
             return self.send((ROOT/self.path[1:]).read_bytes(),'text/javascript; charset=utf-8' if self.path.endswith('js') else 'text/plain; charset=utf-8')
         if self.path=='/':return self.send((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/action.js': return self.send((ROOT/'action.js').read_bytes(),'text/javascript; charset=utf-8')
@@ -110,11 +110,18 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Origin')!=ORIGIN or self.headers.get('Host')!=ORIGIN[7:]: return self.send_error(403)
         try:
             n=int(self.headers['Content-Length'])
+            if self.path=="/image-clip":
+                if not 0<n<=image_motion.MAX_VIDEO: raise ValueError("Clip is too large.")
+                return self.send(json.dumps(image_motion.extract(self.rfile.read(n))).encode())
             if self.path=="/source":
                 return self.send(json.dumps(cuts.load(self.rfile,n)).encode())
             if not 0<=n<=16000000: raise ValueError('Batch too large')
             raw=self.rfile.read(n)
             val={}
+            if self.path=="/image-motion":
+                return self.send(json.dumps(image_motion.start(json.loads(raw))).encode())
+            if self.path=="/image-motion-status":
+                return self.send(json.dumps(image_motion.status(json.loads(raw))).encode())
             if self.path=="/cut":
                 cuts.export(json.loads(raw))
                 return self.movie("revision.mp4")

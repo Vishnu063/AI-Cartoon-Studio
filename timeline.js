@@ -1,7 +1,7 @@
 let tracksKey="";
 function refreshTracks(){
   const host=by("tracks");
-  const key=JSON.stringify(scenes.map((s,i)=>[s.action,s.castVoice,s.music,s.fxGain,s.effect,s.volume,times[i]?.frames]));
+  const key=JSON.stringify(scenes.map((s,i)=>[s.imageScene?"Image scene":s.action,s.castVoice,s.music,s.fxGain,s.effect,s.volume,times[i]?.frames]));
   if(key!==tracksKey){
     tracksKey=key;
     host.replaceChildren(...scenes.map((s,i)=>{
@@ -9,7 +9,7 @@ function refreshTracks(){
       button.draggable=true;
       const d=times[i].frames/30;
       button.style.width=Math.min(240,Math.max(125,d*45))+"px";
-      for(const text of [(i+1)+" · "+s.action+" "+d.toFixed(1)+"s",s.castVoice+" "+s.volume+"%","FX "+s.fxGain+"% · "+s.effect,"Music · "+s.music+"%"]){
+      for(const text of [(i+1)+" · "+(s.imageScene?"Image scene":s.action)+" "+d.toFixed(1)+"s",s.castVoice+" "+s.volume+"%","FX "+s.fxGain+"% · "+s.effect,"Music · "+s.music+"%"]){
         const span=document.createElement("span");span.textContent=text;button.append(span);
       }
       button.onclick=()=>select(i);

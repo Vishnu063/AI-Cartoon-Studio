@@ -1,4 +1,30 @@
-# AI Cartoon Studio V14
+# AI Cartoon Studio V15 — Image-Powered Animation
+
+V15 adds raster artwork scenes alongside the existing animated cartoon rigs. Your reference artwork can be the **entire** scene, rather than a background with another cartoon drawn over it. No new dependencies or paid API are required for local image animation.
+
+## Create a video from your images
+
+1. Start the studio with `bash start.command` (see the existing setup instructions below for Kokoro and FFmpeg).
+2. Select **Image storyboard · narrate uploaded images**. Upload images named `01.png`, `02.png`, etc. They are sorted by filename, with natural numeric sorting.
+3. Enter exactly one narration line per image in **Story script**. Choose the target duration per image and press **Build storyboard**. Or paste a structured story in Story mode, use **Optional scene backgrounds**, and select **Complete image scenes (no vector actors)** for numbered images.
+4. In **Image scenes & animation**, choose the camera, effects and framing for each shot. Add transparent character or object images as separate layers for independent motion. Set the start/end position, rotation, pivot and height. Upload numbered pose cutouts to switch poses in order, loop or ping-pong. A background-only image plus separate cutouts gives better parallax than a flattened scene.
+5. Set the narrator (Kokoro if installed; system voice also works), score and effects. Preview, save the project, then **Export MP4**. The same compositor drives playback and export; captions and existing audio mixing are supported. Narration may extend the scene past its target duration.
+
+**For Max:** generate a consistent reference sheet and artwork from ChatGPT or another image generator. Keep Max's round black head, white eyes, mustard hoodie and white sneakers consistent between images. Supply an empty background, separate transparent Max and villain poses (e.g. standing, charging, kick, recoil) for independent movement. Or upload a complete cinematic shot and use camera motion plus sparks. The local compositor cannot invent new limbs, remove a flattened character from its background, or synthesize realistic fight choreography from one still.
+
+### Optional image-to-video AI
+
+- Generate a short clip in an external image-to-video tool and import it with **AI motion clip → Import generated MP4/WebM**. The studio samples the first eight seconds at 12 fps, up to 960 pixels per side, then uses its own narration and effects. This is a memory-bounded motion strip, not full-resolution native video editing. A longer scene holds the last imported frame.
+- Or run [ComfyUI](https://docs.comfy.org/development/overview) locally (or forward a trusted GPU server to local port 8188). Install a compatible image-to-video model and all required nodes. Configure a working image-to-video graph with a video output node and export it in **API format**. In the JSON, set the image loader's input to the exact string `__STUDIO_IMAGE__` and motion text input to `__STUDIO_PROMPT__`. Use only workflows you trust: they execute the installed ComfyUI nodes and may have their own service requirements.
+- Select a source image in the scene, upload your workflow JSON, enter the motion prompt and press **Generate motion with ComfyUI**. The local adapter submits the workflow, waits for its video output and imports the motion strip into your scene. No model weights or hosted credentials are bundled; a GPU server is recommended for heavy video models. On an 8 GB Mac, prefer the local compositor or externally generated short clips.
+
+### Saving and testing
+
+Image assets are embedded once in the project JSON, reusable across shots. Save a project to retain the assets; remove unused artwork to reduce project size. The image library has limits (150 assets and 150 million decoded pixels) to protect memory. Existing V14 projects remain usable.
+
+Run `python tests/image15.py` with the studio running and Playwright installed. Run `python -m unittest discover -s tests -p 'image_motion15.py'` for the local video adapter tests. The ComfyUI API test uses a mock server; real generation requires a separately installed model.
+
+## V14 shadow workflow
 
 Select **V14 · Arya and the runaway shadow** for the [one-minute screenplay](shadow14.txt). Choose **Create video** to generate a movie, or **Build storyboard** and **Preview cuts** to change actions before **Export MP4**. Try 720p at 15 fps for low-memory previews. Depth & outlines is optional and can slow rendering. No paid service is required for the built-in director or the four templates.
 

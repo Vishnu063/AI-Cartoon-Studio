@@ -436,6 +436,7 @@ function enrich(s, i) {
   }
   for(const k of ["castX","castY","artX","artY","castScale","objectScale"])if(Number.isFinite(s[k]))base[k]=s[k];
   if(typeof s.overlay==="string")base.overlay=s.overlay;
+  if(s.imageScene)base.imageScene=cleanImageScene15(s.imageScene);
   base.keys=cleanKeys(s.keys);
   for(const key of ["voiceDelay","effectDelay"])base[key]=Math.min(3,Math.max(0,Number(s[key])||0));
   if(s.brief && Array.isArray(s.brief.cuts) && s.brief.cuts.length && s.brief.cuts.length<=32)
@@ -566,6 +567,7 @@ function direct(raw) {
 }
 let poseTransforms={};
 function framed(s, k, info, num) {
+  if(s.imageScene){poseTransforms={};return drawImageScene15(s,k,info);}
   const original={k,info};
   const polished=by("comic14")?.checked;
   if(s.brief?.cuts?.length && !s.brief.manual)({s,k,info}=sceneBeat(s,k,info));

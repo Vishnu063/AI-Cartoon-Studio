@@ -1087,6 +1087,7 @@ function stageShadow14(s,track){
 
 // Flag missing subjects and explicitly requested props before encoding.
 function visualGaps14(s){
+  if(s.imageScene)return imageProblems15(s);
   const b=s.brief;
   if(!b||s.setting==="dusk roof")return [];
   const gaps=[], cuts=b.manual?[s]:b.cuts||[];

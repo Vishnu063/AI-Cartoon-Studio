@@ -209,7 +209,7 @@ function rail() {
   by("rail").replaceChildren();
   scenes.forEach((s, j) => {
     let b = document.createElement("button");
-    b.textContent = j + 1 + " · " + s.action + (v3?" · "+(times[j].frames/rate).toFixed(1)+"s":"");
+    b.textContent = j + 1 + " · " + (s.imageScene?"Image scene":s.action) + (v3?" · "+(times[j].frames/rate).toFixed(1)+"s":"");
     b.title=s.text;
     b.onclick = () => select(j);
     by("rail").append(b);
@@ -240,6 +240,7 @@ function focusShot() {
   for (let k in choices) by(k).value = s[k];
   if(v3) ["person","other","leadCast"].forEach(castPortrait);
   if(v3 && typeof refreshTracks==="function")refreshTracks();
+  if(v3 && typeof refreshImage15==="function")refreshImage15();
   let rail = by("rail");
   [...rail.children].forEach((el, i) =>
     el.classList.toggle("selected", index === i),
@@ -287,7 +288,7 @@ function reset(i = 0) {
   if (audio) URL.revokeObjectURL(audio.src);
   audio = null;
   times = scenes.map((s) => ({
-    frames: s.brief?.duration ? Math.round(30*s.brief.duration) : Math.max(48, Math.ceil(s.text.length * 1.8))+Math.round((s.hold||0)*rate),
+    frames: s.imageScene ? Math.round(30*(s.imageScene.duration+(s.hold||0))) : s.brief?.duration ? Math.round(30*s.brief.duration) : Math.max(48, Math.ceil(s.text.length * 1.8))+Math.round((s.hold||0)*rate),
     mouth: "",
   }));
   by("seek").max = total() - 1;
@@ -392,6 +393,7 @@ function parse(text, script) {
   return result;
 }
 const hints = {
+  images15:"Upload storyboard images and enter one narration line per image, in filename order.",
   episode:"Build a storyboard to preview, or Create video to render directly.",
   shadow14:"An independent shadow, a chase and a rescue. Use Preview cuts to edit shadow movement.",
   frozen:"A stopped city, a running shot and a watch button. Uses the selected lead.",
@@ -430,12 +432,14 @@ if(v3){
 async function episodePlates(next){
   const files=Array.from(by("sceneImages").files);
   if(files.length>24)throw Error("Choose at most 24 numbered backgrounds.");
+  const full=by("sceneArtMode15").value==="full";
   const assets=new Map();
   for(const file of files){
     const match=file.name.match(/^(\d+)\.(png|jpe?g|webp)$/i);
     const i=match?Number(match[1])-1:-1;
     if(!next[i]||assets.has(i)||file.size>12000000)
       throw Error("Use unique scene numbers like 01.jpg, up to 12 MB each. Check "+file.name);
+    if(full){assets.set(i,await fileAsset15(file));continue;}
     const bitmap=await createImageBitmap(file);
     const plate=document.createElement("canvas");
     const scale=Math.min(1,1600/bitmap.width,1200/bitmap.height);
@@ -444,6 +448,11 @@ async function episodePlates(next){
     plate.getContext("2d").drawImage(bitmap,0,0,plate.width,plate.height);
     bitmap.close();
     assets.set(i,await decodeWorld(plate.toDataURL("image/jpeg",.9)));
+  }
+  if(full){
+    storeAssets15([...assets.values()]);
+    for(const [i,asset] of assets)next[i].imageScene=cleanImageScene15({background:asset.id,duration:next[i].brief?.duration||5,camera:"push"});
+    return;
   }
   for(const [i,image] of assets){
     const s=next[i];
@@ -455,6 +464,7 @@ by("mode").onchange = () => {
   let m = by("mode").value;
   if(v3){
     by("promptPanel").hidden=m!=="episode";
+    by("imageBatchPanel15").hidden=m!=="images15";
     by("backgroundPanel").hidden=!["episode","auto"].includes(m);
   }
   by("idea").hidden = m==="episode" || m === "sample" || m === "film";
@@ -465,6 +475,7 @@ async function plan() {
   let m = by("mode").value,
     topic = by("idea").value.trim(),
     arr;
+  if(v3 && m==="images15")return buildImageStoryboard15();
   const suppliedImages=m==="episode"||m==="auto";
   const episode=m==="episode";
   if(episode){
@@ -592,6 +603,12 @@ function reviewShots() {
   const found = [];
   scenes.forEach((s, i) => {
     const issue = text => found.push({ i, text });
+    if(s.imageScene){
+      imageProblems15(s).forEach(issue);
+      if(!s.text.trim())issue("Add a spoken line.");
+      if(times[i].frames>Math.round((s.imageScene.duration+(s.hold||0))*30)+1)issue("Voice exceeds image scene target; shorten narration or increase seconds.");
+      return;
+    }
     visualReview(s,issue);
     visualGaps14(s).forEach(issue);
     if(s.brief?.cuts?.length&&!s.brief.manual){
@@ -625,7 +642,7 @@ function reviewShots() {
   checkSeven(found);
   reviewMotion(found);
   scenes.forEach((s,i)=>{
-    if(s.brief?.duration && times[i].frames>Math.round(s.brief.duration*30)+1)
+    if(!s.imageScene && s.brief?.duration && times[i].frames>Math.round(s.brief.duration*30)+1)
       found.push({i,text:"Voice exceeds the scene target. Shorten narration to keep the requested duration."});
   });
   if (!found.length) area.textContent = "No rule-based conflicts found. Check motion and framing visually.";
@@ -790,6 +807,7 @@ function projectData(){return {
           scenes,
           ...(v3
             ? {
+                imageAssets15:[...imageAssets15.values()].map(assetPayload15),
                 comic14:by("comic14").checked,
                 directorMode:by("directorMode").value,
                 score: by("score").value,
@@ -819,9 +837,11 @@ async function openProject(v){
     if (v3 && v.voice === "kokoro" && by("voice").querySelector("[value=kokoro]").disabled)
       throw Error("This storyboard requires Kokoro. Run bash setup-v3.sh and restart.");
     if(v3) {
+      const imageLibrary=await loadImageLibrary15(v.imageAssets15||[]);
       const loaded=new Map();
       for(const [key,src] of v.art || []) loaded.set(key,await decodeWorld(src));
       await Promise.all(v.scenes.filter(s=>s.overlay).map(s=>loadOverlay(s.overlay)));
+      installLibrary15(imageLibrary);
       worldArt.clear();
       for(const [key,image] of loaded) worldArt.set(key,image);
     }
@@ -830,6 +850,7 @@ async function openProject(v){
       by("comic14").checked=v.comic14!==false;
       by("directorMode").value=["local","vision"].includes(v.directorMode)?v.directorMode:"builtin";
       if(typeof v.script==="string")by("idea").value=v.script;
+      if(v.scenes.every(s=>s.imageScene)){by("mode").value="images15";by("mode").onchange();}
       if(people.includes(v.lead))by("leadCast").value=v.lead;
       showScript(false);
       by("title").value = v.title || "New episode";
@@ -931,6 +952,19 @@ if (v3) {
     c = p.getContext("2d");
     try {
       let s = scenes[index];
+      if(s.imageScene){
+        const oldCaptions=by("captions").checked,oldFrame=frame;
+        c=previous;
+        try{
+          by("captions").checked=false;
+          const k=Math.floor(times[index].frames*.5);
+          framed(s,k,times[index],index);
+          const ctx=p.getContext("2d"),scale=Math.max(p.width/cv.width,p.height/cv.height);
+          ctx.drawImage(cv,(p.width-cv.width*scale)/2,(p.height-cv.height*scale)/2,cv.width*scale,cv.height*scale);
+        }finally{by("captions").checked=oldCaptions;paint(oldFrame);}
+        p.toBlob(b=>save(b,"thumbnail.png"));
+        return;
+      }
       let heading = by("title").value.trim().toUpperCase() || "WHAT IF?";
       let g = c.createLinearGradient(0, 0, 1280, 720);
       g.addColorStop(0, "#101530");

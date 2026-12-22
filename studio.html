@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>AI Cartoon Studio · V14</title>
+  <title>AI Cartoon Studio · V15</title>
   <style>
     * {
       box-sizing: border-box;
@@ -234,10 +234,17 @@
     #beats12 select,#beats12 button {display:block;width:100%;margin:5px 0}
     #beats12 canvas {display:block;width:158px;height:90px;object-fit:contain;background:#091421;margin:auto}
     #beats12 label {display:block;font-size:12px}
+    #imagePanel15 {border:1px solid #75603e;border-radius:10px;padding:12px;margin:12px 0;background:#212232}
+    #imagePanel15 label,#imageBatchPanel15 label{display:block;margin:6px 0}
+    #imagePanel15 label select,#imagePanel15 label input:not([type=checkbox]),#imagePanel15 select{width:100%}
+    #imagePanel15 .image-layer15{margin:10px 0;padding:10px;border:1px solid #48495b;border-radius:9px;background:#171928}
+    .image-poses15{display:flex;gap:5px;overflow:auto;margin:6px 0}
+    .image-poses15 img{width:55px;height:55px;object-fit:contain;background:#353746;border-radius:4px}
+    #imagePanel15 .row{margin:8px 0}
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V14</small></h1>
+    <h1>AI Cartoon Studio <small> / V15</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><input type="file" id="cutFile" accept="video/mp4" hidden><button id="importCut">Edit MP4</button><button id="open">Open project</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -272,6 +279,7 @@
         <nav><h2 class="grow">Story</h2><button id="toggleStory" aria-expanded="true" aria-controls="storyBox">Hide script</button></nav>
         <section id="storyBox">
         <select id="mode">
+          <option value="images15">Image storyboard · narrate uploaded images</option>
           <option value="episode">What If · single prompt</option>
           <option selected value="auto">Story · paste your script</option>
           <option value="shadow14">V14 · Arya and the runaway shadow</option>
@@ -358,9 +366,15 @@ Optionally add these two short on-screen lines on the final scene. Leave two sec
 **Call to action:** Invite viewers to comment</textarea>
           <button id="copyFormat">Copy ChatGPT prompt</button> <small role="status" id="copyStatus"></small>
         </details>
+        <section id="imageBatchPanel15" hidden>
+          <label>Scene images in filename order<input id="imageBatch15" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
+          <label>Target seconds per image<input id="imageBatchDuration15" type="number" min="1" max="120" value="5"></label>
+          <small>Enter one narration line per image below. Entire images replace the rigged cast.</small>
+        </section>
         <details id="backgroundPanel"><summary>Optional scene backgrounds</summary>
           <label>Number files by scene, e.g. 01.jpg, 02.png<input type="file" id="sceneImages" accept="image/jpeg,image/png,image/webp" multiple></label>
-          <small>Up to 24 images. Replaces scenery behind actors. Detail shots keep their animation.</small>
+          <label>Use uploaded images as<select id="sceneArtMode15"><option value="background">Background behind rigged actors</option><option value="full">Complete image scenes (no vector actors)</option></select></label>
+          <small>Up to 24 numbered images. Full scenes support independent camera and image layers.</small>
         </details>
         <section id="promptPanel" hidden>
           <label>What if…<input id="premise" maxlength="240" value="What if your plane got stuck in a time loop?" /></label>
@@ -485,6 +499,33 @@ Narrator: His father smiles.</textarea>
           style="display: block; width: 100%; margin-bottom: 10px"
           maxlength="32"
       /></label>
+      <details id="imagePanel15" open><summary>Image scenes &amp; animation</summary>
+        <label><input type="checkbox" id="imageEnabled15"> Replace vector scene with image composition</label>
+        <div id="imageControls15" hidden>
+          <label>Upload reusable artwork <input id="imageUpload15" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
+          <small id="imageAssetCount15"></small>
+          <label>Full scene / background<select id="imageBg15"></select></label>
+          <div class="grid">
+            <label>Camera<select id="imageCamera15"><option>still</option><option>push</option><option>pull</option><option>pan left</option><option>pan right</option><option>handheld</option><option>impact</option></select></label>
+            <label>Framing<select id="imageFit15"><option>cover</option><option>contain</option></select></label>
+            <label>Target seconds<input id="imageDuration15" type="number" min="1" max="120" step=".1"></label>
+            <label>Visual effect<select id="imageFX15"><option>none</option><option>sparks</option><option>embers</option><option>rain</option><option>dust</option></select></label>
+            <label>Effect X %<input id="imageFXx15" type="number" min="0" max="100"></label>
+            <label>Effect Y %<input id="imageFXy15" type="number" min="0" max="100"></label>
+          </div>
+          <div class="row"><button id="imageAddLayer15">+ Image / pose layer</button><button id="imageCopy15">Copy to next shot</button><button id="imagePrune15">Remove unused art</button></div>
+          <small>Use transparent cutouts of Max and other characters. Animate each layer using start/end positions, rotation pivots and ordered pose images. A flattened drawing cannot move individual limbs.</small>
+          <div id="imageLayers15"></div>
+          <details><summary>AI motion clip</summary>
+            <label>Import generated MP4/WebM<input id="imageClip15" type="file" accept="video/mp4,video/webm,video/quicktime"></label>
+            <small>Imports up to 8 seconds at 12 fps, max 960px per side; original clip audio is replaced by your studio mix.</small>
+            <label>Optional local ComfyUI API workflow<input id="imageWorkflow15" type="file" accept=".json,application/json"></label>
+            <label>Motion prompt<textarea id="imagePrompt15" rows="2" placeholder="Max kicks, the villain recoils, cape moves in the wind."></textarea></label>
+            <button id="imageAI15">Generate motion with ComfyUI</button>
+            <small>Use only workflows you trust; they run installed ComfyUI nodes. Requires a running ComfyUI server on 127.0.0.1:8188, a compatible image-to-video model and an API-format workflow with __STUDIO_IMAGE__ and __STUDIO_PROMPT__ input placeholders. No model is bundled.</small>
+          </details>
+        </div>
+      </details>
       <details id="posePanel"><summary>Pose keyframes and sound timing</summary>
         <p>Pause and scrub to a frame. Adjust a pose and save it. Add another key to animate between them. Linked hands stay locked.</p>
         <select id="poseRole" aria-label="Actor"><option value="lead">Lead</option><option value="other">Partner</option></select>
@@ -546,9 +587,11 @@ Narrator: His father smiles.</textarea>
   <script src="/voyage.js"></script>
   <script src="/motion.js"></script>
   <script src="/seven.js"></script>
+  <script src="/image15.js"></script>
   <script src="/cinema.js"></script>
   <script src="/director.js"></script>
   <script src="/editor.js"></script>
   <script src="/edit.js"></script>
   <script src="/timeline.js"></script>
+  <script>setupImage15();</script>
 </html>
