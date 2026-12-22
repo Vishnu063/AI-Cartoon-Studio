@@ -1,4 +1,33 @@
-# AI Cartoon Studio V15 — Image-Powered Animation
+# AI Cartoon Studio V16 — Rigged 2D Image Animation
+
+## Make uploaded characters move
+
+Select **2D character storyboard · movement, camera & dialogue**. Upload clean numbered background images. Use **Use 2D storyboard script example** or paste one block per shot (blank lines separate blocks):
+
+```text
+Background: 1
+Duration: 4
+Action: Max runs then jumps
+Camera: tracking
+Narration: Max sees danger ahead.
+Sound: footsteps
+
+Background: 1
+Duration: 4
+Action: Max punches then kicks
+Partner action: Villain blocks then recoils
+Camera: impact
+Dialogue: Max: Not today!
+Sound: impact and sparks
+```
+
+Build the storyboard. In **Image scenes & animation → 2D character rig**, upload an isolated, front-facing character image. Transparent PNG is best; plain backgrounds can be removed locally with the tolerance setting. Select a joint and click its position on the image to adjust it. The default joint layout is tuned for Max’s standing reference. Build the rig, choose its position and height, and click **Reuse in every image shot**. Add another image with the partner role if needed. Use **Dialogue: Villain: ...** for partner speech. Narration and dialogue use the existing voice mixer; enable Animate mouth for a simple speech-driven texture deformation and adjust the mouth marker.
+
+The rig uses actual source pixels with linked shoulders, elbows, wrists, hips, knees, ankles and head. Supported local actions: idle, walk, run, wave, talk, jump, punch, kick, block, recoil and fight. Write ordered actions with then; supported camera prompts include still, pan left/right, tracking, push/pull, close-up, handheld and impact. Reuse artwork across scenes, preview, then export MP4. No model downloads or paid AI services needed. This is 2D cutout animation, not generative video: hidden limbs, arbitrary perspectives, detailed scenes with characters already baked into the background, and complex choreography need separate assets or manual adjustment.
+
+Run `python tests/rig16.py` while the studio is running (Playwright and FFmpeg required).
+
+## V15 — Image-Powered Animation
 
 V15 adds raster artwork scenes alongside the existing animated cartoon rigs. Your reference artwork can be the **entire** scene, rather than a background with another cartoon drawn over it. No new dependencies or paid API are required for local image animation.
 

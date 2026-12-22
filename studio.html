@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>AI Cartoon Studio · V15</title>
+  <title>AI Cartoon Studio · V16</title>
   <style>
     * {
       box-sizing: border-box;
@@ -244,7 +244,7 @@
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V15</small></h1>
+    <h1>AI Cartoon Studio <small> / V16</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><input type="file" id="cutFile" accept="video/mp4" hidden><button id="importCut">Edit MP4</button><button id="open">Open project</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -279,6 +279,7 @@
         <nav><h2 class="grow">Story</h2><button id="toggleStory" aria-expanded="true" aria-controls="storyBox">Hide script</button></nav>
         <section id="storyBox">
         <select id="mode">
+          <option value="rig16">2D character storyboard · movement, camera &amp; dialogue</option>
           <option value="images15">Image storyboard · narrate uploaded images</option>
           <option value="episode">What If · single prompt</option>
           <option selected value="auto">Story · paste your script</option>
@@ -369,7 +370,8 @@ Optionally add these two short on-screen lines on the final scene. Leave two sec
         <section id="imageBatchPanel15" hidden>
           <label>Scene images in filename order<input id="imageBatch15" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
           <label>Target seconds per image<input id="imageBatchDuration15" type="number" min="1" max="120" value="5"></label>
-          <small>Enter one narration line per image below. Entire images replace the rigged cast.</small>
+          <small id="imageBatchHint16">Enter one narration line per image below. Entire images replace the rigged cast.</small>
+          <button id="rigExample16" type="button" hidden>Use 2D storyboard script example</button>
         </section>
         <details id="backgroundPanel"><summary>Optional scene backgrounds</summary>
           <label>Number files by scene, e.g. 01.jpg, 02.png<input type="file" id="sceneImages" accept="image/jpeg,image/png,image/webp" multiple></label>
@@ -516,6 +518,23 @@ Narrator: His father smiles.</textarea>
           <div class="row"><button id="imageAddLayer15">+ Image / pose layer</button><button id="imageCopy15">Copy to next shot</button><button id="imagePrune15">Remove unused art</button></div>
           <small>Use transparent cutouts of Max and other characters. Animate each layer using start/end positions, rotation pivots and ordered pose images. A flattened drawing cannot move individual limbs.</small>
           <div id="imageLayers15"></div>
+          <details id="rigPanel16" open><summary>2D character rig</summary>
+            <label>Action prompt<input id="rigAction16" placeholder="Max runs then jumps then kicks"></label>
+            <label>Partner action<input id="rigPartner16" placeholder="Villain blocks then recoils"></label>
+            <label>Speaking character<select id="rigSpeaker16"><option value="none">Narration only</option><option value="lead">Lead</option><option value="partner">Partner</option></select></label>
+            <div class="image-layer15">
+              <label>Upload front-facing character<input id="rigFile16" type="file" accept="image/png,image/jpeg,image/webp"></label>
+              <label><input type="checkbox" id="rigRemoveBg16" checked> Remove plain background</label>
+              <label>Background tolerance<input id="rigTolerance16" type="number" min="0" max="100" value="42"></label>
+              <label>Character name<input id="rigName16" value="Max"></label>
+              <label>Actor role<select id="rigRole16"><option>lead</option><option>partner</option></select></label>
+              <label>Joint to adjust<select id="rigJoint16"></select></label>
+              <canvas id="rigPreview16" hidden style="max-width:100%;width:auto;height:auto;background:#364152;cursor:crosshair"></canvas>
+              <small>Upload an isolated full-body image. Select a joint, then click its location in the preview. Default joints fit Max's standing pose.</small>
+              <button id="rigAdd16">Build / update character rig</button>
+            </div>
+            <div id="rigList16"></div>
+          </details>
           <details><summary>AI motion clip</summary>
             <label>Import generated MP4/WebM<input id="imageClip15" type="file" accept="video/mp4,video/webm,video/quicktime"></label>
             <small>Imports up to 8 seconds at 12 fps, max 960px per side; original clip audio is replaced by your studio mix.</small>
@@ -587,11 +606,12 @@ Narrator: His father smiles.</textarea>
   <script src="/voyage.js"></script>
   <script src="/motion.js"></script>
   <script src="/seven.js"></script>
+  <script src="/rig16.js"></script>
   <script src="/image15.js"></script>
   <script src="/cinema.js"></script>
   <script src="/director.js"></script>
   <script src="/editor.js"></script>
   <script src="/edit.js"></script>
   <script src="/timeline.js"></script>
-  <script>setupImage15();</script>
+  <script>setupImage15();setupRig16();</script>
 </html>

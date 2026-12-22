@@ -393,6 +393,7 @@ function parse(text, script) {
   return result;
 }
 const hints = {
+  rig16:"Upload clean backgrounds, paste action, camera, duration and dialogue blocks, then build a reusable character rig.",
   images15:"Upload storyboard images and enter one narration line per image, in filename order.",
   episode:"Build a storyboard to preview, or Create video to render directly.",
   shadow14:"An independent shadow, a chase and a rescue. Use Preview cuts to edit shadow movement.",
@@ -464,7 +465,9 @@ by("mode").onchange = () => {
   let m = by("mode").value;
   if(v3){
     by("promptPanel").hidden=m!=="episode";
-    by("imageBatchPanel15").hidden=m!=="images15";
+    by("imageBatchPanel15").hidden=!["images15","rig16"].includes(m);
+    by("rigExample16").hidden=m!=="rig16";
+    by("imageBatchHint16").textContent=m==="rig16"?"Upload numbered backgrounds. Use the example for movement, camera and dialogue blocks.":"Enter one narration line per image below.";
     by("backgroundPanel").hidden=!["episode","auto"].includes(m);
   }
   by("idea").hidden = m==="episode" || m === "sample" || m === "film";
@@ -475,6 +478,7 @@ async function plan() {
   let m = by("mode").value,
     topic = by("idea").value.trim(),
     arr;
+  if(v3 && m==="rig16")return buildRigStoryboard16();
   if(v3 && m==="images15")return buildImageStoryboard15();
   const suppliedImages=m==="episode"||m==="auto";
   const episode=m==="episode";
@@ -850,7 +854,7 @@ async function openProject(v){
       by("comic14").checked=v.comic14!==false;
       by("directorMode").value=["local","vision"].includes(v.directorMode)?v.directorMode:"builtin";
       if(typeof v.script==="string")by("idea").value=v.script;
-      if(v.scenes.every(s=>s.imageScene)){by("mode").value="images15";by("mode").onchange();}
+      if(v.scenes.every(s=>s.imageScene)){by("mode").value=v.scenes.some(s=>s.imageScene.rigs?.length)?"rig16":"images15";by("mode").onchange();}
       if(people.includes(v.lead))by("leadCast").value=v.lead;
       showScript(false);
       by("title").value = v.title || "New episode";

@@ -34,6 +34,8 @@ function cleanImageScene15(scene) {
     effect:pick15(scene.effect,imageEffects15,"none"),
     effectX:limit15(scene.effectX,0,100,50),effectY:limit15(scene.effectY,0,100,50),
     layers:Array.isArray(scene.layers)?scene.layers.slice(0,12).map(cleanLayer15):[],
+    rigs:Array.isArray(scene.rigs)?scene.rigs.slice(0,4).map(cleanRig16):[],requiresRig16:!!scene.requiresRig16,
+    action16:String(scene.action16||"idle").slice(0,300),partner16:String(scene.partner16||"idle").slice(0,300),speaker16:pick15(scene.speaker16,["none","lead","partner"],"none"),
   };
 }
 function imageSource15(source) {
@@ -99,6 +101,9 @@ function imageProblems15(s){
   if(!data)return [];
   const messages=[];
   if(!imageAssets15.has(data.background))messages.push("Select a full scene image or background.");
+  if(data.requiresRig16 && !data.rigs?.some(r=>r.role==="lead"))messages.push("Build or reuse a lead character rig before export.");
+  if(data.requiresRig16 && data.speaker16==="partner" && !data.rigs?.some(r=>r.role==="partner"))messages.push("Add a partner character rig for partner dialogue.");
+  for(const r of data.rigs||[])if(!imageAssets15.has(r.asset))messages.push("Character "+r.name+" is missing.");
   for(const [i,layer] of data.layers.entries())
     if(!layer.assets.length||layer.assets.some(id=>!imageAssets15.has(id)))messages.push("Layer "+(i+1)+" has missing artwork.");
   return messages;
@@ -194,6 +199,7 @@ function drawImageScene15(s,k,info){
     c.rotate(p.angle*Math.PI/180);c.scale((layer.flip?-1:1)*z,z);
     c.globalAlpha=layer.opacity/100;c.drawImage(image,-width*layer.anchorX/100,-height*layer.anchorY/100,width,height);c.restore();
   }
+  for(const rig of data.rigs||[])drawRig16(c,rig,s,w,h,z,dx,dy,t,u,info.mouth?.[k]);
   paintImageFX15(c,data,w,h,u,t);
   if(s.brief?.end||s.brief?.cta){
     const remaining=info.frames-k;
@@ -247,6 +253,7 @@ function refreshImage15(){
   by("imageFX15").value=data.effect;
   by("imageFXx15").value=data.effectX;by("imageFXy15").value=data.effectY;
   by("imageAssetCount15").textContent=imageAssets15.size+" reusable assets";
+  by("rigAction16").value=data.action16||"idle";by("rigPartner16").value=data.partner16||"idle";by("rigSpeaker16").value=data.speaker16||"none";refreshRigs16(data);
   const list=by("imageLayers15");
   list.replaceChildren();
   data.layers.forEach((layer,i)=>{
@@ -352,7 +359,7 @@ function setupImage15(){
     checkpoint();scenes[index+1].imageScene=structuredClone(imageState15());reset(index+1);
   };
   by("imagePrune15").onclick=()=>{
-    checkpoint();const used=new Set(scenes.flatMap(s=>s.imageScene?[s.imageScene.background,...s.imageScene.layers.flatMap(l=>l.assets)]:[]));
+    checkpoint();const used=new Set(scenes.flatMap(s=>s.imageScene?[s.imageScene.background,...s.imageScene.layers.flatMap(l=>l.assets),...(s.imageScene.rigs||[]).map(r=>r.asset)]:[]));
     for(const id of imageAssets15.keys())if(!used.has(id))imageAssets15.delete(id);
     refreshImage15();message("Removed unused artwork from the library.");
   };
