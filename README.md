@@ -1,3 +1,17 @@
+# AI Cartoon Studio V22 — Blender CPU preview
+
+Render [two example shots](v22.json) with Blender 4.3 (including NumPy) and FFmpeg with libx264 on PATH. Run in the repository root. On macOS replace `blender` with `/Applications/Blender.app/Contents/MacOS/Blender` if needed.
+
+```sh
+blender -b --python-exit-code 1 -P v22_blender.py -- v22.json preview.mp4 --portrait --percent 25 --fps 12 --samples 4
+```
+
+Edit the JSON array to sequence independent shots. Each uses a V21 prompt (see below), a rig (max or nova), camera (track, push or orbit), sky (day or dusk) and optional seconds to stretch the action. Each shot resets the character on the rooftop. This CLI uses procedural joints, with no VTK dependency, imported skeletons or lip sync. The browser studio and its Kokoro controls remain unchanged.
+
+Omit `--portrait` for landscape. Use `--percent 100` for 1280×720 or 720×1280. Defaults are 50%, 24 fps and 8 Cycles samples. Raise samples for less grain. Allow temporary disk space for the full PNG sequence. Choose a fresh MP4 name each run.
+
+Add `--audio narration.wav` to mux an existing Kokoro export. Match shot lengths to the narration first. Short tracks are padded with silence and longer tracks cut at the end of the video. Without this option output is silent.
+
 # AI Cartoon Studio V21 — CPU motion benchmark
 
 V21 adds a local 3D procedural motion benchmark alongside the existing 2D studio. Install Python NumPy and VTK (`python3 -m pip install numpy vtk` in your environment) and FFmpeg, then run `python3 studio.py` and open **3D benchmark**. Choose Max or Nova and enter a short ordered prompt such as `walk, kick quickly, recover`. Supported actions are walk, run, jump, kick, recover, wait and stop; speed modifiers can appear before or after an action. At most eight actions and one kick after locomotion are supported.

@@ -1,0 +1,4 @@
+[
+  {"rig":"max","prompt":"walk, jump, recover","camera":"orbit","sky":"day","seconds":3},
+  {"rig":"nova","prompt":"run, kick, recover","camera":"push","sky":"dusk","seconds":3}
+]
