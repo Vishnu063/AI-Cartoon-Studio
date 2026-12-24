@@ -15,13 +15,23 @@ def travel(u, ramp=.14):
     if u>1-ramp:return 1-(1-u)**2/(2*ramp*(1-ramp))
     return (u-ramp/2)/(1-ramp)
 def norm(a): return a/max(np.linalg.norm(a),1e-9)
-def actions(prompt):
-    tokens=re.findall(r'\b(walk|run|kick|jump|recover|stop|wait)\b',prompt.lower())
-    if not tokens: raise ValueError('Use at least one supported action: walk, run, jump, kick, recover, wait, stop.')
-    if len(tokens)>8: raise ValueError('Use at most eight actions.')
+ACTION_WORDS=r'walk(?:s|ing|ed)?|run(?:s|ning)?|ran|kick(?:s|ing|ed)?|jump(?:s|ing|ed)?|recover(?:s|ing|ed)?|stop(?:s|ping|ped)?|wait(?:s|ing|ed)?'
+SPEED_WORDS=r'slowly|slow|quickly|quick|fast|rapidly|rapid'
+def action_plan(prompt):
     if re.search(r"\b(?:not|never|avoid|without|don.t)\b",prompt.lower()): raise ValueError('Use positive action instructions.')
-    if tokens.count('kick')>1 or ('kick' in tokens and any(v in ('walk','run','jump') for v in tokens[tokens.index('kick')+1:])): raise ValueError('This two-character benchmark supports one kick after locomotion.')
-    return tokens
+    pattern=r'\b(?:('+SPEED_WORDS+r')\s+)?('+ACTION_WORDS+r')\b(?:\s+('+SPEED_WORDS+r')\b)?'
+    result=[]
+    for m in re.finditer(pattern,prompt.lower()):
+        before,word,after=m.groups()
+        name=next((a for a in DURATION if word.startswith(a)), 'run' if word=='ran' else None)
+        speed=after or before
+        result.append((name,1.4 if speed in ('slow','slowly') else .75 if speed else 1.))
+    names=[a for a,_ in result]
+    if not names or len(names)>8: raise ValueError('Use one to eight supported actions: walk, run, jump, kick, recover, wait, stop.')
+    if names.count('kick')>1 or ('kick' in names and any(v in ('walk','run','jump') for v in names[names.index('kick')+1:])): raise ValueError('This two-character benchmark supports one kick after locomotion.')
+    return result
+
+def actions(prompt): return [name for name,_ in action_plan(prompt)]
 DURATION={'walk':2.4,'run':1.5,'jump':.9,'kick':1.1,'recover':.9,'wait':1.,'stop':.6}
 RIGS={'max':(1.,1.,(0.95,.56,.09)),'nova':(.88,1.16,(.13,.63,.68))}
 
@@ -33,11 +43,8 @@ def leg(h,a,L,forward):
 class Motion:
     def __init__(self,prompt,rig='max'):
         self.scale,self.width,self.color=RIGS[rig]; self.clips=[]; t=0.; x=-2.6*self.scale
-        names=actions(prompt)
-        matches=list(re.finditer(r'\b(walk|run|kick|jump|recover|stop|wait)\b(?:\s+(slowly|quickly|fast)\b)?',prompt.lower()))
-        for name,match in zip(names,matches):
-            duration=DURATION[name]
-            if match.group(2): duration*=1.4 if match.group(2)=='slowly' else .75
+        for name,speed in action_plan(prompt):
+            duration=DURATION[name]*speed
             distance={'walk':1.65,'run':2.1}.get(name,0)*self.scale
             self.clips.append((name,t,duration,x,distance)); t+=duration; x+=distance
         self.duration=t; self.end=x
@@ -133,7 +140,7 @@ def render(m,output,width=640,height=360,fps=24):
         def __init__(self,scale,width,color):
             self.s=scale;self.w=width;self.color=color;self.body=obj(color);self.head=obj(black);self.eyes=[obj(white),obj(white)];self.pupils=[obj(black),obj(black)];self.legs=[[obj(pants),obj(pants),obj(pants),obj(white)] for _ in range(2)];self.arms=[[obj(color),obj(color),obj(color),obj(black)] for _ in range(2)];self.shadow=obj((.09,.11,.16));self.shadow.GetProperty().SetOpacity(.48)
         def draw(self,p,face=1):
-            s=self.s;w=self.w;hip=p['hip'];chest=p['chest'];head=p['head'];seto(self.body,(hip+chest)/2,(.22*s,.25*s*w,.32*s));seto(self.head,head,(.33*s,.33*s,.35*s));seto(self.shadow,V(p['root'][0],p['root'][1],.008),(.40*s,.24*s,.005))
+            s=self.s;w=self.w;hip=p['hip'];chest=p['chest'];head=p['head'];seto(self.body,(hip+chest)/2,(.22*s,.25*s*w,.32*s));self.body.SetOrientation(0,math.degrees(math.atan2(chest[0]-hip[0],chest[2]-hip[2])),0);seto(self.head,head,(.33*s,.33*s,.35*s));seto(self.shadow,V(p['root'][0],p['root'][1],.008),(.40*s,.24*s,.005))
             for i,sg in enumerate((-1,1)):
                 eye=head+V(face*.28*s,sg*.115*s,.05*s);seto(self.eyes[i],eye,(.065*s,.084*s,.105*s));seto(self.pupils[i],eye+V(face*.055*s,-.015*s,0),(.025*s,.037*s,.049*s))
                 h,k,a=p['legs'][i];u,l,j,shoe=self.legs[i];seg(u,h,k,.115*s);seg(l,k,a,.10*s);seto(j,k,(.105*s,)*3);seto(shoe,a+V(face*.085*s,0,-.012*s),(.19*s,.115*s,.092*s))
@@ -175,7 +182,23 @@ def main():
         for rig in RIGS:
             for prompt in ('walk, kick, recover','run, jump, wait','kick, stop','walk, walk','walk slowly, walk quickly, kick fast'):
                 Motion(prompt,rig).validate()
-        print('IK length and floor tests passed for both rigs and four prompts');return
+        for rig in RIGS:
+            slow=Motion('Max slowly walks, then kicks quickly and recovers',rig)
+            fast=Motion('walk fast, kick slowly, recover',rig)
+            slow.validate();fast.validate()
+            assert [c[0] for c in slow.clips]==['walk','kick','recover']
+            assert slow.clips[0][2]>fast.clips[0][2] and slow.clips[1][2]<fast.clips[1][2]
+            assert Motion('walk slowly, walk fast',rig).clips[0][2]>Motion('walk slowly, walk fast',rig).clips[1][2]
+            # Supporting foot must remain stationary throughout the walk.
+            m=Motion('walk',rig)
+            prev=m.pose(0)
+            for t in np.linspace(0,m.duration,601)[1:]:
+                now=m.pose(t)
+                for old,new in zip(prev['legs'],now['legs']):
+                    if max(old[2][2],new[2][2])<.105*m.scale+1e-9:
+                        assert np.linalg.norm(old[2]-new[2])<1e-6
+                prev=now
+        print('PASS: joint lengths, floor clearance, foot planting, action order and per-action speed for both rigs');return
     if not 1<=a.fps<=60 or not 64<=a.width<=1920 or not 64<=a.height<=1080 or a.width%2 or a.height%2:p.error('Invalid render dimensions or fps')
     m=Motion(a.prompt,a.rig);m.validate();render(m,a.output,a.width,a.height,a.fps)
 if __name__=='__main__':main()
