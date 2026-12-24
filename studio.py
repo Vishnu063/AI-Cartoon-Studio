@@ -87,6 +87,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Host')!=ORIGIN[7:]: return self.send_error(403)
         if self.path=='/capabilities':
             return self.send(json.dumps(dict(**soundtrack.capabilities(),neural=production.MODEL.exists() and Path(str(production.MODEL)+'.json').exists() and __import__('importlib.util').util.find_spec('piper_tts') is not None,sync=bool(shutil.which('rhubarb')))).encode())
+        if self.path=='/v21':return self.send((ROOT/'v21.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/v2':return self.send((ROOT/'v2.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/one-call.json':return self.send((ROOT/'one-call.json').read_bytes())
         if self.path in ("/motion17.js","/rig16.js","/image15.js","/shadow14.txt","/director.js","/frozen.txt","/timeline.js","/seven.js","/cast9.js","/chase.txt","/future.txt","/porch.txt","/signal.txt","/shadow.txt","/rooftop.b64","/motion.js","/edit.js","/rescue.txt","/relay.txt","/voyage.txt","/voyage.js","/cinema.js",'/street.js','/stage.js','/story.js','/primitives.js','/editor.js','/episode.txt'):
@@ -118,6 +119,26 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<=n<=16000000: raise ValueError('Batch too large')
             raw=self.rfile.read(n)
             val={}
+            if self.path=="/v21-render":
+                data=json.loads(raw)
+                prompt=data.get("prompt","")
+                rig=data.get("rig","max")
+                if not isinstance(prompt,str) or not 1<=len(prompt.strip())<=240:
+                    raise ValueError("Enter a movement prompt of 1–240 characters.")
+                if rig not in ("max","nova"):
+                    raise ValueError("Choose Max or Nova.")
+                quality=data.get("quality","draft")
+                if quality not in ("draft","standard"):
+                    raise ValueError("Choose draft or standard quality.")
+                width,height,fps=(640,360,24) if quality=="draft" else (960,540,30)
+                with tempfile.TemporaryDirectory() as tmp:
+                    output=Path(tmp)/"v21.mp4"
+                    worker=subprocess.run([sys.executable,str(ROOT/"v21_motion.py"),"--output",str(output),
+                        "--width",str(width),"--height",str(height),"--fps",str(fps),
+                        "--prompt="+prompt.strip(),"--rig="+rig],capture_output=True,timeout=900)
+                    if worker.returncode or not output.is_file():
+                        raise ValueError("3D render failed: "+worker.stderr.decode(errors="replace")[-700:])
+                    return self.movie(output)
             if self.path=="/segment18":
                 worker=subprocess.run([sys.executable,str(ROOT/"segment18.py")], input=raw,
                                       capture_output=True,timeout=180)
