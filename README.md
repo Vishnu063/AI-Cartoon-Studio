@@ -1,11 +1,18 @@
-# AI Cartoon Studio V19 — 2D action scenes
+# AI Cartoon Studio V20 — character movement
+
+* In a 2D character storyboard, try a 10-second shot with **walk then jump then flying kick then talk then kick** and partner **idle then block then block then idle then recoil**. Select the lead as speaker. Set both floors, check joint markers and click **Align partner for strike sequence**. This keeps the first contact and searches for the most reachable follow-up strikes. Check the preview for misses. The rig still uses peak-extension collision checks.
+* Jump, flying kick, kick and punch have bounded durations centered in each beat. Walking and running use alternating world-space foot targets and two-bone IK within leg reach. Use separate, clean full-body cutouts and a clean background. A flattened scene can go straight to Wan.
+* **Import COCO-17 arm motion** accepts a JSON object with a frames array of 2–900 equally spaced poses, each containing 17 pixel [x,y] pairs in COCO order. Use visible shoulders, elbows and wrists at indices 5–10, in the same orientation as the unmirrored artwork. Use the same scale on both axes. This retargets tracked arms for idle, talk, wave, walk and run across the shot. It does not extract poses from video. Legs remain procedural.
+* Enable **Animate mouth** and set the mouth marker. For a blank face also enable **Draw mouth on blank face**. Select an installed Kokoro voice for local speech. Rhubarb cues drive mouth shapes when installed, otherwise Studio estimates them from audio.
+* For a fight, use **AI motion clip → Built-in Wan → Build prompt from actions and camera → Generate**. Use 1–5 second shots. The preset rounds length to quarter seconds plus one endpoint frame and imports at 16 fps. Timing in the prompt is guidance only. The original rig shot remains available. Wan clips have baked-in faces and do not receive rig lip-sync. See V19 below for local model filenames.
+* Run node tests/motion17.js and PYTHONPATH=.:tests python3 -m unittest hybrid18 image_motion15 quality17 from the project root.
 
 ## V19 action direction
 
 - Upload a separate right-facing, full-body view with visible limbs. Adjust its joint markers, then use **Attach uploaded right-facing view** on the relevant character. Mirror the partner. Walking, running, jumping and fighting switch to that view. Idle, wave and talk use the original. The view change is a cut. Without a profile, the original art stays in use.
 - Select **acting** under Eyes for automatic blinks, focused attacks and wider eyes on impact. Check both eye markers. Disable for helmets. Use **duel** for a contact-framed push-in, and select sparks for the shock ring. Align the partner after changing costumes, views or aspect ratio. Contact still uses a peak-extension approximation. A timed recoil reacts to a detected hit when the opposing actor attacks.
 - **Built-in Wan 2.1** in AI motion clip sends the assembled opening frame to local ComfyUI without a workflow file. Use a trusted GPU installation with core CreateVideo and SaveVideo nodes. In ComfyUI models install diffusion_models/wan2.1_i2v_480p_14B_fp16.safetensors, text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors, vae/wan_2.1_vae.safetensors and clip_vision/clip_vision_h.safetensors. Restart ComfyUI on localhost port 8188. Other filenames or checkpoints need the custom workflow option. No weights are downloaded by Studio.
-- Enter a motion prompt and click Generate. The preset requests 81 frames at 16 fps, 832×480 or portrait. Check HD import to avoid default 12 fps sampling. The result is a separate shot. Review its audio timing and remove the unused alternative before export. A timeout does not cancel a running ComfyUI job. Import the saved MP4 manually if needed.
+- Enter a motion prompt and click Generate. The preset requests up to 81 frames at 16 fps, 832×480 or portrait. Custom workflows default to 12 fps unless HD import is checked. The result is a separate shot. Review its audio timing and remove the unused alternative before export. A timeout does not cancel a running ComfyUI job. Import the saved MP4 manually if needed.
 
 ## V18 hybrid shots
 

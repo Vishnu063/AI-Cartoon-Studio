@@ -31,6 +31,14 @@ class Hybrid(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"STUDIO_SAM2_MODEL"):
             segment18.segment({})
 
+    def test_wan_length(self):
+        for seconds,length in [(1,17),(2.5,41),(10,81)]:
+            graph=image_motion.wan19(False,seconds)
+            cond=next(n["inputs"] for n in graph.values() if n["class_type"]=="WanImageToVideo")
+            self.assertEqual(cond["length"],length)
+        with self.assertRaises(ValueError):
+            image_motion.wan19(False,-1)
+
     def test_builtin_wan(self):
         for tall in (False,True):
             graph,*_ = image_motion._validate(dict(builtin=True,portrait=tall,prompt="kick",image="data:image/png;base64,YQ=="))

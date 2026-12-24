@@ -17,16 +17,22 @@ const rigBoneDefs16=[
 const rigDrawOrder16=["thighL","shinL","footL","thighR","shinR","footR","armL","foreL","handL","body","armR","foreR","handR","head"];
 let rigDraft16=null;
 const rigCache16=new WeakMap();
+function validTrack20(rows){
+  return Array.isArray(rows)&&rows.length>=2&&rows.length<=900&&rows.every(row=>
+    Array.isArray(row)&&row.length===6&&row.every(pt=>Array.isArray(pt)&&pt.length===2&&
+      pt.every(n=>Number.isFinite(n)&&Math.abs(n)<=1e5))&&
+    row.slice(0,4).every(([x,y],i)=>Math.hypot(x-row[i+2][0],y-row[i+2][1])>1e-6));
+}
 function cleanRig16(r={}){
   const points={};
   for(const [name,basic] of Object.entries(rigPoints16)){
     const p=r.points?.[name];points[name]=Array.isArray(p)?[limit15(p[0],0,1,basic[0]),limit15(p[1],0,1,basic[1])]:basic.slice();
   }
-  return {asset:typeof r.asset==="string"?r.asset:"",name:String(r.name||"Character").slice(0,60),points,
+  return {capture:validTrack20(r.capture)?r.capture:null,asset:typeof r.asset==="string"?r.asset:"",name:String(r.name||"Character").slice(0,60),points,
     action:pick15(r.action,["script",...rigActions16],"script"),x:limit15(r.x,-50,150,50),
     floor:limit15(r.floor,0,150,91),height:limit15(r.height,10,150,67),
     profile:typeof r.profile==="string"?r.profile:"",profilePoints:r.profile&&r.profilePoints?cleanRig16({points:r.profilePoints}).points:null,
-    travel:limit15(r.travel,-100,100,0),flip:!!r.flip,expression:pick15(r.expression,["neutral","focused","surprised","acting"],"neutral"),blink:!!r.blink,mouth:!!r.mouth,role:r.role==="partner"?"partner":"lead"};
+    travel:limit15(r.travel,-100,100,0),flip:!!r.flip,expression:pick15(r.expression,["neutral","focused","surprised","acting"],"neutral"),drawMouth:!!r.drawMouth,blink:!!r.blink,mouth:!!r.mouth,role:r.role==="partner"?"partner":"lead"};
 }
 function parseRigAction16(s){
   const p=String(s||"").toLowerCase();
@@ -257,9 +263,17 @@ function drawRig16(ctx,rig,s,w,h,z,dx,dy,t,u,viseme,hit){
     // Optional cartoon mouth movement using the existing local speech cues.
     // The original smile is warped in place, rather than replacing the face.
     if(name==="head"&&rig.mouth&&s.imageScene.speaker16===rig.role&&viseme&&!["X","A"].includes(viseme)){
-      const [mx,my]=p.mouth,rw=parts.w*.115,rh=parts.h*.021,stretch=["D","E","F"].includes(viseme)?1.55:1.22;
+      const [mx,my]=p.mouth,rw=parts.w*.115,rh=parts.h*.021,[wide,stretch]=
+        ({B:[1.08,1.1],C:[1.05,1.5],D:[1.08,1.95],E:[.84,1.65],F:[.73,1.35],G:[1,1.16],H:[1,1.43]})[viseme]||[1,1];
+      if(rig.drawMouth){
+        ctx.save();ctx.beginPath();ctx.ellipse(mx,my,rw*.55*wide,rh*(stretch-.85),0,0,Math.PI*2);
+        ctx.fillStyle="#311925";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=parts.h*.004;ctx.stroke();
+        ctx.clip();ctx.fillStyle="#ff8696";ctx.beginPath();ctx.ellipse(mx,my+rh*stretch*.65,rw*.46,rh*.62,0,0,Math.PI*2);ctx.fill();
+        ctx.restore();
+      }else{
       ctx.save();ctx.beginPath();ctx.ellipse(mx,my,rw,rh*stretch,0,0,Math.PI*2);ctx.clip();
-      ctx.translate(mx,my);ctx.scale(1,stretch);ctx.translate(-mx,-my);ctx.drawImage(sprite.canvas,sprite.x,sprite.y);ctx.restore();
+      ctx.translate(mx,my);ctx.scale(wide,stretch);ctx.translate(-mx,-my);ctx.drawImage(sprite.canvas,sprite.x,sprite.y);ctx.restore();
+      }
     }
     ctx.restore();
   }
@@ -291,11 +305,29 @@ function refreshRigs16(data){
       const wrap=document.createElement("label");wrap.textContent=label;
       const input=document.createElement(values?"select":"input");
       if(values){for(const v of values)input.add(new Option(v,v));input.value=r[key];}
-      else if(["flip","mouth","blink"].includes(key)){input.type="checkbox";input.checked=r[key];}
+      else if(["flip","mouth","blink","drawMouth"].includes(key)){input.type="checkbox";input.checked=r[key];}
       else{input.type="number";input.value=r[key];}
-      input.onchange=()=>edit(key,values?input.value:["flip","mouth","blink"].includes(key)?input.checked:+input.value);wrap.append(input);box.append(wrap);
+      input.onchange=()=>edit(key,values?input.value:["flip","mouth","blink","drawMouth"].includes(key)?input.checked:+input.value);wrap.append(input);box.append(wrap);
     }
-    field("Character action","action",["script",...rigActions16]);field("Role","role",["lead","partner"]);field("Horizontal position %","x");field("Floor position %","floor");field("Character height %","height");field("Travel % (0 auto)","travel");field("Mirror","flip");field("Animate mouth","mouth");field("Blink (adjust eye markers)","blink");field("Eyes","expression",["neutral","focused","surprised","acting"]);
+    field("Character action","action",["script",...rigActions16]);field("Role","role",["lead","partner"]);field("Horizontal position %","x");field("Floor position %","floor");field("Character height %","height");field("Travel % (0 auto)","travel");field("Mirror","flip");field("Animate mouth","mouth");field("Draw mouth on blank face","drawMouth");field("Blink (adjust eye markers)","blink");field("Eyes","expression",["neutral","focused","surprised","acting"]);
+    const track=document.createElement("button");
+    track.textContent=r.capture?"Remove tracked arms":"Import COCO-17 arm motion";
+    track.onclick=()=>{
+      if(r.capture){edit("capture",null);return;}
+      const file=document.createElement("input");file.type="file";file.accept=".json";
+      const original=scenes[index];
+      file.onchange=()=>work(async()=>{
+        const src=file.files[0];if(!src)return;
+        if(src.size>2000000)throw Error("Pose file exceeds 2 MB.");
+        const frames=JSON.parse(await src.text()).frames;
+        if(!Array.isArray(frames)||frames.length>900)throw Error("Expected up to 900 COCO frames.");
+        const rows=frames.map(row=>row.slice(5,11).map(pt=>pt.slice(0,2)));
+        if(!validTrack20(rows))throw Error("Provide at least two frames with visible shoulders, elbows and wrists.");
+        if(scenes[index]!==original||imageState15().rigs[i]!==r)throw Error("Shot changed. Reopen the motion file.");
+        edit("capture",rows);
+      });
+      file.click();
+    };box.append(track);
     const all=document.createElement("button");all.textContent="Reuse in every image shot";all.onclick=()=>{
       checkpoint();for(const s of scenes){if(!s.imageScene)continue;const existing=s.imageScene.rigs||[];s.imageScene.rigs=[...existing.filter(x=>x.role!==r.role),structuredClone(r)].slice(0,4);}
       reset(index);scheduleDraft();message("Character reused across all image shots.");
@@ -329,7 +361,7 @@ function setupRig16(){
     const d=structuredClone(imageState15());
     if(!stage17(d,cv.height>cv.width?405:1280,720))return message("Add both roles and a lead strike. Check floor heights and scale if they miss.");
     updateImage15(data=>data.rigs=d.rigs,true);
-    message("Partner positioned for the first strike. Preview each hit.");
+    message("Partner aligned for the sequence. Preview each hit.");
   };
   by("rigExample16").onclick=()=>{by("idea").value="Background: 1\nDuration: 4\nAction: Max runs then jumps\nCamera: tracking\nNarration: Max spots danger ahead.\nSound: footsteps\n\nBackground: 1\nDuration: 4\nAction: Max flying kick\nPartner action: Villain blocks\nCamera: impact\nDialogue: Max: Not today!\nSound: impact and sparks";};
   const joint=by("rigJoint16");for(const k of Object.keys(rigPoints16))joint.add(new Option(k,k));joint.onchange=paintRigDraft16;

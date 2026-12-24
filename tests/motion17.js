@@ -32,6 +32,19 @@ for(const a of rigActions16){
     if(a!=="jump"&&a!=="flying kick"&&a!=="fight")assert.ok(Math.abs(Math.max(...feet)-(q.sy-82*q.sc))<1,a+" at "+i+" "+feet);
   }
 }
+d.duration=10;
+for(const action of ["jump","flying kick"]){
+  d.action16=action;
+  const airborne=Array.from({length:300},(_,i)=>actor17(lead,d,i/300,i/30,1280,720).pose.lift>0).filter(Boolean);
+  assert.ok(airborne.length>=15&&airborne.length<=20);
+}
+const row=[[0,0],[2,0],[0,1],[2,1],[0,2],[2,2]];
+assert.ok(validTrack20([row,row]));
+assert.ok(!validTrack20([row,[]]));
+const tracked=cleanRig16({...lead,capture:[row,row],action:"talk"});
+const q=actor17(tracked,d,.5,5,1280,720);
+assert.ok(Math.abs(q.point("foreR","wristR")[0]-q.point("armR","shoulderR")[0])<.01);
+d.duration=4;
 d.action16="jump then kick";
 const solo=contacts17(d,1280,720);
 assert.equal(solo[0].u,.75);

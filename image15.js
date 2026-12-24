@@ -421,6 +421,9 @@ function setupImage15(){
     by("imagePrompt15").value=[
       "Preserve the reference illustration, costumes, facial features and background. Smooth 2D cartoon motion.",
       ...d.rigs.map(r=>r.name+": "+(r.action==="script"?(r.role==="partner"?d.partner16:d.action16):r.action)),
+      ...d.rigs.flatMap(r=>beats17(r,d).filter(b=>["kick","flying kick","punch"].includes(b.action)).map(b=>
+        "At "+((b.start+b.length/2)*Math.min(5,d.duration)).toFixed(2)+" seconds "+r.name+" makes contact. Shift weight first, strike quickly, react only on contact, then recover balance.")),
+      "Keep planted feet fixed. Use short ballistic jumps, bent knees on landing and relaxed breathing.",
       "Camera: "+d.camera+". Maintain consistent lighting and anatomy. No captions."
     ].join(" ");
   };
@@ -444,7 +447,7 @@ function setupImage15(){
         image=cv.toDataURL("image/jpeg",.95);
       }finally{c.restore();paint(frame);}
     }
-    const response=await api("image-motion",{image,workflow,prompt,builtin,portrait:cv.height>cv.width,wan:by("wan18").checked,hd:by("hd17").checked});
+    const response=await api("image-motion",{image,workflow,prompt,builtin,duration:source.imageScene.duration,portrait:cv.height>cv.width,wan:by("wan18").checked,hd:by("hd17").checked});
     for(let i=0;i<300;i++){
       await new Promise(resolve=>setTimeout(resolve,2000));
       const job=await api("image-motion-status",{id:response.id});

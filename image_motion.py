@@ -23,9 +23,9 @@ _lock = threading.Lock()
 _jobs = {}
 
 
-def extract(raw, hd=False):
+def extract(raw, hd=False, native_wan=False):
     """Decode at most eight seconds, without audio or external protocols."""
-    fps = 30 if hd else FPS
+    fps = 16 if native_wan else (30 if hd else FPS)
     width, height = (1920,1080) if hd else (960,960)
     if not 0 < len(raw) <= MAX_VIDEO:
         raise ValueError("Choose a motion clip up to 32 MB.")
@@ -89,7 +89,7 @@ def _replace(value, image_name, prompt):
 
 
 def _validate(data):
-    workflow = wan19(data.get("portrait") is True) if data.get("builtin") is True else data.get("workflow")
+    workflow = wan19(data.get("portrait") is True, data.get("duration", 5)) if data.get("builtin") is True else data.get("workflow")
     prompt = data.get("prompt")
     image = data.get("image")
     if not isinstance(workflow, dict) or not workflow or len(workflow) > 300 or len(json.dumps(workflow)) > 500_000:
@@ -136,7 +136,7 @@ def _set(job, **result):
         _jobs[job] = result
 
 
-def _generate(job, validated, hd=False):
+def _generate(job, validated, hd=False, native_wan=False):
     workflow, text, raw, ext = validated
     try:
         name = _upload(raw, ext)
@@ -165,7 +165,7 @@ def _generate(job, validated, hd=False):
                                 query = parse.urlencode(dict(filename=filename,
                                     subfolder=item.get("subfolder",""), type=item.get("type","output")))
                                 _set(job, state="extracting frames")
-                                result = extract(_request("/view?" + query, max_bytes=MAX_VIDEO), hd)
+                                result = extract(_request("/view?" + query, max_bytes=MAX_VIDEO), hd, native_wan)
                                 _set(job, state="done", **result)
                                 return
                 if status.get("completed"):
@@ -186,7 +186,7 @@ def start(data):
         _jobs.clear()
         job = uuid.uuid4().hex
         _jobs[job] = dict(state="uploading image")
-    threading.Thread(target=_generate, args=(job, validated, data.get("hd") is True), daemon=True).start()
+    threading.Thread(target=_generate, args=(job, validated, data.get("hd") is True, data.get("builtin") is True), daemon=True).start()
     return dict(id=job)
 
 
@@ -222,7 +222,7 @@ def bind_wan(workflow):
     return graph
 
 
-def wan19(portrait=False):
+def wan19(portrait=False, duration=5):
     """ComfyUI core nodes for the split Wan 2.1 14B I2V 480p checkpoint."""
     graph = {}
     def node(kind, **inputs):
@@ -231,6 +231,10 @@ def wan19(portrait=False):
         return [key,0]
 
     image = node("LoadImage", image="__STUDIO_IMAGE__")
+    if type(duration) not in (float, int) or not 1 <= duration <= 120:
+        raise ValueError("Invalid shot duration.")
+    # Wan temporal compression requires 4n+1 frames. Bound VRAM to the V19 preset.
+    length = 4 * round(min(duration, 5) * 4) + 1
     model = node("UNETLoader", unet_name="wan2.1_i2v_480p_14B_fp16.safetensors", weight_dtype="default")
     model = node("ModelSamplingSD3", model=model, shift=8.0)
     clip = node("CLIPLoader", clip_name="umt5_xxl_fp8_e4m3fn_scaled.safetensors", type="wan", device="default")
@@ -241,7 +245,7 @@ def wan19(portrait=False):
     encoded = node("CLIPVisionEncode", clip_vision=vision, image=image, crop="center")
     width,height = (480,832) if portrait else (832,480)
     cond = node("WanImageToVideo", positive=positive, negative=negative, vae=vae,
-                width=width, height=height, length=81, batch_size=1,
+                width=width, height=height, length=length, batch_size=1,
                 start_image=image, clip_vision_output=encoded)
     latent = node("KSampler", model=model, seed=1901, steps=30, cfg=6.0,
                   sampler_name="uni_pc", scheduler="simple", denoise=1.0,
