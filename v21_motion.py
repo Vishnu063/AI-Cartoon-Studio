@@ -17,7 +17,7 @@ def actions(prompt):
     if re.search(r"\b(?:not|never|avoid|without|don.t)\b",prompt.lower()): raise ValueError('Use positive action instructions.')
     if tokens.count('kick')>1 or ('kick' in tokens and any(v in ('walk','run','jump') for v in tokens[tokens.index('kick')+1:])): raise ValueError('This two-character benchmark supports one kick after locomotion.')
     return tokens
-DURATION={'walk':3.2,'run':2.4,'jump':1.4,'kick':1.7,'recover':.9,'wait':1.,'stop':.6}
+DURATION={'walk':2.4,'run':1.5,'jump':.9,'kick':1.1,'recover':.9,'wait':1.,'stop':.6}
 RIGS={'max':(1.,1.,(0.95,.56,.09)),'nova':(.88,1.16,(.13,.63,.68))}
 
 def leg(h,a,L,forward):
@@ -29,7 +29,10 @@ class Motion:
     def __init__(self,prompt,rig='max'):
         self.scale,self.width,self.color=RIGS[rig]; self.clips=[]; t=0.; x=-2.6*self.scale
         for name in actions(prompt):
-            duration=DURATION[name]; distance={'walk':1.65,'run':2.1}.get(name,0)*self.scale
+            duration=DURATION[name]
+            match=re.search(r'\b'+name+r'\s+(slowly|quickly|fast)\b',prompt.lower())
+            if match: duration*=1.4 if match.group(1)=='slowly' else .75
+            distance={'walk':1.65,'run':2.1}.get(name,0)*self.scale
             self.clips.append((name,t,duration,x,distance)); t+=duration; x+=distance
         self.duration=t; self.end=x
     def pose(self,t):
@@ -51,13 +54,13 @@ class Motion:
             # Final step closes the stance; both feet finish at the root.
             if i==count-1: feet[1-i%2][0]=x+dist
             root[2]=(.018 if name=='walk' else .045)*s*math.sin(math.pi*q)**2
-            swing=math.sin(math.pi*phase)*math.sin(math.pi*u)**.3; lean=.025 if name=='walk' else .09
+            swing=math.sin(math.pi*phase)*math.sin(math.pi*u)**.3; lean=(.025 if name=='walk' else .09)*smooth(u/.12)*smooth((1-u)/.12)
         elif name=='jump':
             lift=.50*s*4*u*(1-u); root[2]=lift
             for a in feet:a[2]+=lift
         elif name=='kick':
             # Chamber, extend, hold contact, retract, and set foot down.
-            keys=[(0.,0.,.105),( .30,.24,.67),(.50,.86,.80),(.56,.86,.80),(.78,.24,.67),(1.,0.,.105)]
+            keys=[(0.,0.,.105),( .30,.24,.67),(.43,.86,.80),(.49,.86,.80),(.78,.24,.67),(1.,0.,.105)]
             for (a,ax,az),(b,bx,bz) in zip(keys,keys[1:]):
                 if u<=b:
                     q=(u-a)/(b-a); feet[1][0]+=s*mix(ax,bx,q);feet[1][2]=s*mix(az,bz,q);break
@@ -127,7 +130,7 @@ def render(m,output,width=640,height=360,fps=24):
         for i in range(math.ceil(m.duration*fps)):
             t=i/fps;p=m.pose(t);hero.draw(p);q=op.pose(0);recoil=0.
             if kickclip:
-                v=(t-kickclip[1])/kickclip[2];recoil=.19*smooth((v-.50)/.15)*(1-smooth((v-.72)/.28))
+                v=(t-kickclip[1])/kickclip[2];recoil=.19*smooth((v-.43)/.15)*(1-smooth((v-.72)/.28))
             offset=V(target-q['root'][0],0,0)
             for key in ('root','hip','chest','head'):q[key]=q[key]+offset+(V(recoil,0,0) if key in ('chest','head') else V(0,0,0))
             for key in ('legs','arms'):q[key]=[tuple(V(2*op.pose(0)['root'][0]-a[0],a[1],a[2])+offset for a in chain) for chain in q[key]]
