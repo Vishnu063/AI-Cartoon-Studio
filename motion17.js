@@ -78,12 +78,12 @@ function actor17(r,d,u,t,w,h,contact=null){
     Object.assign(pose,{thighL:23*pose.lift/.26,thighR:-32*pose.lift/.26,shinL:-26*pose.lift/.26,shinR:48*pose.lift/.26});
   }
   if(a==="kick"||a==="punch"){
-    const hit=smooth17((v-.28)/.22)*(1-smooth17((v-.55)/.34));
-    const wind=Math.sin(Math.PI*clamp17((v-.14)/.36))**2;
+    const hit=smooth17((v-.36)/.14)*(1-smooth17((v-.57)/.32));
+    const wind=smooth17((v-.10)/.20)*(1-smooth17((v-.34)/.16));
     shift=(a==="kick"?-.034:.042)*hit-.019*wind;
     crouch=(a==="kick"?.006:.025)*wind*(1-hit);
     pose.lift=0;pose.lean=(a==="kick"?11:-9)*hit;
-    if(a==="kick")Object.assign(pose,{thighR:-103*hit-38*wind,shinR:44*wind,footR:23*hit});
+    if(a==="kick")Object.assign(pose,{thighR:-103*hit-38*wind,shinR:54*wind-8*hit,footR:23*hit,armL:24*hit,foreL:-36*hit,armR:-22*hit});
     else Object.assign(pose,{armR:-61*hit,foreR:6*hit-51*wind});
   }
   if(a==="flying kick"){
@@ -95,7 +95,7 @@ function actor17(r,d,u,t,w,h,contact=null){
     pose.lean=-8*load-11*land;
     pose.lift=.19*4*arc*(1-arc);
     const tuck=pose.lift/.19;
-    Object.assign(pose,{lean:pose.lean+12*tuck,thighR:-45*tuck-60*reach,shinR:62*(tuck-reach),
+    Object.assign(pose,{lean:pose.lean+12*tuck,thighR:-45*tuck-60*reach,shinR:62*(tuck-reach)-8*reach,
       thighL:-27*tuck,shinL:100*tuck,footR:24*reach,armL:46*tuck,armR:-54*tuck,head:-10*tuck});
   }
   if(a==="block"){
@@ -146,7 +146,9 @@ function contacts17(d,w,h){
     for(const b of beats17(r,d)){
       if(!["kick","punch","flying kick"].includes(b.action))continue;
       strikes=true;
-      const u=b.start+b.length*.5,t=u*d.duration;
+      const offsets=other?[0,-.025,.025,-.05,.05,-.075,.075,-.10,.10,-.15,.15]:[0];
+      for(const offset of offsets){
+      const u=b.start+b.length*(.5+offset),t=u*d.duration;
       const actor=actor17(r,d,u,t,w,h);if(!actor)continue;
       const [x,y]=b.action.endsWith("kick")?actor.point("footR","toeR"):actor.point("handR","handR");
       let blocked=false;
@@ -164,6 +166,8 @@ function contacts17(d,w,h){
         if(!lines.some(([bone,i,j])=>pointSegment16(x,y,target.point(bone,i),target.point(bone,j))<=radius**2))continue;
       }
       hits.push({u,x,y,blocked,target:other,dir:actor.dir});
+      break;
+      }
     }
   }
   return strikes?hits.sort((a,b)=>a.u-b.u):null;
@@ -192,7 +196,7 @@ function stage17(d,w,h){
     other.x=base+direction*gap*h*other.height/w;
     if(other.x<0||other.x>100)continue;
     const landed=contacts17(d,w,h).filter(q=>q.target===other&&q.dir===direction);
-    if(!landed.some(q=>q.u===hit.u))continue;
+    if(!landed.some(q=>Math.abs(q.u-hit.u)<=.15*beats17(lead,d).find(b=>hit.u>=b.start&&hit.u<b.start+b.length)?.length))continue;
     if(landed.length>best){best=landed.length;position=other.x;}
     if(best===strikes.length)break;
   }
