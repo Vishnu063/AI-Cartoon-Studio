@@ -9,6 +9,11 @@ Z=V(0,0,1)
 def smooth(u):
     u=float(np.clip(u,0,1)); return u*u*(3-2*u)
 def mix(a,b,u): return a+(b-a)*smooth(u)
+def travel(u, ramp=.14):
+    # Integral of a trapezoidal speed curve: zero speed at both ends.
+    if u<ramp:return u*u/(2*ramp*(1-ramp))
+    if u>1-ramp:return 1-(1-u)**2/(2*ramp*(1-ramp))
+    return (u-ramp/2)/(1-ramp)
 def norm(a): return a/max(np.linalg.norm(a),1e-9)
 def actions(prompt):
     tokens=re.findall(r'\b(walk|run|kick|jump|recover|stop|wait)\b',prompt.lower())
@@ -28,10 +33,11 @@ def leg(h,a,L,forward):
 class Motion:
     def __init__(self,prompt,rig='max'):
         self.scale,self.width,self.color=RIGS[rig]; self.clips=[]; t=0.; x=-2.6*self.scale
-        for name in actions(prompt):
+        names=actions(prompt)
+        matches=list(re.finditer(r'\b(walk|run|kick|jump|recover|stop|wait)\b(?:\s+(slowly|quickly|fast)\b)?',prompt.lower()))
+        for name,match in zip(names,matches):
             duration=DURATION[name]
-            match=re.search(r'\b'+name+r'\s+(slowly|quickly|fast)\b',prompt.lower())
-            if match: duration*=1.4 if match.group(1)=='slowly' else .75
+            if match.group(2): duration*=1.4 if match.group(2)=='slowly' else .75
             distance={'walk':1.65,'run':2.1}.get(name,0)*self.scale
             self.clips.append((name,t,duration,x,distance)); t+=duration; x+=distance
         self.duration=t; self.end=x
@@ -42,29 +48,37 @@ class Motion:
         u=float(np.clip((t-start)/duration,0,1)); f=V(1,0,0); side=V(0,1,0)
         root=V(x+dist*u,0,0); feet=[V(x,-.135*s*w,.105*s),V(x,.135*s*w,.105*s)]; swing=0.; lean=0.; lift=0.; shift=0.; kick=0.
         if name in ('walk','run'):
-            count=6 if name=='walk' else 8; step=dist/count; phase=u*count; i=min(count-1,int(phase)); q=phase-i
+            count=4 if name=='walk' else 6; step=dist/count; progress=travel(u); phase=progress*count; i=min(count-1,int(phase)); q=phase-i
+            root[0]=x+dist*progress
             for k in range(2):
                 # A foot's last landing is retained exactly until its next swing.
                 last=i-1 if (i-1)%2==k else i-2
-                prev=x if last<0 else x+min(count,last+2)*step
+                prev=x if last<0 else x+(count if last>=count-2 else last+1.5)*step
                 if i%2==k:
-                    target=x+min(count,i+2)*step
+                    target=x+(count if i>=count-2 else i+1.5)*step
                     feet[k][0]=mix(prev,target,q); feet[k][2]+=(.13 if name=='walk' else .20)*s*math.sin(math.pi*q)**2
                 else: feet[k][0]=prev
-            # Final step closes the stance; both feet finish at the root.
-            if i==count-1: feet[1-i%2][0]=x+dist
-            root[2]=(.018 if name=='walk' else .045)*s*math.sin(math.pi*q)**2
-            swing=math.sin(math.pi*phase)*math.sin(math.pi*u)**.3; lean=(.025 if name=='walk' else .09)*smooth(u/.12)*smooth((1-u)/.12)
+            envelope=smooth(u/.12)*smooth((1-u)/.12)
+            # Counter-swing and subtle side-to-side weight transfer.
+            swing=-math.cos(math.pi*phase)*envelope
+            shift=(.045 if name=='walk' else .025)*s*math.sin(math.pi*phase)*envelope
+            root[2]=(.025 if name=='walk' else .055)*s*math.sin(math.pi*q)**2
+            lean=(.045 if name=='walk' else .13)*envelope
+            if name=='run':
+                flight=.045*s*max(0,1-abs(q-.88)/.12)**2*envelope
+                for a in feet:a[2]+=flight
+                root[2]+=flight
         elif name=='jump':
-            lift=.50*s*4*u*(1-u); root[2]=lift
+            air=float(np.clip((u-.18)/.62,0,1));lift=.48*s*4*air*(1-air);root[2]=lift
             for a in feet:a[2]+=lift
+            root[2]-=.13*s*(math.sin(math.pi*min(1,u/.18))**2 if u<.18 else math.sin(math.pi*min(1,(u-.80)/.20))**2 if u>.80 else 0.)
         elif name=='kick':
             # Chamber, extend, hold contact, retract, and set foot down.
-            keys=[(0.,0.,.105),( .30,.24,.67),(.43,.86,.80),(.49,.86,.80),(.78,.24,.67),(1.,0.,.105)]
+            keys=[(0.,0.,.105),( .30,.24,.73),(.43,.86,1.19),(.49,.86,1.19),(.78,.24,.73),(1.,0.,.105)]
             for (a,ax,az),(b,bx,bz) in zip(keys,keys[1:]):
                 if u<=b:
                     q=(u-a)/(b-a); feet[1][0]+=s*mix(ax,bx,q);feet[1][2]=s*mix(az,bz,q);break
-            kick=smooth(u/.30)*(1-smooth((u-.78)/.22)); shift=-.075*s*kick; lean=-.14*kick
+            kick=smooth(u/.30)*(1-smooth((u-.78)/.22)); shift=-.12*s*w*kick; lean=-.14*kick
         hip=root+V(-.035*s*kick,shift,1.045*s-.06*s*kick)
         # Limit pelvis height by reachable ankle targets instead of crouching at rest.
         for a,sg in zip(feet,(-1,1)):
@@ -73,7 +87,10 @@ class Motion:
         legs=[];arms=[]
         for k,sg in enumerate((-1,1)):
             h=hip+side*sg*.125*s*w; a=feet[k]; knee=leg(h,a,.48*s,f); legs.append((h,knee,a))
-            sh=chest+side*sg*.23*s*w; e=sh+V((.11*sg*swing-.09*kick)*s,sg*.025*s,-.22*s); hand=e+V((.12*sg*swing+.08-.12*kick)*s,0,-.21*s);arms.append((sh,e,hand))
+            sh=chest+side*sg*.23*s*w
+            angle=.55*sg*swing-.32*kick; fore=angle+.30+.28*kick
+            e=sh+V(math.sin(angle)*.25*s,sg*.025*s,-math.cos(angle)*.25*s)
+            hand=e+V(math.sin(fore)*.23*s,0,-math.cos(fore)*.23*s);arms.append((sh,e,hand))
         return dict(root=root,hip=hip,chest=chest,head=head,legs=legs,arms=arms,name=name,kick=kick,u=u)
     def validate(self,fps=60):
         for t in np.linspace(0,self.duration,int(self.duration*fps)+1):
@@ -123,7 +140,12 @@ def render(m,output,width=640,height=360,fps=24):
                 h,k,a=p['arms'][i];u,l,j,hand=self.arms[i];seg(u,h,k,.093*s);seg(l,k,a,.085*s);seto(j,k,(.09*s,)*3);seto(hand,a,(.085*s,)*3)
     hero=Character(m.scale,m.width,m.color);other=Character(1.,1.,(.36,.21,.43));op=Motion('wait','max');cam=r.GetActiveCamera();cam.SetViewUp(0,0,1);cam.SetViewAngle(32)
     grab=vtk.vtkWindowToImageFilter();grab.SetInput(win);grab.ReadFrontBufferOff();grab.SetInputBufferTypeToRGB()
-    kickclip=next((c for c in m.clips if c[0]=='kick'),None);target=(kickclip[3] if kickclip else m.end)+1.28*m.scale
+    kickclip=next((c for c in m.clips if c[0]=='kick'),None)
+    # Match the shoe tip to the near side of the opponent's torso at peak extension.
+    z=1.178*m.scale; torso_z=(op.pose(0)['hip'][2]+op.pose(0)['chest'][2])/2
+    front=.22*math.sqrt(max(0,1-((z-torso_z)/.32)**2))
+    target=(kickclip[3]+1.135*m.scale+front if kickclip else m.end+1.4*m.scale)
+    target_y=.135*m.scale*m.width if kickclip else 0.
     cmd=['ffmpeg','-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{width}x{height}','-r',str(fps),'-i','-','-c:v','libx264','-threads','2','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-movflags','+faststart',output]
     proc=subprocess.Popen(cmd,stdin=subprocess.PIPE)
     try:
@@ -131,10 +153,16 @@ def render(m,output,width=640,height=360,fps=24):
             t=i/fps;p=m.pose(t);hero.draw(p);q=op.pose(0);recoil=0.
             if kickclip:
                 v=(t-kickclip[1])/kickclip[2];recoil=.19*smooth((v-.43)/.15)*(1-smooth((v-.72)/.28))
-            offset=V(target-q['root'][0],0,0)
-            for key in ('root','hip','chest','head'):q[key]=q[key]+offset+(V(recoil,0,0) if key in ('chest','head') else V(0,0,0))
-            for key in ('legs','arms'):q[key]=[tuple(V(2*op.pose(0)['root'][0]-a[0],a[1],a[2])+offset for a in chain) for chain in q[key]]
-            other.draw(q,-1);center=(m.clips[0][3]+target)/2;cam.SetPosition(center+.7,-6.4,2.4);cam.SetFocalPoint(center,0,1.0);r.ResetCameraClippingRange();win.Render();grab.Modified();grab.Update();frame=vtk_to_numpy(grab.GetOutput().GetPointData().GetScalars()).reshape(height,width,3)[::-1];proc.stdin.write(frame.tobytes())
+            origin=q['root'].copy(); offset=V(target-origin[0],target_y,0)
+            for key in ('root','hip','chest','head'):q[key]=q[key]+offset
+            for key in ('legs','arms'):q[key]=[tuple(V(2*origin[0]-a[0],a[1],a[2])+offset for a in chain) for chain in q[key]]
+            # Rotate torso and attached arms together about the hips.
+            angle=recoil*1.3; pivot=q['hip']; co,si=math.cos(angle),math.sin(angle)
+            def tilt(a):
+                d=a-pivot;return pivot+V(co*d[0]+si*d[2],d[1],-si*d[0]+co*d[2])
+            for key in ('chest','head'):q[key]=tilt(q[key])
+            q['arms']=[tuple(tilt(a) for a in chain) for chain in q['arms']]
+            other.draw(q,-1);center=(m.clips[0][3]+target)/2;cam.SetPosition(center+.7,-max(6.4,(target-m.clips[0][3])*1.5),2.4);cam.SetFocalPoint(center,0,1.0);r.ResetCameraClippingRange();win.Render();grab.Modified();grab.Update();frame=vtk_to_numpy(grab.GetOutput().GetPointData().GetScalars()).reshape(height,width,3)[::-1];proc.stdin.write(frame.tobytes())
         proc.stdin.close()
         if proc.wait():raise RuntimeError('ffmpeg failed')
     finally:
@@ -145,7 +173,7 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--prompt',default='walk, kick, recover');p.add_argument('--rig',choices=RIGS,default='max');p.add_argument('--output',default='v21_motion.mp4');p.add_argument('--width',type=int,default=640);p.add_argument('--height',type=int,default=360);p.add_argument('--fps',type=int,default=24);p.add_argument('--test',action='store_true');a=p.parse_args()
     if a.test:
         for rig in RIGS:
-            for prompt in ('walk, kick, recover','run, jump, wait','kick, stop','walk, walk'):
+            for prompt in ('walk, kick, recover','run, jump, wait','kick, stop','walk, walk','walk slowly, walk quickly, kick fast'):
                 Motion(prompt,rig).validate()
         print('IK length and floor tests passed for both rigs and four prompts');return
     if not 1<=a.fps<=60 or not 64<=a.width<=1920 or not 64<=a.height<=1080 or a.width%2 or a.height%2:p.error('Invalid render dimensions or fps')
