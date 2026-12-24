@@ -25,7 +25,8 @@ function cleanRig16(r={}){
   return {asset:typeof r.asset==="string"?r.asset:"",name:String(r.name||"Character").slice(0,60),points,
     action:pick15(r.action,["script",...rigActions16],"script"),x:limit15(r.x,-50,150,50),
     floor:limit15(r.floor,0,150,91),height:limit15(r.height,10,150,67),
-    travel:limit15(r.travel,-100,100,0),flip:!!r.flip,expression:pick15(r.expression,["neutral","focused","surprised"],"neutral"),blink:!!r.blink,mouth:!!r.mouth,role:r.role==="partner"?"partner":"lead"};
+    profile:typeof r.profile==="string"?r.profile:"",profilePoints:r.profile&&r.profilePoints?cleanRig16({points:r.profilePoints}).points:null,
+    travel:limit15(r.travel,-100,100,0),flip:!!r.flip,expression:pick15(r.expression,["neutral","focused","surprised","acting"],"neutral"),blink:!!r.blink,mouth:!!r.mouth,role:r.role==="partner"?"partner":"lead"};
 }
 function parseRigAction16(s){
   const p=String(s||"").toLowerCase();
@@ -47,6 +48,7 @@ function rigCommands16(value){
 }
 function rigCamera16(value){
   const p=String(value||"").toLowerCase();
+  if(/duel|fight cam/.test(p))return ["duel",100];
   if(/shake|handheld/.test(p))return ["handheld",100];
   if(/impact|crash zoom/.test(p))return ["impact",100];
   if(/pan left|track left/.test(p))return ["pan left",100];
@@ -235,17 +237,20 @@ function drawRig16(ctx,rig,s,w,h,z,dx,dy,t,u,viseme,hit){
   ctx.save();ctx.fillStyle="rgba(8,12,24,.27)";ctx.beginPath();
   ctx.ellipse(sx,sy,parts.w*sc*.37*(1-pose.lift),h*.012,0,0,Math.PI*2);ctx.fill();
   ctx.translate(sx,sy);ctx.scale(dir*sc,sc);ctx.translate(-p.root[0],-parts.h);
+  const acting=rig.expression==="acting";
+  const action=state17(rig,s.imageScene,u).b.action;
+  const eyes=acting?(pose.flinch?"surprised":["block","kick","flying kick","punch"].includes(action)?"focused":"neutral"):rig.expression;
   for(const name of rigDrawOrder16){
     const sprite=parts.images[name];if(!sprite)continue;
     const m=matrices[name];
     ctx.save();ctx.transform(m.a,m.b,m.c,m.d,m.e,m.f);ctx.drawImage(sprite.canvas,sprite.x,sprite.y);
     if(name==="head"&&(rig.blink||rig.expression!=="neutral")){
-      const blink=rig.blink?1-smooth17(Math.abs((t+(rig.role==="partner"?.6:0))%3.17-1.4)/.106):0;
-      if(blink||rig.expression!=="neutral")for(const [x,y] of [p.eyeL,p.eyeR]){
+      const blink=(rig.blink||acting)?1-smooth17(Math.abs((t+(rig.role==="partner"?.6:0))%3.17-1.4)/.106):0;
+      if(blink||eyes!=="neutral")for(const [x,y] of [p.eyeL,p.eyeR]){
         const rx=parts.w*.128,ry=parts.h*.065;
         ctx.save();ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.clip();
         ctx.drawImage(sprite.canvas,x-sprite.x-rx,y-sprite.y-ry,rx*2,1,x-rx,y-ry,2*rx,2*ry);
-        ctx.translate(x,y);ctx.scale(1,(1-.96*blink)*(rig.expression==="focused"?.63:rig.expression==="surprised"?1.18:1));
+        ctx.translate(x,y);ctx.scale(1,(1-.96*blink)*(eyes==="focused"?.63:eyes==="surprised"?1.18:1));
         ctx.drawImage(sprite.canvas,x-sprite.x-rx,y-sprite.y-ry,rx*2,ry*2,-rx,-ry,rx*2,ry*2);ctx.restore();
       }
     }
@@ -290,11 +295,20 @@ function refreshRigs16(data){
       else{input.type="number";input.value=r[key];}
       input.onchange=()=>edit(key,values?input.value:["flip","mouth","blink"].includes(key)?input.checked:+input.value);wrap.append(input);box.append(wrap);
     }
-    field("Character action","action",["script",...rigActions16]);field("Role","role",["lead","partner"]);field("Horizontal position %","x");field("Floor position %","floor");field("Character height %","height");field("Travel % (0 auto)","travel");field("Mirror","flip");field("Animate mouth","mouth");field("Blink (adjust eye markers)","blink");field("Eyes","expression",["neutral","focused","surprised"]);
+    field("Character action","action",["script",...rigActions16]);field("Role","role",["lead","partner"]);field("Horizontal position %","x");field("Floor position %","floor");field("Character height %","height");field("Travel % (0 auto)","travel");field("Mirror","flip");field("Animate mouth","mouth");field("Blink (adjust eye markers)","blink");field("Eyes","expression",["neutral","focused","surprised","acting"]);
     const all=document.createElement("button");all.textContent="Reuse in every image shot";all.onclick=()=>{
       checkpoint();for(const s of scenes){if(!s.imageScene)continue;const existing=s.imageScene.rigs||[];s.imageScene.rigs=[...existing.filter(x=>x.role!==r.role),structuredClone(r)].slice(0,4);}
       reset(index);scheduleDraft();message("Character reused across all image shots.");
     };box.append(all);
+    const side=document.createElement("button");side.textContent=r.profile?"Remove action profile":"Attach uploaded right-facing view";
+    side.onclick=()=>work(async()=>{
+      if(r.profile){updateImage15(d=>Object.assign(d.rigs[i],{profile:"",profilePoints:null}),true);return;}
+      const draft=rigDraft16;
+      if(!draft||draft.outline||draft.editing!==null)throw Error("Upload a right-facing full-body pose and adjust its joint markers first.");
+      const item=await decodeAsset15({id:id15(),name:r.name+" profile",src:draft.canvas.toDataURL("image/webp",.98)});
+      storeAssets15([item]);updateImage15(d=>Object.assign(d.rigs[i],{profile:item.id,profilePoints:structuredClone(draft.points)}),true);
+      rigDraft16=null;paintRigDraft16();
+    });box.append(side);
     const swap=document.createElement("button");swap.textContent="Use uploaded pose in this shot";
     swap.onclick=()=>work(async()=>{
       const draft=rigDraft16;
@@ -375,7 +389,7 @@ function setupRig16(){
     const editing=rigDraft16.editing;
     const old=editing===null?{}:data.rigs[editing]||{};
     const r=cleanRig16({...old,asset,points:rigDraft16.points,name:by("rigName16").value,role:by("rigRole16").value,
-      ...(editing===null?{x:by("rigRole16").value==="partner"?72:45,mouth:true,flip:by("rigRole16").value==="partner"}: {})});
+      ...(editing===null?{x:by("rigRole16").value==="partner"?72:45,mouth:true,expression:"acting",flip:by("rigRole16").value==="partner"}: {})});
     if(editing!==null)data.rigs[editing]=r;else data.rigs.push(r);
     scene.imageScene=data;rigParts16(imageAssets15.get(asset),r);
     rigDraft16=null;paintRigDraft16();reset(index);scheduleDraft();message("Character rig created. Choose an action and Play.");

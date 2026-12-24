@@ -30,3 +30,17 @@ class Hybrid(unittest.TestCase):
     def test_missing_model(self):
         with self.assertRaisesRegex(ValueError,"STUDIO_SAM2_MODEL"):
             segment18.segment({})
+
+    def test_builtin_wan(self):
+        for tall in (False,True):
+            graph,*_ = image_motion._validate(dict(builtin=True,portrait=tall,prompt="kick",image="data:image/png;base64,YQ=="))
+            bound = image_motion._replace(graph,"max.png","kick")
+            nodes = {n["class_type"]:n["inputs"] for n in bound.values()}
+            self.assertEqual(nodes["LoadImage"]["image"],"max.png")
+            self.assertEqual(nodes["WanImageToVideo"]["width"],480 if tall else 832)
+            self.assertEqual(nodes["SaveVideo"]["format"],"mp4")
+            for key, node in bound.items():
+                for value in node["inputs"].values():
+                    if isinstance(value,list):
+                        self.assertIn(value[0],bound)
+                        self.assertLess(int(value[0]),int(key))

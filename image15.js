@@ -1,7 +1,7 @@
 // V15: raster scene compositor. Pure Canvas, no external model required.
 // Asset IDs are project-local; stills and motion strips are stored once.
 const imageAssets15 = new Map();
-const imageModes15 = ["still","follow","push","pull","pan left","pan right","handheld","impact"];
+const imageModes15 = ["still","duel","follow","push","pull","pan left","pan right","handheld","impact"];
 const layerMoves15 = ["keyframes","float","run","jump","strike","recoil","sway"];
 const imageEffects15 = ["none","sparks","embers","rain","dust"];
 const limit15 = (value, min, max, fallback) =>
@@ -110,6 +110,7 @@ function imageProblems15(s){
   if(data.requiresRig16 && !data.rigs?.some(r=>r.role==="lead"))messages.push("Build or reuse a lead character rig before export.");
   if(data.requiresRig16 && data.speaker16==="partner" && !data.rigs?.some(r=>r.role==="partner"))messages.push("Add a partner character rig for partner dialogue.");
   for(const r of data.rigs||[])if(!imageAssets15.has(r.asset))messages.push("Character "+r.name+" is missing.");
+  for(const r of data.rigs||[])if(r.profile&&!imageAssets15.has(r.profile))messages.push("Missing action profile for "+r.name);
   for(const [i,layer] of data.layers.entries())
     if(!layer.assets.length||layer.assets.some(id=>!imageAssets15.has(id)))messages.push("Layer "+(i+1)+" has missing artwork.");
   return messages;
@@ -195,6 +196,16 @@ function drawImageScene15(s,k,info){
   const hits=contacts17(data,w,h);
   const hit=hits?hits.filter(q=>q.u<=u).at(-1)||false:null;
   const camera=imageCamera15(data,u,t,hit);
+  if(data.camera==="duel"&&hits?.length){
+    const focus=hits.reduce((a,b)=>Math.abs(a.u-u)<Math.abs(b.u-u)?a:b);
+    const age=(u-focus.u)*data.duration;
+    const push=smooth17((age+.52)/.52)*(1-smooth17(age/.7));
+    const kick=age>=0?Math.exp(-age*13):0;
+    camera.z=1+.28*push;
+    const bound=(n)=>Math.max(-.13,Math.min(.13,n));
+    camera.dx=push*bound(.5-focus.x/w)+kick*.009*Math.sin(t*87);
+    camera.dy=push*bound(.5-focus.y/h)+kick*.007*Math.sin(t*62);
+  }
   const z=camera.z*(s.zoom||100)/100 + ((s.zoomEnd>=100?s.zoomEnd:s.zoom||100)-(s.zoom||100))*u/100;
   const dx=camera.dx*w+(s.offset||0)*(tall?.35:1),dy=camera.dy*h;
   c.save();c.setTransform(cv.width/w,0,0,cv.height/h,0,0);
@@ -221,6 +232,10 @@ function drawImageScene15(s,k,info){
     if(hit){
       const age=(u-hit.u)*data.duration;
       const x=w/2+(hit.x-w/2)*z+dx,y=h/2+(hit.y-h/2)*z+dy;
+      if(age>=0&&age<.22){
+        c.save();c.strokeStyle=hit.blocked?"#bdeaff":"#ffda7a";c.globalAlpha=.8*(1-age/.22);
+        c.lineWidth=4;c.beginPath();c.ellipse(x,y,6+age*160,9+age*345,-.24,0,Math.PI*2);c.stroke();c.restore();
+      }
       if(age<.18){
         const glow=c.createRadialGradient(x,y,0,x,y,80);
         glow.addColorStop(0,"#fffaca");glow.addColorStop(1,"#ff902000");
@@ -387,7 +402,7 @@ function setupImage15(){
     checkpoint();scenes[index+1].imageScene=structuredClone(imageState15());reset(index+1);
   };
   by("imagePrune15").onclick=()=>{
-    checkpoint();const used=new Set(scenes.flatMap(s=>s.imageScene?[s.imageScene.background,...s.imageScene.layers.flatMap(l=>l.assets),...(s.imageScene.rigs||[]).map(r=>r.asset)]:[]));
+    checkpoint();const used=new Set(scenes.flatMap(s=>s.imageScene?[s.imageScene.background,...s.imageScene.layers.flatMap(l=>l.assets),...(s.imageScene.rigs||[]).flatMap(r=>[r.asset,r.profile])]:[]));
     for(const id of imageAssets15.keys())if(!used.has(id))imageAssets15.delete(id);
     refreshImage15();message("Removed unused artwork from the library.");
   };
@@ -411,12 +426,13 @@ function setupImage15(){
   };
   by("imageAI15").onclick=()=>work(async()=>{
     const a=imageAssets15.get(imageState15().background),file=by("imageWorkflow15").files[0];
-    if(!a||!file)throw Error("Choose a source scene image and a ComfyUI API workflow JSON.");
-    if(file.size>500000)throw Error("Workflow JSON is too large.");
-    const workflow=JSON.parse(await file.text());
+    const builtin=by("builtin19").checked;
+    if(!a||(!builtin&&!file))throw Error("Choose a source scene image and a ComfyUI API workflow JSON.");
+    if(!builtin&&file.size>500000)throw Error("Workflow JSON is too large.");
+    const workflow=builtin?null:JSON.parse(await file.text());
     const prompt=by("imagePrompt15").value.trim();if(!prompt)throw Error("Describe the desired movement.");
     message("Submitting image-to-video workflow to ComfyUI on localhost:8188…");
-    const source=scenes[index],compose=by("compose18").checked;
+    const source=scenes[index],compose=builtin||by("compose18").checked;
     let image=a.frames[0];
     if(compose){
       const d=source.imageScene;
@@ -428,7 +444,7 @@ function setupImage15(){
         image=cv.toDataURL("image/jpeg",.95);
       }finally{c.restore();paint(frame);}
     }
-    const response=await api("image-motion",{image,workflow,prompt,wan:by("wan18").checked,hd:by("hd17").checked});
+    const response=await api("image-motion",{image,workflow,prompt,builtin,portrait:cv.height>cv.width,wan:by("wan18").checked,hd:by("hd17").checked});
     for(let i=0;i<300;i++){
       await new Promise(resolve=>setTimeout(resolve,2000));
       const job=await api("image-motion-status",{id:response.id});

@@ -89,7 +89,7 @@ def _replace(value, image_name, prompt):
 
 
 def _validate(data):
-    workflow = data.get("workflow")
+    workflow = wan19(data.get("portrait") is True) if data.get("builtin") is True else data.get("workflow")
     prompt = data.get("prompt")
     image = data.get("image")
     if not isinstance(workflow, dict) or not workflow or len(workflow) > 300 or len(json.dumps(workflow)) > 500_000:
@@ -219,4 +219,34 @@ def bind_wan(workflow):
         raise ValueError("Use separate positive and negative encoders.")
     upstream(wan.get("start_image"),"LoadImage")["image"]="__STUDIO_IMAGE__"
     upstream(wan.get("positive"),"CLIPTextEncode")["text"]="__STUDIO_PROMPT__"
+    return graph
+
+
+def wan19(portrait=False):
+    """ComfyUI core nodes for the split Wan 2.1 14B I2V 480p checkpoint."""
+    graph = {}
+    def node(kind, **inputs):
+        key = str(len(graph)+1)
+        graph[key] = {"class_type":kind, "inputs":inputs}
+        return [key,0]
+
+    image = node("LoadImage", image="__STUDIO_IMAGE__")
+    model = node("UNETLoader", unet_name="wan2.1_i2v_480p_14B_fp16.safetensors", weight_dtype="default")
+    model = node("ModelSamplingSD3", model=model, shift=8.0)
+    clip = node("CLIPLoader", clip_name="umt5_xxl_fp8_e4m3fn_scaled.safetensors", type="wan", device="default")
+    positive = node("CLIPTextEncode", clip=clip, text="__STUDIO_PROMPT__")
+    negative = node("CLIPTextEncode", clip=clip, text="flicker, duplicate characters, extra limbs, distorted faces, watermark, subtitles")
+    vae = node("VAELoader", vae_name="wan_2.1_vae.safetensors")
+    vision = node("CLIPVisionLoader", clip_name="clip_vision_h.safetensors")
+    encoded = node("CLIPVisionEncode", clip_vision=vision, image=image, crop="center")
+    width,height = (480,832) if portrait else (832,480)
+    cond = node("WanImageToVideo", positive=positive, negative=negative, vae=vae,
+                width=width, height=height, length=81, batch_size=1,
+                start_image=image, clip_vision_output=encoded)
+    latent = node("KSampler", model=model, seed=1901, steps=30, cfg=6.0,
+                  sampler_name="uni_pc", scheduler="simple", denoise=1.0,
+                  positive=cond, negative=[cond[0],1], latent_image=[cond[0],2])
+    frames = node("VAEDecode", samples=latent, vae=vae)
+    video = node("CreateVideo", images=frames, fps=16.0)
+    node("SaveVideo", video=video, filename_prefix="video/studio19", format="mp4", codec="h264")
     return graph

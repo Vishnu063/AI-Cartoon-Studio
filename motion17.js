@@ -35,11 +35,13 @@ function plant17(parts,matrices,side,dx,dy){
   matrices["foot"+side]=new DOMMatrix().translate(end[0]-A[0],end[1]-A[1]);
 }
 function actor17(r,d,u,t,w,h,contact=null){
-  const asset=imageAssets15.get(r.asset);if(!asset)return null;
-  const parts=rigParts16(asset,r),{b,x,v,stride}=state17(r,d,u),a=b.action;
+  const {b,x,v,stride}=state17(r,d,u),a=b.action;
+  const profile=r.profilePoints&&imageAssets15.get(r.profile)&&!["idle","wave","talk"].includes(a);
+  const asset=imageAssets15.get(profile?r.profile:r.asset);if(!asset)return null;
+  const parts=rigParts16(asset,profile?{...r,points:r.profilePoints}:r);
   const sc=h*r.height/100/parts.h,dir=r.flip?-1:1;
   const pose=poseRig16(a,t,v),matrices={};
-  let crouch=0,offset=0,swing=0;
+  let shift=0,crouch=0,offset=0,swing=0;
   if(moving17(b)){
     const run=a==="run",travel=stride*w/100/sc*dir;
     const cycles=Math.max(1,Math.ceil(Math.abs(travel)/parts.h/.28),Math.round(d.duration*b.length*(run?1.8:1.1)));
@@ -49,6 +51,8 @@ function actor17(r,d,u,t,w,h,contact=null){
     swing=wave*wave*(run?.078:.044)*parts.h;
     crouch=(.012+.008*Math.cos(phase*4*Math.PI))*gate;
     Object.assign(pose,{lift:0,lean:(run?-6:-2)*gate,armL:wave*30,armR:-wave*30,foreL:-gate*28,foreR:-gate*24,head:gate*3});
+    shift=.009*wave;
+    pose.head-=2*Math.sin(phase*4*Math.PI)*gate;
     pose.leftSwing=wave>0;
   }
   if(a==="jump"){
@@ -60,6 +64,8 @@ function actor17(r,d,u,t,w,h,contact=null){
   if(a==="kick"||a==="punch"){
     const hit=smooth17((v-.19)/.31)*(1-smooth17((v-.54)/.4));
     const wind=Math.sin(Math.PI*clamp17(v/.5));
+    shift=(a==="kick"?-.034:.042)*hit-.019*wind;
+    crouch=.025*wind*(1-hit);
     pose.lift=0;pose.lean=(a==="kick"?11:-9)*hit;
     if(a==="kick")Object.assign(pose,{thighR:-103*hit-38*wind,shinR:64*wind,footR:23*hit});
     else Object.assign(pose,{armR:-61*hit,foreR:6*hit-51*wind});
@@ -71,11 +77,23 @@ function actor17(r,d,u,t,w,h,contact=null){
     Object.assign(pose,{lean:12*tuck,thighR:-45*tuck-60*reach,shinR:62*(tuck-reach),
       thighL:-27*tuck,shinL:100*tuck,footR:24*reach,armL:46*tuck,armR:-54*tuck,head:-10*tuck});
   }
-  if(contact?.target===r&&a!=="block"){
+  if(a==="block"){
+    const guard=smooth17(v/.24)*(1-smooth17((v-.76)/.24));
+    Object.assign(pose,{armR:-36*guard,foreR:-105*guard,armL:-52*guard,foreL:-96*guard,
+      head:7*guard,lean:-6*guard});
+    shift=-.022*guard;crouch=.034*guard;
+  }
+  if(a==="recoil"&&d.rigs.some(o=>o.role!==r.role&&beats17(o,d).some(q=>["kick","punch","flying kick"].includes(q.action)))){
+    Object.assign(pose,{lean:0,head:0,armL:0,armR:0,lift:0});
+  }
+  if(contact?.target===r){
     const age=(u-contact.u)*d.duration;
     if(age>=0&&age<.36){
-      const reaction=Math.sin(Math.PI*age/.36);
-      pose.lean+=dir*contact.dir*14*reaction;pose.head+=dir*contact.dir*7*reaction;
+      const impulse=(contact.blocked?.32:1)*smooth17(age/.075)*(1-smooth17((age-.075)/.285));
+      shift+=dir*contact.dir*.045*impulse;crouch+=.03*impulse;
+      pose.flinch=impulse;
+      const reaction=impulse;
+      pose.lean-=dir*contact.dir*14*reaction;pose.head-=dir*contact.dir*7*reaction;
     }
   }
   const grounded=!pose.lift||!["jump","flying kick"].includes(a);
@@ -83,13 +101,13 @@ function actor17(r,d,u,t,w,h,contact=null){
   // Counter the lower hip's rotation so the supporting leg can reach the floor.
   if(grounded)crouch+=Math.abs(Math.sin(pose.lean*Math.PI/180))*.065;
   for(const bone of parts.bones.slice(1).concat(parts.bones[0])){
-    const parent=matrices[bone.parent]||new DOMMatrix().translate(0,(crouch-pose.lift)*parts.h);
+    const parent=matrices[bone.parent]||new DOMMatrix().translate(shift*parts.h,(crouch-pose.lift)*parts.h);
     const [px,py]=bone.from;
     matrices[bone.name]=parent.translate(px,py).rotate((bone.name==="body"?pose.lean:pose[bone.name])||0).translate(-px,-py);
   }
   if(grounded){
     plant17(parts,matrices,"L",offset,pose.leftSwing?-swing:0);
-    if(a!=="kick")plant17(parts,matrices,"R",-offset,pose.leftSwing?0:-swing);
+    if(a!=="kick"||v<.19||v>.94)plant17(parts,matrices,"R",-offset,pose.leftSwing?0:-swing);
   }
   const sx=w*x/100,sy=h*r.floor/100;
   function point(bone,key){
@@ -108,16 +126,21 @@ function contacts17(d,w,h){
       const u=b.start+b.length*.5,t=u*d.duration;
       const actor=actor17(r,d,u,t,w,h);if(!actor)continue;
       const [x,y]=b.action.endsWith("kick")?actor.point("footR","toeR"):actor.point("handR","handR");
+      let blocked=false;
       if(other){
         const target=actor17(other,d,u,t,w,h);if(!target)continue;
         if((target.sx-actor.sx)*actor.dir<=0)continue;
         const radius=target.sc*target.parts.h*.14;
         const guard=state17(other,d,u).b.action==="block";
         const lines=[["body","root","neck"],["head","neck","mouth"]];
-        if(guard)lines.push(["foreR","elbowR","wristR"],["foreL","elbowL","wristL"]);
+        if(guard){
+          const arms=[["foreR","elbowR","wristR"],["foreL","elbowL","wristL"]];
+          blocked=arms.some(([bone,i,j])=>pointSegment16(x,y,target.point(bone,i),target.point(bone,j))<=(radius*.75)**2);
+          if(blocked)lines.push(...arms);
+        }
         if(!lines.some(([bone,i,j])=>pointSegment16(x,y,target.point(bone,i),target.point(bone,j))<=radius**2))continue;
       }
-      hits.push({u,x,y,target:other,dir:actor.dir});
+      hits.push({u,x,y,blocked,target:other,dir:actor.dir});
     }
   }
   return strikes?hits.sort((a,b)=>a.u-b.u):null;
@@ -140,7 +163,7 @@ function stage17(d,w,h){
   other.flip=!lead.flip;
   const direction=lead.flip?-1:1;
   const base=hit.x*100/w+other.x-state17(other,d,hit.u).x;
-  for(const gap of [.115,.09,.06,.03,0]){
+  for(const gap of [.34,.30,.26,.22,.18,.15,.115,.09,.06,.03,0]){
     other.x=base+direction*gap*h*other.height/w;
     if(other.x>=0&&other.x<=100&&contacts17(d,w,h)?.some(q=>q.u===hit.u))return true;
   }

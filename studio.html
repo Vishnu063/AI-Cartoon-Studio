@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>AI Cartoon Studio · V18</title>
+  <title>AI Cartoon Studio · V19</title>
   <style>
     * {
       box-sizing: border-box;
@@ -244,7 +244,7 @@
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V18</small></h1>
+    <h1>AI Cartoon Studio <small> / V19</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><input type="file" id="cutFile" accept="video/mp4" hidden><button id="importCut">Edit MP4</button><button id="open">Open project</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -508,7 +508,7 @@ Narrator: His father smiles.</textarea>
           <small id="imageAssetCount15"></small>
           <label>Full scene / background<select id="imageBg15"></select></label>
           <div class="grid">
-            <label>Camera<select id="imageCamera15"><option>follow</option><option>still</option><option>push</option><option>pull</option><option>pan left</option><option>pan right</option><option>handheld</option><option>impact</option></select></label>
+            <label>Camera<select id="imageCamera15"><option>duel</option><option>follow</option><option>still</option><option>push</option><option>pull</option><option>pan left</option><option>pan right</option><option>handheld</option><option>impact</option></select></label>
             <label>Framing<select id="imageFit15"><option>cover</option><option>contain</option></select></label>
             <label>Target seconds<input id="imageDuration15" type="number" min="1" max="120" step=".1"></label>
             <label>Visual effect<select id="imageFX15"><option>none</option><option>sparks</option><option>embers</option><option>rain</option><option>dust</option></select></label>
@@ -545,6 +545,7 @@ Narrator: His father smiles.</textarea>
             Default 12 fps, max 960px per side. Both modes import up to 8 seconds; original clip audio is replaced by your studio mix.</small>
             <label>Optional local ComfyUI API workflow<input id="imageWorkflow15" type="file" accept=".json,application/json"></label>
             <label>Motion prompt<textarea id="imagePrompt15" rows="2" placeholder="Max kicks, the villain recoils, cape moves in the wind."></textarea></label>
+            <label><input type="checkbox" id="builtin19"> Built-in Wan 2.1 I2V 480p · 81 frames, 16 fps</label>
             <label><input type="checkbox" id="wan18"> Auto-connect WanImageToVideo workflow</label>
             <label><input type="checkbox" id="compose18"> Animate the assembled first frame in a new shot</label>
             <button id="prompt18">Build prompt from actions and camera</button>

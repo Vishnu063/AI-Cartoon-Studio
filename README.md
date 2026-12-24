@@ -1,4 +1,11 @@
-# AI Cartoon Studio V18 — 2D action scenes
+# AI Cartoon Studio V19 — 2D action scenes
+
+## V19 action direction
+
+- Upload a separate right-facing, full-body view with visible limbs. Adjust its joint markers, then use **Attach uploaded right-facing view** on the relevant character. Mirror the partner. Walking, running, jumping and fighting switch to that view. Idle, wave and talk use the original. The view change is a cut. Without a profile, the original art stays in use.
+- Select **acting** under Eyes for automatic blinks, focused attacks and wider eyes on impact. Check both eye markers. Disable for helmets. Use **duel** for a contact-framed push-in, and select sparks for the shock ring. Align the partner after changing costumes, views or aspect ratio. Contact still uses a peak-extension approximation. A timed recoil reacts to a detected hit when the opposing actor attacks.
+- **Built-in Wan 2.1** in AI motion clip sends the assembled opening frame to local ComfyUI without a workflow file. Use a trusted GPU installation with core CreateVideo and SaveVideo nodes. In ComfyUI models install diffusion_models/wan2.1_i2v_480p_14B_fp16.safetensors, text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors, vae/wan_2.1_vae.safetensors and clip_vision/clip_vision_h.safetensors. Restart ComfyUI on localhost port 8188. Other filenames or checkpoints need the custom workflow option. No weights are downloaded by Studio.
+- Enter a motion prompt and click Generate. The preset requests 81 frames at 16 fps, 832×480 or portrait. Check HD import to avoid default 12 fps sampling. The result is a separate shot. Review its audio timing and remove the unused alternative before export. A timeout does not cancel a running ComfyUI job. Import the saved MP4 manually if needed.
 
 ## V18 hybrid shots
 
