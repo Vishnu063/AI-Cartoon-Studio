@@ -121,18 +121,21 @@ class Handler(BaseHTTPRequestHandler):
             val={}
             if self.path=="/v21-render":
                 data=json.loads(raw)
-                dialogue=data.get("dialogue","")
-                if not isinstance(dialogue,str) or not 1<=len(dialogue.strip())<=70:
-                    raise ValueError("Enter 1–70 dialogue characters.")
+                prompt=data.get("prompt","")
+                rig=data.get("rig","max")
+                if not isinstance(prompt,str) or not 1<=len(prompt.strip())<=240:
+                    raise ValueError("Enter a movement prompt of 1–240 characters.")
+                if rig not in ("max","nova"):
+                    raise ValueError("Choose Max or Nova.")
                 quality=data.get("quality","draft")
                 if quality not in ("draft","standard"):
                     raise ValueError("Choose draft or standard quality.")
                 width,height,fps=(640,360,24) if quality=="draft" else (960,540,30)
                 with tempfile.TemporaryDirectory() as tmp:
                     output=Path(tmp)/"v21.mp4"
-                    worker=subprocess.run([sys.executable,str(ROOT/"v21_demo.py"),"--output",str(output),
+                    worker=subprocess.run([sys.executable,str(ROOT/"v21_motion.py"),"--output",str(output),
                         "--width",str(width),"--height",str(height),"--fps",str(fps),
-                        "--dialogue="+dialogue.strip()],capture_output=True,timeout=900)
+                        "--prompt="+prompt.strip(),"--rig="+rig],capture_output=True,timeout=900)
                     if worker.returncode or not output.is_file():
                         raise ValueError("3D render failed: "+worker.stderr.decode(errors="replace")[-700:])
                     return self.movie(output)
