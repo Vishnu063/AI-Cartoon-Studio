@@ -401,6 +401,14 @@ function setupImage15(){
       await addMotion15(result,file.name);
     });
   };
+  by("prompt18").onclick=()=>{
+    const d=imageState15();
+    by("imagePrompt15").value=[
+      "Preserve the reference illustration, costumes, facial features and background. Smooth 2D cartoon motion.",
+      ...d.rigs.map(r=>r.name+": "+(r.action==="script"?(r.role==="partner"?d.partner16:d.action16):r.action)),
+      "Camera: "+d.camera+". Maintain consistent lighting and anatomy. No captions."
+    ].join(" ");
+  };
   by("imageAI15").onclick=()=>work(async()=>{
     const a=imageAssets15.get(imageState15().background),file=by("imageWorkflow15").files[0];
     if(!a||!file)throw Error("Choose a source scene image and a ComfyUI API workflow JSON.");
@@ -408,23 +416,42 @@ function setupImage15(){
     const workflow=JSON.parse(await file.text());
     const prompt=by("imagePrompt15").value.trim();if(!prompt)throw Error("Describe the desired movement.");
     message("Submitting image-to-video workflow to ComfyUI on localhost:8188…");
-    const response=await api("image-motion",{image:a.frames[0],workflow,prompt,hd:by("hd17").checked});
+    const source=scenes[index],compose=by("compose18").checked;
+    let image=a.frames[0];
+    if(compose){
+      const d=source.imageScene;
+      if(!d)throw Error("Select an image shot.");
+      c.save();
+      try{
+        drawImageScene15({...source,brief:null,captionStyle:"off",transition:"cut",zoom:100,zoomEnd:100,offset:0,
+          imageScene:{...d,camera:"still",effect:"none"}},0,times[index]);
+        image=cv.toDataURL("image/jpeg",.95);
+      }finally{c.restore();paint(frame);}
+    }
+    const response=await api("image-motion",{image,workflow,prompt,wan:by("wan18").checked,hd:by("hd17").checked});
     for(let i=0;i<300;i++){
       await new Promise(resolve=>setTimeout(resolve,2000));
       const job=await api("image-motion-status",{id:response.id});
       if(job.state==="failed")throw Error(job.error);
-      if(job.state==="done"){await addMotion15(job,"AI motion · "+a.name);return;}
+      if(job.state==="done"){await addMotion15(job,"AI motion · "+a.name,compose,source);return;}
       message("ComfyUI: "+job.state+" · waiting for motion clip ("+Math.round(i*2)+"s)");
     }
     throw Error("Timed out waiting for ComfyUI. Check its queue.");
   });
   refreshImage15();
 }
-async function addMotion15(data,name){
+async function addMotion15(data,name,compose=false,source=scenes[index]){
   const asset=await decodeAsset15({id:id15(),name,frames:data.frames,fps:data.fps});
+  if(scenes[index]!==source)throw Error("Shot changed during generation. Select the original shot and retry.");
   checkpoint();storeAssets15([asset]);
   const d=structuredClone(imageState15());
   d.background=asset.id;d.duration=limit15(data.duration,1,8,5);d.camera="still";
+  if(compose){
+    Object.assign(d,{rigs:[],layers:[],requiresRig16:false,speaker16:"none",effect:"none"});
+    scenes.splice(index+1,0,{...source,imageScene:d,zoom:100,zoomEnd:100,offset:0,transition:"cut"});
+    reset(index+1);scheduleDraft();
+    message("AI alternative added after the original. Keep one version before export.");return;
+  }
   scenes[index].imageScene=d;reset(index);scheduleDraft();
   message("Motion clip imported · narration and effects remain editable.");
 }

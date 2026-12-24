@@ -97,6 +97,8 @@ def _validate(data):
     if not all(isinstance(n, dict) and isinstance(n.get("class_type"), str)
                and isinstance(n.get("inputs"), dict) for n in workflow.values()):
         raise ValueError("Export the workflow in API format, not the normal editor format.")
+    if data.get("wan") is True:
+        workflow = bind_wan(workflow)
     encoded = json.dumps(workflow)
     if '"__STUDIO_IMAGE__"' not in encoded or '"__STUDIO_PROMPT__"' not in encoded:
         raise ValueError("Workflow inputs must contain __STUDIO_IMAGE__ and __STUDIO_PROMPT__.")
@@ -194,3 +196,27 @@ def status(data):
         if job is None:
             raise ValueError("Unknown motion job.")
         return dict(job)
+
+
+def bind_wan(workflow):
+    """Bind a simple Wan graph without editing model loaders or negative prompts."""
+    import copy
+    graph = copy.deepcopy(workflow)
+    def unique(kind):
+        matches = [node for node in graph.values() if node.get("class_type")==kind]
+        if len(matches)!=1:
+            raise ValueError("Choose a single WanImageToVideo graph or use manual placeholders.")
+        return matches[0]["inputs"]
+
+    def upstream(link, kind):
+        node = graph.get(str(link[0]), {}) if isinstance(link,list) and link else {}
+        if node.get("class_type")!=kind:
+            raise ValueError("Use direct LoadImage and CLIPTextEncode connections or manual placeholders.")
+        return node["inputs"]
+
+    wan = unique("WanImageToVideo")
+    if wan.get("positive")==wan.get("negative"):
+        raise ValueError("Use separate positive and negative encoders.")
+    upstream(wan.get("start_image"),"LoadImage")["image"]="__STUDIO_IMAGE__"
+    upstream(wan.get("positive"),"CLIPTextEncode")["text"]="__STUDIO_PROMPT__"
+    return graph

@@ -1,4 +1,13 @@
-# AI Cartoon Studio V17 — 2D action scenes
+# AI Cartoon Studio V18 — 2D action scenes
+
+## V18 hybrid shots
+
+1. Build a local 2D shot as below. To isolate a character, enable **Trace a character** before uploading, mark opposite corners of its bounding box and click **SAM 2**. Adjust joints after extraction. This produces a transparent cutout. Supply a separate clean background for local character movement.
+2. Optional SAM 2 setup in the studio Python environment: install PyTorch for your hardware, Pillow, NumPy, safetensors and a Transformers release exposing Sam2Processor and Sam2Model. Set `export STUDIO_SAM2_MODEL=/absolute/path/to/local-model` before starting the studio. Use a Transformers-format SAM 2 directory with processor config and safetensors weights. The worker loads it locally on each request, using CUDA when available or CPU otherwise. Manual tracing remains available.
+3. For complex movement, run ComfyUI on 127.0.0.1:8188. First verify your Wan image-to-video workflow can save an MP4 there. Export it in API format. Under **AI motion clip**, load the JSON and enable **Auto-connect** for one WanImageToVideo node with direct start_image from LoadImage and positive from CLIPTextEncode. Other graphs require manual placeholders as documented below. Only load trusted workflows.
+4. Choose **Animate the assembled first frame** to include the characters and layers without captions. Build and edit the motion prompt, then generate. The new shot retains dialogue and removes duplicate overlays. Keep just one version before export. Without this option the original background-only import behavior applies. Check timing again after generation. Wan controls the pixels, so exact contacts, lip movement and character consistency are not guaranteed.
+5. Use the existing Kokoro voice controls and FFmpeg export. Neither model weights nor a GPU service are included. For an 8 GB laptop, leave HD off and consider importing externally rendered clips.
+
 
 ## Try a rooftop fight
 

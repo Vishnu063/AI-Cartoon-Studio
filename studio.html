@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>AI Cartoon Studio · V17</title>
+  <title>AI Cartoon Studio · V18</title>
   <style>
     * {
       box-sizing: border-box;
@@ -244,7 +244,7 @@
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V17</small></h1>
+    <h1>AI Cartoon Studio <small> / V18</small></h1>
     <a href="/v2">V2</a><a href="/classic">Classic</a
     ><input type="file" id="cutFile" accept="video/mp4" hidden><button id="importCut">Edit MP4</button><button id="open">Open project</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
@@ -527,7 +527,7 @@ Narrator: His father smiles.</textarea>
               <label><input type="checkbox" id="rigRemoveBg16" checked> Remove plain background</label>
               <label><input type="checkbox" id="outline17"> Trace a character from a scene on upload</label>
               <div id="traceTools17" hidden>Click around the silhouette. Use a clean background behind the cutout.
-              <button id="undoTrace17">Undo point</button><button id="applyTrace17">Cut out character</button></div>
+              <button id="sam18">SAM 2 · isolate within marked bounds</button><button id="undoTrace17">Undo point</button><button id="applyTrace17">Cut out character</button></div>
               <label>Background tolerance<input id="rigTolerance16" type="number" min="0" max="100" value="42"></label>
               <label>Character name<input id="rigName16" value="Max"></label>
               <label>Actor role<select id="rigRole16"><option>lead</option><option>partner</option></select></label>
@@ -545,8 +545,11 @@ Narrator: His father smiles.</textarea>
             Default 12 fps, max 960px per side. Both modes import up to 8 seconds; original clip audio is replaced by your studio mix.</small>
             <label>Optional local ComfyUI API workflow<input id="imageWorkflow15" type="file" accept=".json,application/json"></label>
             <label>Motion prompt<textarea id="imagePrompt15" rows="2" placeholder="Max kicks, the villain recoils, cape moves in the wind."></textarea></label>
+            <label><input type="checkbox" id="wan18"> Auto-connect WanImageToVideo workflow</label>
+            <label><input type="checkbox" id="compose18"> Animate the assembled first frame in a new shot</label>
+            <button id="prompt18">Build prompt from actions and camera</button>
             <button id="imageAI15">Generate motion with ComfyUI</button>
-            <small>Use only workflows you trust; they run installed ComfyUI nodes. Requires a running ComfyUI server on 127.0.0.1:8188, a compatible image-to-video model and an API-format workflow with __STUDIO_IMAGE__ and __STUDIO_PROMPT__ input placeholders. No model is bundled.</small>
+            <small>Use only workflows you trust; they run installed ComfyUI nodes. Requires a running ComfyUI server on 127.0.0.1:8188, a compatible image-to-video model and an API-format workflow with __STUDIO_IMAGE__ and __STUDIO_PROMPT__ input placeholders. For Wan auto-connect use direct LoadImage and positive CLIPTextEncode inputs instead of placeholders. No model is bundled.</small>
           </details>
         </div>
       </details>

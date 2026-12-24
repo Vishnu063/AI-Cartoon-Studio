@@ -339,6 +339,17 @@ function setupRig16(){
     else rigDraft16.points[joint.value]=point;
     paintRigDraft16();
   };
+  by("sam18").onclick=()=>work(async()=>{
+    const d=rigDraft16;
+    if(!d?.outline||d.outline.length<2)throw Error("Mark two opposite corners around the character.");
+    const xs=d.outline.map(p=>p[0]),ys=d.outline.map(p=>p[1]);
+    message("Isolating the character with local SAM 2…");
+    const {src}=await api("segment18",{image:d.canvas.toDataURL("image/jpeg",.96),
+      box:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]});
+    const img=new Image();img.src=src;await img.decode();
+    d.canvas=trimRig16(img,false);d.outline=null;paintRigDraft16();
+    message("Check the mask and adjust the joints.");
+  });
   by("undoTrace17").onclick=()=>{rigDraft16?.outline?.pop();paintRigDraft16();};
   by("applyTrace17").onclick=()=>{
     const d=rigDraft16;if(!d?.outline||d.outline.length<3)return message("Mark at least three points.");

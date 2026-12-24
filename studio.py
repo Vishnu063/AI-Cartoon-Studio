@@ -118,6 +118,12 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<=n<=16000000: raise ValueError('Batch too large')
             raw=self.rfile.read(n)
             val={}
+            if self.path=="/segment18":
+                worker=subprocess.run([sys.executable,str(ROOT/"segment18.py")], input=raw,
+                                      capture_output=True,timeout=180)
+                if worker.returncode:
+                    raise ValueError(worker.stderr.decode(errors="replace")[-300:])
+                return self.send(worker.stdout)
             if self.path=="/image-motion":
                 return self.send(json.dumps(image_motion.start(json.loads(raw))).encode())
             if self.path=="/image-motion-status":
