@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI Cartoon Studio · V22 3D Studio</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: auto; max-width: 980px; padding: 24px 20px 44px;
+    background: #0f121d; color: #f4f5f8; font: 15px system-ui, -apple-system, sans-serif;
+  }
+  a { color: #ffca7a; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+  header h1 { font-size: 24px; margin: 0; flex: 1; }
+  .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #23283d; border: 1px solid #3c435f; color: #c7cde0; }
+  .card { background: #191d2c; border: 1px solid #32384f; border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+  label { display: block; font-size: 13px; color: #c9cfe0; margin: 12px 0 4px; }
+  input, select, textarea, button {
+    font: inherit; color: inherit; background: #23283c; border: 1px solid #414864;
+    border-radius: 9px; padding: 10px 12px;
+  }
+  input[type="text"], input[type="number"], select, textarea { width: 100%; }
+  textarea { resize: vertical; line-height: 1.45; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  button { cursor: pointer; font-weight: 600; }
+  button.primary { background: #ffbe66; color: #171923; border: 0; }
+  button:disabled { opacity: 0.55; cursor: wait; }
+  details { margin-top: 14px; border-top: 1px solid #2e344b; padding-top: 10px; }
+  summary { cursor: pointer; color: #ffca7a; font-weight: 600; font-size: 14px; }
+  video { width: 100%; border-radius: 10px; background: #070912; margin-top: 12px; }
+  progress { width: 100%; height: 10px; accent-color: #ffbe66; margin-top: 10px; }
+  pre { background: #111522; border: 1px solid #2e344a; border-radius: 8px; padding: 10px; font-size: 12px; overflow: auto; white-space: pre-wrap; }
+  .warn { color: #ffd27a; font-size: 13px; }
+  small { color: #9fa7be; font-size: 12px; line-height: 1.5; display: block; margin-top: 4px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+</style>
+
+<header>
+  <h1>AI Cartoon Studio · V22 3D</h1>
+  <span class="badge" id="caps">Checking local engines…</span>
+  <a href="/v21">V21 benchmark</a>
+  <a href="/">2D Studio</a>
+</header>
+
+<section class="card">
+  <div class="grid">
+    <div>
+      <label for="bgFile">1. Background image (optional)</label>
+      <input id="bgFile" type="file" accept="image/png,image/jpeg,image/webp" />
+      <small>Leave empty for the procedural sunset rooftop. Uploaded images act as static backplates behind the 3D Max &amp; Villain rigs (flattened characters inside images are not converted into 3D rigs).</small>
+    </div>
+    <div>
+      <label for="characters">2. Characters</label>
+      <select id="characters">
+        <option value="Max, Villain" selected>Max &amp; Villain</option>
+        <option value="Max">Max (solo)</option>
+        <option value="Villain, Max">Villain &amp; Max</option>
+      </select>
+    </div>
+  </div>
+
+  <label for="movement">3. Movement prompt</label>
+  <textarea id="movement" rows="2">Max approaches, raises his guard, dodges a punch, performs a flying kick, lands, speaks and delivers a final kick.</textarea>
+
+  <label for="camera">4. Camera prompt</label>
+  <input id="camera" type="text" value="Wide tracking shot, medium combat shot, dialogue close-up, wide impact shot." />
+
+  <div class="grid">
+    <div>
+      <label for="dialogue">5. Narration or dialogue</label>
+      <textarea id="dialogue" rows="2">Max: Not today!</textarea>
+    </div>
+    <div>
+      <label for="duration">6. Scene duration (seconds)</label>
+      <input id="duration" type="number" min="2" max="120" step="0.5" value="10" />
+    </div>
+  </div>
+
+  <div class="actions">
+    <button id="btnGenerate" class="primary">Generate animation</button>
+    <button id="btnPreview">Preview</button>
+    <button id="btnExport">Export MP4</button>
+    <button id="btnCancel" hidden>Cancel</button>
+  </div>
+
+  <details>
+    <summary>Advanced options (partner choreography, quality, script &amp; project)</summary>
+    <div class="grid">
+      <div>
+        <label for="partner">Partner movement</label>
+        <textarea id="partner" rows="2">Villain guards, punches, blocks the flying kick, recovers and reacts to the final strike.</textarea>
+      </div>
+      <div>
+        <label for="quality">Export quality</label>
+        <select id="quality">
+          <option value="draft">Draft · 640 × 360 @ 24 fps</option>
+          <option value="standard" selected>Standard · 1280 × 720 @ 30 fps</option>
+          <option value="high">High · 1920 × 1080 @ 30 fps</option>
+        </select>
+        <small>High quality renders sharply on CPU and takes longer on laptops.</small>
+      </div>
+    </div>
+    <label for="scriptBox">Paste structured scene text (optional)</label>
+    <textarea id="scriptBox" rows="4" placeholder="Scene 1 — Rooftop Fight&#10;Duration: 10 seconds&#10;Characters: Max, Villain&#10;Movement: ..."></textarea>
+    <div class="actions">
+      <button id="btnLoadScript" type="button">Apply script</button>
+      <button id="btnSaveProj" type="button">Save project JSON</button>
+      <button id="btnOpenProj" type="button">Load project JSON</button>
+      <input id="projFile" type="file" accept=".json" hidden />
+    </div>
+  </details>
+</section>
+
+<section class="card">
+  <div id="status" role="status">Ready. Uses CPU-compatible VTK rendering and FFmpeg with zero paid APIs.</div>
+  <progress id="prog" value="0" max="100"></progress>
+  <div id="warnings" class="warn"></div>
+  <video id="player" controls playsinline hidden></video>
+  <div class="actions">
+    <a id="downloadLink" download="v22_scene.mp4" hidden>Download MP4</a>
+  </div>
+  <details id="reportBox" hidden>
+    <summary>Compiled timeline &amp; render metrics</summary>
+    <pre id="reportText"></pre>
+  </details>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let activeJob = null;
+let bgDataUrl = null;
+let lastBlobUrl = null;
+
+fetch("/v22-capabilities").then((r) => r.json()).then((c) => {
+  $("caps").textContent = `Voice: ${c.voice_engine} · Lip-sync: ${c.lipsync_engine}`;
+}).catch(() => {
+  $("caps").textContent = "Offline mode";
+});
+
+$("bgFile").addEventListener("change", (e) => {
+  const f = e.target.files[0];
+  if (!f) { bgDataUrl = null; return; }
+  const reader = new FileReader();
+  reader.onload = () => { bgDataUrl = reader.result; };
+  reader.readAsDataURL(f);
+});
+
+function payload(qualityOverride) {
+  return {
+    characters: $("characters").value,
+    movement: $("movement").value,
+    partner_movement: $("partner").value,
+    camera: $("camera").value,
+    dialogue: $("dialogue").value,
+    duration: Number($("duration").value) || 10,
+    quality: qualityOverride || $("quality").value,
+    background_image_data: bgDataUrl,
+  };
+}
+
+function setBusy(busy) {
+  $("btnGenerate").disabled = busy;
+  $("btnPreview").disabled = busy;
+  $("btnExport").disabled = busy;
+  $("btnCancel").hidden = !busy;
+}
+
+function showWarnings(list) {
+  $("warnings").textContent = list && list.length ? "Warnings: " + list.join(" · ") : "";
+}
+
+async function compileOnly() {
+  $("status").textContent = "Compiling scene timeline…";
+  const r = await fetch("/v22-compile", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload()),
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || "Failed to compile scene.");
+  showWarnings(data.warnings);
+  $("reportBox").hidden = false;
+  $("reportText").textContent = JSON.stringify(data, null, 2);
+  $("status").textContent = `Plan ready: ${data.lead_segments.length} lead beats, ${data.camera_segments.length} camera shots, ${data.dialogue.length} dialogue lines.`;
+}
+
+async function runRender(qualityOverride, autoDownload = false) {
+  setBusy(true);
+  $("prog").value = 2;
+  $("status").textContent = "Starting V22 3D render…";
+  try {
+    const r = await fetch("/v22-render", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload(qualityOverride)),
+    });
+    const started = await r.json();
+    if (!r.ok) throw new Error(started.error || "Render failed to start.");
+    activeJob = started.id;
+    while (true) {
+      await new Promise((ok) => setTimeout(ok, 750));
+      const sr = await fetch("/v22-status?id=" + encodeURIComponent(activeJob));
+      const st = await sr.json();
+      if (!sr.ok) throw new Error(st.error || "Status check failed.");
+      const pct = st.total ? Math.round((st.done / st.total) * 100) : 5;
+      $("prog").value = pct;
+      $("status").textContent = st.message || `Rendering ${pct}%…`;
+      if (st.state === "done") {
+        const vr = await fetch("/v22-file?id=" + encodeURIComponent(activeJob));
+        const blob = await vr.blob();
+        if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+        lastBlobUrl = URL.createObjectURL(blob);
+        $("player").src = lastBlobUrl;
+        $("player").hidden = false;
+        $("downloadLink").href = lastBlobUrl;
+        $("downloadLink").hidden = false;
+        showWarnings(st.report?.warnings || []);
+        $("reportBox").hidden = false;
+        $("reportText").textContent = JSON.stringify(st.report, null, 2);
+        $("prog").value = 100;
+        $("status").textContent = `Done in ${st.report.render_seconds}s (${st.report.effective_fps} fps · peak ${st.report.peak_rss_mb} MB).`;
+        if (autoDownload) $("downloadLink").click();
+        break;
+      }
+      if (st.state === "error" || st.state === "cancelled") {
+        throw new Error(st.error || "Render cancelled.");
+      }
+    }
+  } catch (err) {
+    $("status").textContent = err.message;
+  } finally {
+    activeJob = null;
+    setBusy(false);
+  }
+}
+
+$("btnGenerate").onclick = () => compileOnly().catch((e) => ($("status").textContent = e.message));
+$("btnPreview").onclick = () => runRender("draft", false);
+$("btnExport").onclick = () => runRender($("quality").value, true);
+$("btnCancel").onclick = async () => {
+  if (!activeJob) return;
+  await fetch("/v22-cancel", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: activeJob }),
+  });
+};
+
+$("btnLoadScript").onclick = async () => {
+  const r = await fetch("/v22-parse-script", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ script: $("scriptBox").value }),
+  });
+  const d = await r.json();
+  if (d.characters) $("characters").value = d.characters;
+  if (d.movement) $("movement").value = d.movement;
+  if (d.partner_movement) $("partner").value = d.partner_movement;
+  if (d.camera) $("camera").value = d.camera;
+  if (d.dialogue) $("dialogue").value = d.dialogue;
+  if (d.duration) $("duration").value = d.duration;
+  $("status").textContent = "Structured script loaded into inputs.";
+};
+
+$("btnSaveProj").onclick = () => {
+  const blob = new Blob([JSON.stringify(payload(), null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "v22_scene.json";
+  a.click();
+};
+$("btnOpenProj").onclick = () => $("projFile").click();
+$("projFile").onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const d = JSON.parse(await f.text());
+  if (d.characters) $("characters").value = d.characters;
+  if (d.movement !== undefined) $("movement").value = d.movement;
+  if (d.partner_movement !== undefined) $("partner").value = d.partner_movement;
+  if (d.camera !== undefined) $("camera").value = d.camera;
+  if (d.dialogue !== undefined) $("dialogue").value = d.dialogue;
+  if (d.duration) $("duration").value = d.duration;
+  if (d.quality) $("quality").value = d.quality;
+  if (d.background_image_data) bgDataUrl = d.background_image_data;
+  $("status").textContent = "Project loaded.";
+};
+</script>
+</html>

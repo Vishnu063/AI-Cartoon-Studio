@@ -87,6 +87,23 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Host')!=ORIGIN[7:]: return self.send_error(403)
         if self.path=='/capabilities':
             return self.send(json.dumps(dict(**soundtrack.capabilities(),neural=production.MODEL.exists() and Path(str(production.MODEL)+'.json').exists() and __import__('importlib.util').util.find_spec('piper_tts') is not None,sync=bool(shutil.which('rhubarb')))).encode())
+        if self.path=='/v22':return self.send((ROOT/'v22.html').read_bytes(),'text/html; charset=utf-8')
+        if self.path=='/v22-capabilities':
+            import v22_jobs
+            return self.send(json.dumps(v22_jobs.capabilities()).encode())
+        if self.path.startswith('/v22-status?id='):
+            import v22_jobs
+            from urllib.parse import parse_qs, urlparse
+            jid = parse_qs(urlparse(self.path).query).get('id', [''])[0]
+            try:
+                return self.send(json.dumps(v22_jobs.get_status(jid)).encode())
+            except Exception as exc:
+                return self.send(json.dumps({'error': str(exc)}).encode(), status=400)
+        if self.path.startswith('/v22-file?id='):
+            import v22_jobs
+            from urllib.parse import parse_qs, urlparse
+            jid = parse_qs(urlparse(self.path).query).get('id', [''])[0]
+            return self.movie(v22_jobs.get_file(jid))
         if self.path=='/v21':return self.send((ROOT/'v21.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/v2':return self.send((ROOT/'v2.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/one-call.json':return self.send((ROOT/'one-call.json').read_bytes())
@@ -119,6 +136,13 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<=n<=16000000: raise ValueError('Batch too large')
             raw=self.rfile.read(n)
             val={}
+            if self.path in ("/v22-compile","/v22-parse-script","/v22-render","/v22-cancel"):
+                import v22_jobs
+                data=json.loads(raw)
+                if self.path=="/v22-compile": return self.send(json.dumps(v22_jobs.compile_preview(data)).encode())
+                if self.path=="/v22-parse-script": return self.send(json.dumps(v22_jobs.parse_script(data)).encode())
+                if self.path=="/v22-render": return self.send(json.dumps(v22_jobs.start_render(data)).encode())
+                return self.send(json.dumps(v22_jobs.cancel(str(data.get("id","")))).encode())
             if self.path=="/v21-render":
                 data=json.loads(raw)
                 prompt=data.get("prompt","")

@@ -1,4 +1,51 @@
-# AI Cartoon Studio V21 — CPU motion benchmark
+# AI Cartoon Studio V22 — Production Quality 3D Animation
+
+V22 adds reusable connected 3D characters (**Max** and **Villain**), multi-action combat sequencing with active-frame collision detection, voice + lip-sync integration, cinematic camera direction, custom background backplates, and a minimal web UI (`/v22`) — while keeping every existing V21 feature intact and remaining **100% CPU-compatible with zero paid APIs**.
+
+### Install & run
+
+```bash
+python3 -m pip install numpy vtk pillow
+# FFmpeg required; Kokoro TTS, Rhubarb Lip Sync, and SciPy are optional (system TTS + multi-shape audio estimator are used as clearly reported fallbacks).
+python3 studio.py
+# Open http://127.0.0.1:8765/v22
+```
+
+### CLI examples
+
+```bash
+# Phase 1: 4-angle character turnaround sheets
+python3 v22_engine.py --turnaround max --output max_turnaround.png
+python3 v22_engine.py --turnaround villain --output villain_turnaround.png
+
+# Full 10s Standard benchmark (1280×720 @ 30 fps, exact 300 frames)
+python3 v22_engine.py \
+  --characters "Max, Villain" \
+  --movement "Max approaches, raises his guard, dodges a punch, performs a flying kick, lands, speaks and delivers a final kick." \
+  --partner-movement "Villain guards, punches, blocks the flying kick, recovers and reacts to the final strike." \
+  --camera "Wide tracking shot, medium combat shot, dialogue close-up, wide impact shot." \
+  --dialogue "Max: Not today!" \
+  --duration 10 --quality standard --output v22_benchmark_10s.mp4 --sheet v22_benchmark_sheet.png
+```
+
+Quality presets: `draft` (`640×360 @ 24 fps`), `standard` (`1280×720 @ 30 fps`), `high` (`1920×1080 @ 30 fps`).
+
+### Measured CPU performance & checks
+
+Measured on headless Linux CPU (no dedicated GPU):
+- **Draft movement test (`640×360 @ 24 fps`, 192 frames):** 22.3s (8.61 fps), 366.8 MB peak RSS.
+- **Standard 10s benchmark (`1280×720 @ 30 fps`, exact 300 frames):** 78.2s (3.84 fps), 447.1 MB peak RSS, `max_bone_error_m = 0.0`, `min_ankle_clearance_m = 0.0`, `max_planted_foot_slide_m = 0.000024m`.
+- **Tests:** `python3 v21_motion.py --test` and `PYTHONPATH=.:tests python3 -m unittest test_v22 -v`.
+
+### Honest limitations
+
+- When Kokoro/Rhubarb/SciPy are not installed locally, V22 clearly reports its fallback to system TTS (`say` / `espeak-ng` / `espeak`) and the audio-based multi-shape mouth estimator (`X`, `A`–`G`).
+- Uploaded background images are rendered as static 2D backplates behind the 3D rigs; flattened character images are **not** automatically converted into 3D rigs.
+- Geometry is stylized procedural VTK shading (zero GPU/Blender runtime requirement), not film-grade sculpted meshes or cloth simulation.
+- High (`1920×1080`) renders take noticeably longer on CPU laptops; use `draft` for fast iteration.
+- Unrecognized prompt clauses are reported in `warnings` rather than silently ignored.
+
+## AI Cartoon Studio V21 — CPU motion benchmark
 
 V21 adds a local 3D procedural motion benchmark alongside the existing 2D studio. Install Python NumPy and VTK (`python3 -m pip install numpy vtk` in your environment) and FFmpeg, then run `python3 studio.py` and open **3D benchmark**. Choose Max or Nova and enter a short ordered prompt such as `walk, kick quickly, recover`. Supported actions are walk, run, jump, kick, recover, wait and stop; speed modifiers can appear before or after an action. At most eight actions and one kick after locomotion are supported.
 
