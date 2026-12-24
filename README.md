@@ -1,3 +1,59 @@
+# AI Cartoon Studio V23 — Hybrid Cinematic Storytelling & Episode Assembler
+
+V23 builds on V22 with **cel-outlined 3D character rigs**, a reusable multi-age/costume `CharacterProfile` registry (`max`, `kid_max`, `villain`, `luna`, `dad`, `moretti`, `officer`), **10 facial expressions**, **parabolic jump gravity**, **continuous swept collision detection**, a **hybrid 2D cutout + parallax storytelling pipeline**, **reusable storytelling environments & props**, **kinetic word-by-word captions**, and a **SHA-256 cached multi-scene episode assembler** — all **100% CPU-compatible with zero mandatory GPU or paid APIs**. See [`ARCHITECTURE_V23.md`](ARCHITECTURE_V23.md) for the module map.
+
+### Install & run
+
+```bash
+python3 -m pip install numpy vtk pillow
+# FFmpeg required; Kokoro TTS, Rhubarb Lip Sync, and SciPy are optional (system TTS + audio-based mouth estimator are used as clearly reported fallbacks).
+python3 studio.py
+# Open http://127.0.0.1:8765/v23 (minimal 8-step workflow portal)
+```
+
+### CLI examples
+
+```bash
+# Render all 6 mandatory V23 benchmarks (draft 640×360 @ 24 fps)
+python3 v23_episode.py --benchmark all --quality draft --out-dir v23_outputs
+
+# Native Full HD 1080p @ 30 fps fight benchmark
+python3 v23_episode.py --benchmark fight --quality high --out-dir v23_outputs/high
+
+# Regression tests (V21 + V22 + V23)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 -v
+```
+
+### Measured CPU performance (headless Linux, no GPU)
+
+| Benchmark | Resolution / FPS | Frames | Render time | Peak RSS | Size | Notes |
+|---|---|---:|---:|---:|---:|---|
+| `fight` (`draft`) | 640×360 @ 24 | 240 | 44.88s | 386.6 MB | 773 KB | 1 swept collision + SFX, dynamic camera cuts + reverse close-up |
+| `dance` (`draft`) | 640×360 @ 24 | 240 | 27.92s | 431.7 MB | 1,607 KB | Beat-grid neon stage + Luna full-body choreography |
+| `dialogue` (`draft`) | 640×360 @ 24 | 240 | 26.80s | 431.7 MB | 1,040 KB | Active-speaker reverse cuts, Dad mustache + Max close-ups |
+| `image` (`draft`) | 640×360 @ 24 | 240 | 73.55s | 431.7 MB | 647 KB | Auto-segmented 2D cutout + parallax + lip-sync + kinetic captions |
+| `story30` (`draft`) | 640×360 @ 24 | 720 | 159.02s | 431.7 MB | 2,369 KB | 3 scenes: sepia flashback, noir street + police car, hybrid 2D |
+| `story60` (`draft`) | 640×360 @ 24 | 1,440 | 105.21s | 449.7 MB | 5,726 KB | 6 scenes — **3/6 SHA-256 cache hits** (`s1`–`s3` reused instantly) |
+| `fight` (`high`) | **1920×1080 @ 30** | **300** | **156.55s** | **579.4 MB** | **2,389 KB** | Native Full HD CPU-only proof (1.92 fps, 1 collision) |
+
+### V23 changelog (over V22)
+
+- Added `v23_profiles.py`: serializable `CharacterProfile` registry (7 characters, kid/teen/adult scales, hoodie/suit/trenchcoat/uniform costumes), 10 expression presets, cel-style inverted-hull outlines, and properly oriented accessories (fedoras, uniform hats, glasses, ties, badges, mustache).
+- Added `v23_environments.py`: modular environments (`rooftop`, `street` with flashing police car, `dining_room` with flickering birthday cake candles, `dance_stage`, `office`, `bedroom`, `restaurant`, `hospital`, `school`, `fantasy`) plus pure-NumPy color grading LUTs (`sunset`, `noir`, `flashback`, `warm`, `neon`).
+- Added `v23_hybrid.py`: edge flood-fill character matting, heuristic joint detection with manual overrides, articulated 2D limb rotation, parallax depth, subtle drifting dust motes, and animated lip-sync mouth overlay.
+- Added `v23_episode.py`: parabolic jump gravity, continuous swept segment-vs-sphere collision detection, dynamic camera cuts (wide/medium/active-speaker reverse close-ups/low-angle hero) with controlled impact shake, auto-fitted kinetic word-by-word captions, SHA-256 per-scene caching, and FFmpeg episode stitching.
+- Added `v23.html` portal linked at `/v23` in `studio.py`/`studio.html`, `ARCHITECTURE_V23.md`, and `tests/test_v23.py`.
+
+### Honest limitations
+
+- When Kokoro TTS, Rhubarb Lip Sync, or SciPy are absent locally, V23 clearly reports fallback to system TTS (`say` / `espeak-ng` / `espeak`) and audio-based mouth-shape estimation (`X`, `A`–`G`).
+- Single-image flood-fill segmentation removes flat backgrounds only; it does **not** recover hidden rear limbs or occluded backdrops from flattened artwork.
+- 3D characters use procedural VTK meshes with smooth connected overlaps and inverted-hull cel outlines (CPU-only, no Blender runtime needed), not film-grade sculpted meshes or cloth physics.
+- `1080p @ 30 fps` renders at ~1.92 fps on headless CPU; use `draft` for fast iteration and `story60` scene caching when tweaking individual shots.
+
+---
+
 # AI Cartoon Studio V22 — Production Quality 3D Animation
 
 V22 adds reusable connected 3D characters (**Max** and **Villain**), multi-action combat sequencing with active-frame collision detection, voice + lip-sync integration, cinematic camera direction, custom background backplates, and a minimal web UI (`/v22`) — while keeping every existing V21 feature intact and remaining **100% CPU-compatible with zero paid APIs**.

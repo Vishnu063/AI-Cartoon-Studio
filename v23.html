@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI Cartoon Studio · V23 Hybrid Cinema</title>
+<style>
+  *{box-sizing:border-box}body{margin:auto;max-width:960px;padding:24px 20px 44px;background:#0e111c;color:#f4f5f8;font:15px system-ui,-apple-system,sans-serif}
+  a{color:#ffca7a}header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}h1{font-size:24px;margin:0;flex:1}
+  .card{background:#181c2b;border:1px solid #30364e;border-radius:14px;padding:20px;margin-bottom:16px}
+  label{display:block;font-size:13px;color:#c7cde0;margin:10px 0 4px}input,select,textarea,button{font:inherit;color:inherit;background:#23283c;border:1px solid #414864;border-radius:9px;padding:10px 12px;width:100%}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.row button{width:auto}
+  button.primary{background:#ffbe66;color:#171923;border:0;font-weight:700;cursor:pointer}button{cursor:pointer;font-weight:600}
+  small{color:#9ca4bc;font-size:12px;display:block;margin-top:4px;line-height:1.5}
+  ol{color:#d7dce9;font-size:13px;line-height:1.7;padding-left:20px;margin:6px 0}
+</style>
+<header>
+  <h1>AI Cartoon Studio · V23 Hybrid Cinema</h1>
+  <a href="/v22">V22 3D</a><a href="/v21">V21 Benchmark</a><a href="/">2D Studio</a>
+</header>
+<section class="card">
+  <h2 style="margin-top:0;font-size:16px">8-step production workflow</h2>
+  <ol>
+    <li>Enter story or scene descriptions (CLI: <code>v23_episode.py</code>)</li>
+    <li>Upload character &amp; background images (plain-background matting supported)</li>
+    <li>Prepare character rigs &amp; scene layers (<code>v23_hybrid.py</code> auto joints + manual overrides)</li>
+    <li>Generate movement &amp; expressions (10 emotions, parabolic jumps, swept collisions)</li>
+    <li>Apply cinematic cameras &amp; color grading (<code>sunset</code>, <code>noir</code>, <code>flashback</code>, <code>warm</code>, <code>neon</code>)</li>
+    <li>Synchronize narration, dialogue &amp; SFX (Kokoro/Rhubarb or clearly flagged fallback)</li>
+    <li>Preview &amp; fix individual cached scenes (SHA-256 cache skips unchanged scenes)</li>
+    <li>Assemble final MP4 via chunked FFmpeg stitching</li>
+  </ol>
+</section>
+<section class="card">
+  <h2 style="margin-top:0;font-size:16px">CLI quick launch</h2>
+  <small>Run any of the 6 benchmarks or assemble multi-scene episodes locally with zero GPU and zero paid APIs:</small>
+  <pre style="background:#101420;padding:12px;border-radius:8px;overflow:auto;font-size:12px">python3 v23_episode.py --benchmark all --quality draft --out-dir v23_outputs
+python3 v23_episode.py --benchmark fight --quality standard --out-dir v23_outputs
+python3 v23_episode.py --benchmark story60 --quality standard --out-dir v23_outputs</pre>
+  <div class="row">
+    <a href="/v22"><button class="primary" type="button">Open V22 3D Editor</button></a>
+    <a href="/"><button type="button">Open Hybrid 2D Studio</button></a>
+  </div>
+</section>
+</html>

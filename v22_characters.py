@@ -130,6 +130,29 @@ CHARACTER_DEFS: Dict[str, CharacterSpec] = {
         has_collar_guard=True,
         voice_role="Deep",
     ),
+    "luna": CharacterSpec(
+        id="luna",
+        display_name="Luna",
+        scale=0.95,
+        width=0.96,
+        hoodie_color=(0.94, 0.28, 0.56),       # Electric coral-pink hoodie
+        hoodie_dark=(0.66, 0.14, 0.38),
+        trim_color=(0.24, 0.88, 0.86),         # Bright mint-cyan cuffs/hem trim
+        trousers_color=(0.12, 0.13, 0.26),     # Deep plum-indigo trousers
+        shoe_color=(0.92, 0.99, 0.97),         # Crisp mint-white sneakers
+        shoe_sole_color=(0.95, 0.30, 0.58),    # Coral-pink sole edge
+        shoe_accent_color=(0.22, 0.92, 0.88),
+        head_color=(0.04, 0.042, 0.065),       # Glossy spherical black head
+        hand_color=(0.045, 0.05, 0.072),
+        eye_color=(0.98, 0.99, 1.0),
+        brow_color=(0.97, 0.98, 1.0),
+        string_color=(0.98, 0.98, 1.0),
+        accent_color=(0.24, 0.95, 0.92),
+        head_gloss=0.66,
+        has_drawstrings=True,
+        has_collar_guard=False,
+        voice_role="Bright",
+    ),
 }
 
 # Joint rotation limits (radians) enforced before solving poses
@@ -146,6 +169,8 @@ def get_character_spec(name: str) -> CharacterSpec:
     key = (name or "max").strip().lower()
     if key in CHARACTER_DEFS:
         return CHARACTER_DEFS[key]
+    if "lun" in key or "danc" in key or "pink" in key:
+        return CHARACTER_DEFS["luna"]
     if "vil" in key or "knox" in key or "rival" in key or "shadow" in key:
         return CHARACTER_DEFS["villain"]
     return CHARACTER_DEFS["max"]
