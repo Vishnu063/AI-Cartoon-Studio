@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>AI Cartoon Studio · V19</title>
+  <title>AI Cartoon Studio · V21</title>
   <style>
     * {
       box-sizing: border-box;
@@ -244,8 +244,8 @@
   </style>
   <header>
     <i>▶</i>
-    <h1>AI Cartoon Studio <small> / V19</small></h1>
-    <a href="/v2">V2</a><a href="/classic">Classic</a
+    <h1>AI Cartoon Studio <small> / V21</small></h1>
+    <a href="/v21">3D benchmark</a><a href="/v2">V2</a><a href="/classic">Classic</a
     ><input type="file" id="cutFile" accept="video/mp4" hidden><button id="importCut">Edit MP4</button><button id="open">Open project</button
     ><input type="file" accept=".json" id="file" hidden /><button id="save">
       Save project</button
@@ -474,7 +474,7 @@ Narrator: His father smiles.</textarea>
         <h2 class="grow" id="number">Storyboard</h2>
         <button id="add">Duplicate</button><button id="remove">Delete</button>
       </nav>
-      <details open><summary>Track overview · drag columns to reorder</summary><div id="tracks"></div></details>
+      <details><summary>Track overview · drag columns to reorder</summary><div id="tracks"></div></details>
       <div id="rail"></div>
       <section id="sceneNotes" hidden><p id="sceneInfo" style="white-space:pre-wrap"></p>
         <div class="row tools"><button id="board12">Preview cuts</button><button id="rebuild12">Replan this scene</button></div>
@@ -501,7 +501,7 @@ Narrator: His father smiles.</textarea>
           style="display: block; width: 100%; margin-bottom: 10px"
           maxlength="32"
       /></label>
-      <details id="imagePanel15" open><summary>Image scenes &amp; animation</summary>
+      <details id="imagePanel15"><summary>Image scenes &amp; animation</summary>
         <label><input type="checkbox" id="imageEnabled15"> Replace vector scene with image composition</label>
         <div id="imageControls15" hidden>
           <label>Upload reusable artwork <input id="imageUpload15" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
@@ -536,7 +536,7 @@ Narrator: His father smiles.</textarea>
               <small>Upload an isolated full-body image. Select a joint, then click its location in the preview. Default joints fit Max's standing pose.</small>
               <button id="rigAdd16">Build / update character rig</button>
             </div>
-            <button id="align17">Align partner for first strike</button>
+            <button id="align17">Align partner for strike sequence</button>
             <div id="rigList16"></div>
           </details>
           <details><summary>AI motion clip</summary>
@@ -545,12 +545,12 @@ Narrator: His father smiles.</textarea>
             Default 12 fps, max 960px per side. Both modes import up to 8 seconds; original clip audio is replaced by your studio mix.</small>
             <label>Optional local ComfyUI API workflow<input id="imageWorkflow15" type="file" accept=".json,application/json"></label>
             <label>Motion prompt<textarea id="imagePrompt15" rows="2" placeholder="Max kicks, the villain recoils, cape moves in the wind."></textarea></label>
-            <label><input type="checkbox" id="builtin19"> Built-in Wan 2.1 I2V 480p · 81 frames, 16 fps</label>
+            <label><input type="checkbox" id="builtin19"> Built-in Wan 2.1 I2V 480p · up to 5 seconds at native 16 fps</label>
             <label><input type="checkbox" id="wan18"> Auto-connect WanImageToVideo workflow</label>
             <label><input type="checkbox" id="compose18"> Animate the assembled first frame in a new shot</label>
             <button id="prompt18">Build prompt from actions and camera</button>
             <button id="imageAI15">Generate motion with ComfyUI</button>
-            <small>Use only workflows you trust; they run installed ComfyUI nodes. Requires a running ComfyUI server on 127.0.0.1:8188, a compatible image-to-video model and an API-format workflow with __STUDIO_IMAGE__ and __STUDIO_PROMPT__ input placeholders. For Wan auto-connect use direct LoadImage and positive CLIPTextEncode inputs instead of placeholders. No model is bundled.</small>
+            <small>Built-in Wan animates the first frame as a separate alternative. Split longer action into shots of five seconds or less. Use only workflows you trust; they run installed ComfyUI nodes. Requires a running ComfyUI server on 127.0.0.1:8188, a compatible image-to-video model and an API-format workflow with __STUDIO_IMAGE__ and __STUDIO_PROMPT__ input placeholders. For Wan auto-connect use direct LoadImage and positive CLIPTextEncode inputs instead of placeholders. No model is bundled.</small>
           </details>
         </div>
       </details>
