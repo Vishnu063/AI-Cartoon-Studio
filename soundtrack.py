@@ -244,6 +244,13 @@ def arrange(s, voice, index, music, fx):
                       if move in ("jump","throw ball","throw back","dodge","fly")]
             for at in points or ([dur*.4] if rescue else [0]):
                 rush(at, 0.54, 0.05)
+        if cue == "impact" and isinstance(s.get("hitTimes17"),list):
+            for u in s["hitTimes17"][:144]:
+                if isinstance(u,(int,float)) and 0 <= u <= 1:
+                    at = u * max(0, dur - 1 / 30)
+                    rush(at, 0.14, 0.11)
+                    tone(at, 85, 0.095, 0.55)
+            continue
         if cue == "impact":
             at = dur*.34 if rescue else dur*.61 if s.get("action")=="dodge" else 0
             rush(at, 0.14, 0.11)
@@ -254,6 +261,11 @@ def arrange(s, voice, index, music, fx):
         if cue == "footsteps":
             moving = [(move,a,b) for move,a,b in spans
                       if move in ("walk","run","sprint","hurry","chase")]
+            if isinstance(s.get("moves17"), list):
+                moving = [(m,a*dur,b*dur) for m,a,b in s["moves17"][:48]
+                          if m in ("run","walk") and 0 <= a < b <= 1]
+                if not moving:
+                    continue
             for move,a,b in moving or [("default",0,dur)]:
                 step = .56 if move == "walk" else .24 if move == "default" else .278
                 for t in np.arange(a, b, step):

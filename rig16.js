@@ -1,8 +1,8 @@
 // V16: offline raster cutout rig. Artwork pixels are attached to hierarchical
 // bones, not regenerated. All coordinates are normalized to the trimmed sprite.
-const rigActions16=["idle","walk","run","wave","talk","jump","punch","kick","block","recoil","fight"];
+const rigActions16=["idle","walk","run","wave","talk","jump","punch","kick","flying kick","block","recoil","fight"];
 const rigPoints16={
-  neck:[.45,.349],mouth:[.42,.275],shoulderL:[.22,.429],elbowL:[.13,.552],wristL:[.11,.663],handL:[.11,.71],
+  neck:[.45,.349],eyeL:[.265,.185],eyeR:[.625,.185],mouth:[.42,.275],shoulderL:[.22,.429],elbowL:[.13,.552],wristL:[.11,.663],handL:[.11,.71],
   shoulderR:[.66,.429],elbowR:[.74,.528],wristR:[.85,.609],handR:[.91,.643],
   hipL:[.32,.66],kneeL:[.31,.79],ankleL:[.30,.918],toeL:[.19,.977],
   hipR:[.58,.66],kneeR:[.58,.79],ankleR:[.63,.918],toeR:[.74,.977]
@@ -25,11 +25,12 @@ function cleanRig16(r={}){
   return {asset:typeof r.asset==="string"?r.asset:"",name:String(r.name||"Character").slice(0,60),points,
     action:pick15(r.action,["script",...rigActions16],"script"),x:limit15(r.x,-50,150,50),
     floor:limit15(r.floor,0,150,91),height:limit15(r.height,10,150,67),
-    travel:limit15(r.travel,-100,100,0),flip:!!r.flip,mouth:!!r.mouth,role:r.role==="partner"?"partner":"lead"};
+    travel:limit15(r.travel,-100,100,0),flip:!!r.flip,expression:pick15(r.expression,["neutral","focused","surprised"],"neutral"),blink:!!r.blink,mouth:!!r.mouth,role:r.role==="partner"?"partner":"lead"};
 }
 function parseRigAction16(s){
   const p=String(s||"").toLowerCase();
   if(/\b(fight|fights|fighting|battle|duel)\b/.test(p))return "fight";
+  if(/\b(flying|airborne|jump) kick/i.test(p))return "flying kick";
   if(/\b(kick|kicks|kicking)\b/.test(p))return "kick";
   if(/\b(punch|punches|punching|strike|attacks?|hits?)\b/.test(p))return "punch";
   if(/\b(block|blocks|blocking|guard|defend|defends)\b/.test(p))return "block";
@@ -49,7 +50,8 @@ function rigCamera16(value){
   if(/shake|handheld/.test(p))return ["handheld",100];
   if(/impact|crash zoom/.test(p))return ["impact",100];
   if(/pan left|track left/.test(p))return ["pan left",100];
-  if(/pan right|track right|tracking/.test(p))return ["pan right",100];
+  if(/tracking|follow/.test(p))return ["follow",100];
+  if(/pan right|track right/.test(p))return ["pan right",100];
   if(/close.?up|portrait/.test(p))return ["push",135];
   if(/zoom out|pull|dolly out/.test(p))return ["pull",100];
   if(/zoom in|push|dolly in/.test(p))return ["push",100];
@@ -86,7 +88,7 @@ function trimRig16(bitmap,remove=true,tolerance=42){
       let j=0,m=0;seen[i]=1;queue[m++]=i;
       function visit(k){if(!seen[k]&&d[k*4+3]>=10){seen[k]=1;queue[m++]=k;}}
       while(j<m){const k=queue[j++],x=k%w;if(x)visit(k-1);if(x<w-1)visit(k+1);if(k>=w)visit(k-w);if(k<n-w)visit(k+w);}
-      if(m>largest.length)largest=Array.from(queue.subarray(0,m));
+      if(m>largest.length)largest=queue.slice(0,m);
     }
     const keep=new Uint8Array(n);for(const i of largest)keep[i]=1;
     for(let i=0;i<n;i++)if(!keep[i])d[i*4+3]=0;
@@ -159,7 +161,10 @@ function rigParts16(asset,rig){
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     const i=y*w+x;if(rgba[i*4+3]===0)continue;
     let part;
-    if(y<=p.neck[1])part=head;
+    const raised=x<p.root[0]?armLeft:armRight;
+    const high=raised.some(b=>b.to[1]<shY&&pointSegment16(x,y,b.from,b.to)<radius**2);
+    if(high&&(x<p.shoulderL[0]||x>p.shoulderR[0]))part=jointPartition(raised,x,y);
+    else if(y<=p.neck[1])part=head;
     else{
       // Taper the torso seam only slightly; arm pivots are inside the sleeves.
       const t=Math.max(0,Math.min(1,(y-shY)/(hipY-shY||1)));
@@ -223,27 +228,27 @@ function poseRig16(action,t,u){
   }else set({lift:.003*(1+Math.sin(t*3)),head:1.7*Math.sin(t*2)});
   return p;
 }
-function drawRig16(ctx,rig,s,w,h,z,dx,dy,t,u,viseme){
-  const asset=imageAssets15.get(rig.asset);if(!asset)return;
-  const parts=rigParts16(asset,rig);
-  const cmds=rig.action==="script"?rigCommands16(rig.role==="partner"?(s.imageScene.partner16||"idle"):(s.imageScene.action16||s.action)): [rig.action];
-  const at=Math.min(cmds.length-1,Math.floor(u*cmds.length)),local=Math.min(1,u*cmds.length-at),pose=poseRig16(cmds[at],t,local);
-  const p=parts.p,sc=h*rig.height/100/parts.h*z,journey=rig.travel||(cmds.some(a=>a==="run"||a==="walk")?22:0);
-  const sx=w/2+(w*((rig.x+journey*(u-.5))/100-.5))*z+dx;
-  const sy=h/2+(h*(rig.floor/100-.5))*z+dy;
-  ctx.save();ctx.fillStyle="rgba(8,12,24,.27)";ctx.beginPath();ctx.ellipse(sx,sy,parts.w*sc*.37*(1-pose.lift),h*.012,0,0,Math.PI*2);ctx.fill();
-  ctx.translate(sx,sy-pose.lift*h*rig.height/100*z);ctx.scale((rig.flip?-1:1)*sc,sc);ctx.translate(-p.root[0],-parts.h);
-  const matrices={};
-  function matrix(b){
-    if(matrices[b.name])return matrices[b.name];
-    const parent=b.parent?matrix(parts.bones.find(x=>x.name===b.parent)):new DOMMatrix();
-    const angle=b.name==="body"?pose.lean:(pose[b.name]||0);
-    return matrices[b.name]=parent.translate(b.from[0],b.from[1]).rotate(angle||0).translate(-b.from[0],-b.from[1]);
-  }
+function drawRig16(ctx,rig,s,w,h,z,dx,dy,t,u,viseme,hit){
+  const actor=actor17(rig,s.imageScene,u,t,w,h,hit);if(!actor)return;
+  const {parts,matrices,pose,dir}=actor,p=parts.p,sc=actor.sc*z;
+  const sx=w/2+(actor.sx-w/2)*z+dx,sy=h/2+(actor.sy-h/2)*z+dy;
+  ctx.save();ctx.fillStyle="rgba(8,12,24,.27)";ctx.beginPath();
+  ctx.ellipse(sx,sy,parts.w*sc*.37*(1-pose.lift),h*.012,0,0,Math.PI*2);ctx.fill();
+  ctx.translate(sx,sy);ctx.scale(dir*sc,sc);ctx.translate(-p.root[0],-parts.h);
   for(const name of rigDrawOrder16){
     const sprite=parts.images[name];if(!sprite)continue;
-    const m=matrix(parts.bones.find(b=>b.name===name));
+    const m=matrices[name];
     ctx.save();ctx.transform(m.a,m.b,m.c,m.d,m.e,m.f);ctx.drawImage(sprite.canvas,sprite.x,sprite.y);
+    if(name==="head"&&(rig.blink||rig.expression!=="neutral")){
+      const blink=rig.blink?1-smooth17(Math.abs((t+(rig.role==="partner"?.6:0))%3.17-1.4)/.106):0;
+      if(blink||rig.expression!=="neutral")for(const [x,y] of [p.eyeL,p.eyeR]){
+        const rx=parts.w*.128,ry=parts.h*.065;
+        ctx.save();ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.clip();
+        ctx.drawImage(sprite.canvas,x-sprite.x-rx,y-sprite.y-ry,rx*2,1,x-rx,y-ry,2*rx,2*ry);
+        ctx.translate(x,y);ctx.scale(1,(1-.96*blink)*(rig.expression==="focused"?.63:rig.expression==="surprised"?1.18:1));
+        ctx.drawImage(sprite.canvas,x-sprite.x-rx,y-sprite.y-ry,rx*2,ry*2,-rx,-ry,rx*2,ry*2);ctx.restore();
+      }
+    }
     // Optional cartoon mouth movement using the existing local speech cues.
     // The original smile is warped in place, rather than replacing the face.
     if(name==="head"&&rig.mouth&&s.imageScene.speaker16===rig.role&&viseme&&!["X","A"].includes(viseme)){
@@ -256,10 +261,16 @@ function drawRig16(ctx,rig,s,w,h,z,dx,dy,t,u,viseme){
   ctx.restore();
 }
 function paintRigDraft16(){
+  by("traceTools17").hidden=!rigDraft16?.outline;
   const preview=by("rigPreview16");if(!rigDraft16){preview.hidden=true;return;}
   preview.hidden=false;const a=rigDraft16.canvas,ratio=Math.min(1,310/a.width,420/a.height);
   preview.width=Math.round(a.width*ratio);preview.height=Math.round(a.height*ratio);
   const c=preview.getContext("2d");c.clearRect(0,0,preview.width,preview.height);c.drawImage(a,0,0,preview.width,preview.height);
+  if(rigDraft16.outline){
+    c.beginPath();c.strokeStyle="#5effd8";c.lineWidth=2;
+    for(const [x,y] of rigDraft16.outline){c.lineTo(x*preview.width,y*preview.height);c.fillStyle="#ffb010";c.fillRect(x*preview.width-2,y*preview.height-2,4,4);}
+    c.closePath();c.stroke();return;
+  }
   const pt=(k)=>rigDraft16.points[k].map((v,i)=>v*(i?preview.height:preview.width));
   c.strokeStyle="#67e8f9";c.lineWidth=2;
   for(const [,a,b] of rigBoneDefs16){if(!rigDraft16.points[a]||!rigDraft16.points[b])continue;c.beginPath();c.moveTo(...pt(a));c.lineTo(...pt(b));c.stroke();}
@@ -270,37 +281,52 @@ function refreshRigs16(data){
   (data.rigs||[]).forEach((r,i)=>{
     const box=document.createElement("div");box.className="image-layer15";
     const title=document.createElement("strong");title.textContent=r.name+" · "+r.role;box.append(title);
-    const edit=(key,value)=>updateImage15(d=>d.rigs[i][key]=value);
+    const edit=(key,value)=>updateImage15(d=>d.rigs[i][key]=value,true);
     function field(label,key,values){
       const wrap=document.createElement("label");wrap.textContent=label;
       const input=document.createElement(values?"select":"input");
       if(values){for(const v of values)input.add(new Option(v,v));input.value=r[key];}
-      else if(key==="flip"||key==="mouth"){input.type="checkbox";input.checked=r[key];}
+      else if(["flip","mouth","blink"].includes(key)){input.type="checkbox";input.checked=r[key];}
       else{input.type="number";input.value=r[key];}
-      input.onchange=()=>edit(key,values?input.value:["flip","mouth"].includes(key)?input.checked:+input.value);wrap.append(input);box.append(wrap);
+      input.onchange=()=>edit(key,values?input.value:["flip","mouth","blink"].includes(key)?input.checked:+input.value);wrap.append(input);box.append(wrap);
     }
-    field("Character action","action",["script",...rigActions16]);field("Role","role",["lead","partner"]);field("Horizontal position %","x");field("Floor position %","floor");field("Character height %","height");field("Travel % (0 auto)","travel");field("Mirror","flip");field("Animate mouth","mouth");
+    field("Character action","action",["script",...rigActions16]);field("Role","role",["lead","partner"]);field("Horizontal position %","x");field("Floor position %","floor");field("Character height %","height");field("Travel % (0 auto)","travel");field("Mirror","flip");field("Animate mouth","mouth");field("Blink (adjust eye markers)","blink");field("Eyes","expression",["neutral","focused","surprised"]);
     const all=document.createElement("button");all.textContent="Reuse in every image shot";all.onclick=()=>{
       checkpoint();for(const s of scenes){if(!s.imageScene)continue;const existing=s.imageScene.rigs||[];s.imageScene.rigs=[...existing.filter(x=>x.role!==r.role),structuredClone(r)].slice(0,4);}
       reset(index);scheduleDraft();message("Character reused across all image shots.");
     };box.append(all);
+    const swap=document.createElement("button");swap.textContent="Use uploaded pose in this shot";
+    swap.onclick=()=>work(async()=>{
+      const draft=rigDraft16;
+      if(!draft||draft.outline||draft.editing!==null)throw Error("Upload a new view and check its joint markers first.");
+      const item=await decodeAsset15({id:id15(),name:r.name,src:draft.canvas.toDataURL("image/webp",.98)});
+      storeAssets15([item]);updateImage15(d=>Object.assign(d.rigs[i],{asset:item.id,points:structuredClone(draft.points)}),true);
+      rigDraft16=null;paintRigDraft16();
+    });box.append(swap);
     const editJoints=document.createElement("button");editJoints.textContent="Edit joints";editJoints.onclick=()=>{
       const a=imageAssets15.get(r.asset);if(!a)return;rigDraft16={canvas:a.images[0],points:structuredClone(r.points),asset:r.asset,editing:i};
       by("rigName16").value=r.name;by("rigRole16").value=r.role;paintRigDraft16();message("Select a joint and click its new position on the character.");
     };box.append(editJoints);
-    const remove=document.createElement("button");remove.textContent="Remove character";remove.onclick=()=>updateImage15(d=>d.rigs.splice(i,1));box.append(remove);list.append(box);
+    const remove=document.createElement("button");remove.textContent="Remove character";remove.onclick=()=>updateImage15(d=>d.rigs.splice(i,1),true);box.append(remove);list.append(box);
   });
 }
 function setupRig16(){
-  by("rigExample16").onclick=()=>{by("idea").value="Background: 1\nDuration: 4\nAction: Max runs then jumps\nCamera: tracking\nNarration: Max spots danger ahead.\nSound: footsteps\n\nBackground: 1\nDuration: 4\nAction: Max punches then kicks\nPartner action: Villain blocks then recoils\nCamera: impact\nDialogue: Max: Not today!\nSound: impact and sparks";};
+  by("align17").onclick=()=>{
+    const d=structuredClone(imageState15());
+    if(!stage17(d,cv.height>cv.width?405:1280,720))return message("Add both roles and a lead strike. Check floor heights and scale if they miss.");
+    updateImage15(data=>data.rigs=d.rigs,true);
+    message("Partner positioned for the first strike. Preview each hit.");
+  };
+  by("rigExample16").onclick=()=>{by("idea").value="Background: 1\nDuration: 4\nAction: Max runs then jumps\nCamera: tracking\nNarration: Max spots danger ahead.\nSound: footsteps\n\nBackground: 1\nDuration: 4\nAction: Max flying kick\nPartner action: Villain blocks\nCamera: impact\nDialogue: Max: Not today!\nSound: impact and sparks";};
   const joint=by("rigJoint16");for(const k of Object.keys(rigPoints16))joint.add(new Option(k,k));joint.onchange=paintRigDraft16;
   by("rigFile16").onchange=e=>{
     const file=e.target.files[0];e.target.value="";if(!file)return;
     work(async()=>{
       if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>12000000)throw Error("Choose a PNG, JPEG or WebP under 12 MB.");
       const image=await createImageBitmap(file);try{
-        const canvas=trimRig16(image,by("rigRemoveBg16").checked,+by("rigTolerance16").value);
-        rigDraft16={canvas,points:structuredClone(rigPoints16),asset:null,editing:null};
+        const outline=by("outline17").checked;
+        const canvas=trimRig16(image,!outline&&by("rigRemoveBg16").checked,+by("rigTolerance16").value);
+        rigDraft16={canvas,outline:outline?[]:null,points:structuredClone(rigPoints16),asset:null,editing:null};
         by("rigName16").value=file.name.replace(/\.[^.]+$/,"").slice(0,60);paintRigDraft16();
         message("Check the blue joint markers. Adjust any joint using the selector and the artwork.");
       }finally{image.close();}
@@ -308,9 +334,23 @@ function setupRig16(){
   };
   by("rigPreview16").onclick=e=>{
     if(!rigDraft16)return;const r=e.currentTarget.getBoundingClientRect();
-    rigDraft16.points[joint.value]=[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];paintRigDraft16();
+    const point=[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];
+    if(rigDraft16.outline)rigDraft16.outline.push(point);
+    else rigDraft16.points[joint.value]=point;
+    paintRigDraft16();
+  };
+  by("undoTrace17").onclick=()=>{rigDraft16?.outline?.pop();paintRigDraft16();};
+  by("applyTrace17").onclick=()=>{
+    const d=rigDraft16;if(!d?.outline||d.outline.length<3)return message("Mark at least three points.");
+    const a=document.createElement("canvas");a.width=d.canvas.width;a.height=d.canvas.height;
+    const ctx=a.getContext("2d");ctx.beginPath();
+    for(const [x,y] of d.outline)ctx.lineTo(x*a.width,y*a.height);
+    ctx.closePath();ctx.clip();ctx.drawImage(d.canvas,0,0);
+    try{d.canvas=trimRig16(a,false);d.outline=null;paintRigDraft16();message("Adjust joints on the cutout.");}
+    catch(e){message(e.message);}
   };
   by("rigAdd16").onclick=()=>work(async()=>{
+    if(rigDraft16?.outline)throw Error("Finish the outline first.");
     if(!rigDraft16)throw Error("Upload a character image first.");
     const scene=scenes[index],data=cleanImageScene15(imageState15());
     if(data.rigs.length>=4&&rigDraft16.editing===null)throw Error("At most four rigged characters per shot.");
@@ -324,12 +364,12 @@ function setupRig16(){
     const editing=rigDraft16.editing;
     const old=editing===null?{}:data.rigs[editing]||{};
     const r=cleanRig16({...old,asset,points:rigDraft16.points,name:by("rigName16").value,role:by("rigRole16").value,
-      ...(editing===null?{x:by("rigRole16").value==="partner"?72:45,mouth:/^max$/i.test(by("rigName16").value)}: {})});
+      ...(editing===null?{x:by("rigRole16").value==="partner"?72:45,mouth:true,flip:by("rigRole16").value==="partner"}: {})});
     if(editing!==null)data.rigs[editing]=r;else data.rigs.push(r);
     scene.imageScene=data;rigParts16(imageAssets15.get(asset),r);
     rigDraft16=null;paintRigDraft16();reset(index);scheduleDraft();message("Character rig created. Choose an action and Play.");
   });
-  for(const [id,key] of [["rigAction16","action16"],["rigPartner16","partner16"],["rigSpeaker16","speaker16"]])by(id).onchange=e=>updateImage15(d=>d[key]=e.target.value);
+  for(const [id,key] of [["rigAction16","action16"],["rigPartner16","partner16"],["rigSpeaker16","speaker16"]])by(id).onchange=e=>updateImage15(d=>d[key]=e.target.value,true);
 }
 // A deterministic storyboard format, one block per beat, without a local LLM.
 async function buildRigStoryboard16(){
@@ -351,15 +391,23 @@ async function buildRigStoryboard16(){
   const assets=[];for(const file of files)assets.push(await fileAsset15(file));storeAssets15(assets);
   const previous=scenes.flatMap(s=>s.imageScene?.rigs||[]);
   const reusable=[...new Map(previous.map(r=>[r.role,r])).values()];
+  const roles=new Map([["max","lead"],["lead","lead"],["partner","partner"],["villain","partner"],["narrator","none"]]);
+  for(const r of reusable)roles.set(r.name.trim().toLowerCase(),r.role);
+  for(const spec of specs)for(const [key,role] of [["action","lead"],["partner action","partner"]]){
+    const name=spec[key]?.split(/\s+/)[0]?.toLowerCase();
+    if(name&&!roles.has(name)&&parseRigAction16(name)==="idle")roles.set(name,role);
+  }
   const next=specs.map((spec,i)=>{
     const [camera,zoom]=rigCamera16(spec.camera);
-    const text=spec.text.replace(/^(?:Max|Villain|Narrator|Partner):\s*/i,"");
-    const voice=/^(?:Villain|Partner):/i.test(spec.text)?"Deep":by("narration").value;
+    const match=spec.dialogue?.match(/^([^:]{1,60}):\s*(.+)$/);
+    const text=match?match[2]:spec.text;
+    const role=spec.dialogue?(roles.get(match?.[1].trim().toLowerCase())||"lead"):"none";
+    const voice=role==="partner"?"Deep":by("narration").value;
     const action=spec.action||(spec.dialogue?"talk":"idle");
     const effect=/spark|impact|hit|punch|kick/i.test(spec.sound||"")?"impact":/step|run|walk/i.test(spec.sound||"")?"footsteps":"none";
     return enrich({text,person:by("leadCast").value,speaker:"narrator",castVoice:voice,other:"none",action:"stand",zoom,
       effect,transition:"cut",imageScene:{background:assets[spec.bg].id,duration:limit15(spec.duration,1,120,+by("imageBatchDuration15").value),
-        camera,requiresRig16:true,effect:/spark/i.test(spec.sound||"")?"sparks":"none",action16:action,partner16:spec["partner action"]||"idle",speaker16:spec.dialogue?(/^(?:Villain|Partner):/i.test(spec.text)?"partner":"lead"):"none",rigs:structuredClone(reusable),layers:[]}},i);
+        camera,requiresRig16:true,effect:/spark/i.test(spec.sound||"")?"sparks":"none",action16:action,partner16:spec["partner action"]||"idle",speaker16:role,rigs:structuredClone(reusable),layers:[]}},i);
   });
   scenes=next;by("directorMode").value="builtin";reset();showScript(false);by("imagePanel15").open=true;reviewShots();
   message(next.length+" shots ready. Upload a character, then reuse its rig in every image shot.");

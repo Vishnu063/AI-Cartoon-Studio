@@ -1,4 +1,28 @@
-# AI Cartoon Studio V16 — Rigged 2D Image Animation
+# AI Cartoon Studio V17 — 2D action scenes
+
+## Try a rooftop fight
+
+Select **2D character storyboard**, upload a clean rooftop background and paste this shot.
+
+```text
+Background: 1
+Duration: 3
+Action: Max flying kick
+Partner action: Knox blocks
+Camera: impact
+Dialogue: Knox: Too slow!
+Sound: impact and sparks
+```
+
+Build the shot. Add Max as lead and Knox as partner, check the joint markers, choose the final aspect ratio and click **Align partner for first strike**. Preview before exporting. This moves the partner horizontally and sets mirroring. Check the floor and height if alignment fails. Recheck after changing poses or aspect ratio.
+
+- The rig checks the extended hand or toe against the opposing torso, head and blocking forearms at peak extension. Hits drive sparks, camera shake and the selected impact cue. A miss suppresses those effects. With a single actor the strike is staged without a target. This is an approximate contact check, not continuous collision detection.
+- Walk/run travel follows the moving beats. Mirror reverses automatic travel. A signed Travel value overrides direction. Use **follow** to track the lead. Leg reach is limited by the supplied artwork.
+- For a complex scene, select **Trace a character** before upload, click around the outline and cut it out. Repeat for each character. Supply a clean background separately. Occluded pixels and hidden body parts cannot be recovered. Upload side or back artwork and select **Use uploaded pose in this shot** to change the view. Check joints for each view.
+- Match dialogue names to rig names or use a single first name at the start of Action or Partner action. Unknown names default to lead. Check the speaking role. Align eye and mouth markers before enabling blink, expressions and speech motion. These use the source texture.
+- HD import is optional for uploaded clips and ComfyUI output. Up to 8 seconds at 30 fps and 1920×1080 or 1080×1920, subject to 32 MB input, 48 MB extracted frames and 510 million project pixels. A full HD strip may use 2 GB plus overhead. Keep the default on memory-limited devices. Sampling cannot create missing source detail.
+- Regression checks from the project root: `node tests/motion17.js` and `PYTHONPATH=.:tests python3 -m unittest quality17`. The Python tests require FFmpeg, NumPy and SciPy.
+
 
 ## Make uploaded characters move
 
@@ -43,7 +67,7 @@ V15 adds raster artwork scenes alongside the existing animated cartoon rigs. You
 
 ### Optional image-to-video AI
 
-- Generate a short clip in an external image-to-video tool and import it with **AI motion clip → Import generated MP4/WebM**. The studio samples the first eight seconds at 12 fps, up to 960 pixels per side, then uses its own narration and effects. This is a memory-bounded motion strip, not full-resolution native video editing. A longer scene holds the last imported frame.
+- Generate a short clip in an external image-to-video tool and import it with **AI motion clip → Import generated MP4/WebM**. By default the studio samples the first eight seconds at 12 fps, up to 960 pixels per side, then uses its own narration and effects. This is a memory-bounded motion strip, not full-resolution native video editing. A longer scene holds the last imported frame.
 - Or run [ComfyUI](https://docs.comfy.org/development/overview) locally (or forward a trusted GPU server to local port 8188). Install a compatible image-to-video model and all required nodes. Configure a working image-to-video graph with a video output node and export it in **API format**. In the JSON, set the image loader's input to the exact string `__STUDIO_IMAGE__` and motion text input to `__STUDIO_PROMPT__`. Use only workflows you trust: they execute the installed ComfyUI nodes and may have their own service requirements.
 - Select a source image in the scene, upload your workflow JSON, enter the motion prompt and press **Generate motion with ComfyUI**. The local adapter submits the workflow, waits for its video output and imports the motion strip into your scene. No model weights or hosted credentials are bundled; a GPU server is recommended for heavy video models. On an 8 GB Mac, prefer the local compositor or externally generated short clips.
 

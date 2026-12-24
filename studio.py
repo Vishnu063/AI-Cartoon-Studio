@@ -89,7 +89,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(json.dumps(dict(**soundtrack.capabilities(),neural=production.MODEL.exists() and Path(str(production.MODEL)+'.json').exists() and __import__('importlib.util').util.find_spec('piper_tts') is not None,sync=bool(shutil.which('rhubarb')))).encode())
         if self.path=='/v2':return self.send((ROOT/'v2.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/one-call.json':return self.send((ROOT/'one-call.json').read_bytes())
-        if self.path in ("/rig16.js","/image15.js","/shadow14.txt","/director.js","/frozen.txt","/timeline.js","/seven.js","/cast9.js","/chase.txt","/future.txt","/porch.txt","/signal.txt","/shadow.txt","/rooftop.b64","/motion.js","/edit.js","/rescue.txt","/relay.txt","/voyage.txt","/voyage.js","/cinema.js",'/street.js','/stage.js','/story.js','/primitives.js','/editor.js','/episode.txt'):
+        if self.path in ("/motion17.js","/rig16.js","/image15.js","/shadow14.txt","/director.js","/frozen.txt","/timeline.js","/seven.js","/cast9.js","/chase.txt","/future.txt","/porch.txt","/signal.txt","/shadow.txt","/rooftop.b64","/motion.js","/edit.js","/rescue.txt","/relay.txt","/voyage.txt","/voyage.js","/cinema.js",'/street.js','/stage.js','/story.js','/primitives.js','/editor.js','/episode.txt'):
             return self.send((ROOT/self.path[1:]).read_bytes(),'text/javascript; charset=utf-8' if self.path.endswith('js') else 'text/plain; charset=utf-8')
         if self.path=='/':return self.send((ROOT/'studio.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/action.js': return self.send((ROOT/'action.js').read_bytes(),'text/javascript; charset=utf-8')
@@ -110,9 +110,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Origin')!=ORIGIN or self.headers.get('Host')!=ORIGIN[7:]: return self.send_error(403)
         try:
             n=int(self.headers['Content-Length'])
-            if self.path=="/image-clip":
+            if self.path in ("/image-clip","/image-clip-hd"):
                 if not 0<n<=image_motion.MAX_VIDEO: raise ValueError("Clip is too large.")
-                return self.send(json.dumps(image_motion.extract(self.rfile.read(n))).encode())
+                return self.send(json.dumps(image_motion.extract(self.rfile.read(n), self.path.endswith("-hd"))).encode())
             if self.path=="/source":
                 return self.send(json.dumps(cuts.load(self.rfile,n)).encode())
             if not 0<=n<=16000000: raise ValueError('Batch too large')
@@ -154,8 +154,13 @@ class Handler(BaseHTTPRequestHandler):
                     proc.wait()
                 rate=int(raw) if raw in [b'30',b'15',b'12'] else FPS
                 proc=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','image2pipe','-framerate',str(rate),'-vcodec','mjpeg','-i','-','-i','track.wav','-c:v','libx264','-preset','veryfast','-threads','3','-crf','16','-pix_fmt','yuv420p','-c:a','aac','-b:a','256k','-movflags','+faststart','film.mp4'],stdin=subprocess.PIPE)
-            elif self.path=='/frames': proc.stdin.write(raw)
+            elif self.path=='/frames':
+                if not proc or proc.poll() is not None or proc.stdin.closed:
+                    raise ValueError("Start an export before sending frames.")
+                proc.stdin.write(raw)
             elif self.path=='/finish':
+                if not proc or proc.poll() is not None or proc.stdin.closed:
+                    raise ValueError("No active export.")
                 proc.stdin.close()
                 if proc.wait(timeout=90): raise ValueError('Encoding failed')
                 return self.movie("film.mp4")

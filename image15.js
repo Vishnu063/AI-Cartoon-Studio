@@ -1,7 +1,7 @@
 // V15: raster scene compositor. Pure Canvas, no external model required.
 // Asset IDs are project-local; stills and motion strips are stored once.
 const imageAssets15 = new Map();
-const imageModes15 = ["still","push","pull","pan left","pan right","handheld","impact"];
+const imageModes15 = ["still","follow","push","pull","pan left","pan right","handheld","impact"];
 const layerMoves15 = ["keyframes","float","run","jump","strike","recoil","sway"];
 const imageEffects15 = ["none","sparks","embers","rain","dust"];
 const limit15 = (value, min, max, fallback) =>
@@ -51,18 +51,24 @@ async function decodeImage15(source){
 async function decodeAsset15(asset){
   if(!asset||typeof asset.id!=="string"||asset.id.length>100||typeof asset.name!=="string")throw Error("Invalid image asset");
   const sources=Array.isArray(asset.frames)?asset.frames:[asset.src];
-  if(!sources.length||sources.length>96)throw Error("Motion clip must contain 1–96 frames.");
+  if(!sources.length||sources.length>240)throw Error("Motion clip must contain 1–240 frames.");
   const frames=[];
-  for(const source of sources)frames.push(await decodeImage15(source));
+  let pixels=0;
+  for(const source of sources){
+    const frame=await decodeImage15(source);
+    pixels+=frame.width*frame.height;
+    if(pixels>510000000)throw Error("Motion clip exceeds memory budget.");
+    frames.push(frame);
+  }
   return {id:asset.id,name:asset.name.slice(0,120),frames: sources,images:frames,
-    fps:limit15(asset.fps,1,24,12),kind:sources.length>1?"motion":"still"};
+    fps:limit15(asset.fps,1,30,12),kind:sources.length>1?"motion":"still"};
 }
 function assetPayload15(asset){
   return {id:asset.id,name:asset.name,frames:asset.frames,fps:asset.fps};
 }
 function checkAssetBudget15(assets){
   const pixels=[...assets.values()].reduce((sum,a)=>sum+a.images.reduce((n,i)=>n+i.width*i.height,0),0);
-  if(assets.size>150||pixels>150000000)throw Error("Image library memory limit reached. Use smaller images or shorter clips; start a new project to free unused assets.");
+  if(assets.size>150||pixels>510000000)throw Error("Image library memory limit reached. Use smaller images or shorter clips; start a new project to free unused assets.");
 }
 async function loadImageLibrary15(entries){
   const next=new Map();
@@ -112,7 +118,7 @@ function frameAsset15(id,t){
   const a=imageAssets15.get(id);
   return a?.images[Math.min(a.images.length-1,Math.floor(Math.max(0,t)*a.fps))];
 }
-function imageCamera15(data,u,t){
+function imageCamera15(data,u,t,hit=null){
   const n=u*u*(3-2*u);let z=1,dx=0,dy=0;
   if(data.camera==="push")z=1+.14*n;
   if(data.camera==="pull")z=1.14-.14*n;
@@ -120,8 +126,12 @@ function imageCamera15(data,u,t){
     z=1.15;dx=(data.camera==="pan left"?1:-1)*.06*(2*n-1);
   }
   if(data.camera==="handheld"){z=1.055;dx=.008*Math.sin(t*5);dy=.008*Math.cos(t*4);}
+  if(data.camera==="follow"&&data.rigs?.length){
+    const lead=data.rigs.find(r=>r.role==="lead")||data.rigs[0];
+    z=1.16;dx=Math.max(-.08,Math.min(.08,(lead.x-state17(lead,data,u).x)*z/100));
+  }
   if(data.camera==="impact"){
-    const shake=Math.exp(-(((u-.5)*10)**2));
+    const shake=hit===false?0:hit?Math.exp(-((u-hit.u)*data.duration*11)):Math.exp(-(((u-.5)*10)**2));
     z=1.04+.12*shake;dx=.012*shake*Math.sin(t*62);dy=.012*shake*Math.cos(t*73);
   }
   return {z,dx,dy};
@@ -161,6 +171,11 @@ function paintImageFX15(ctx,data,w,h,u,t){
       angle=r(i+1)*Math.PI*2;const dist=p*(60+r(i+7)*460);
       x=w*data.effectX/100+Math.cos(angle)*dist;y=h*data.effectY/100+Math.sin(angle)*dist;
       alpha=(1-p)*.92;length=8+r(i+4)*22;color="#ffd16a";
+      if(i%5===0){
+        ctx.save();ctx.translate(x,y+p*p*110);ctx.rotate(angle+p*5);
+        ctx.globalAlpha=alpha;ctx.fillStyle="#b97aff";ctx.beginPath();
+        ctx.moveTo(-6,0);ctx.lineTo(2,-4);ctx.lineTo(8,2);ctx.lineTo(0,4);ctx.fill();ctx.restore();continue;
+      }
     }else if(data.effect==="rain"){
       x=(r(i)*w+t*60)%w;y=(r(i+90)*h+t*(310+r(i+2)*270))%h;
       alpha=.17+r(i+6)*.22;length=16+r(i+5)*26;angle=Math.PI*.44;color="#b8ddff";
@@ -177,7 +192,9 @@ function paintImageFX15(ctx,data,w,h,u,t){
 function drawImageScene15(s,k,info){
   const data=s.imageScene, tall=cv.height>cv.width,w=tall?405:1280,h=720;
   const t=k/30,u=Math.max(0,Math.min(1,k/Math.max(1,info.frames-1)));
-  const camera=imageCamera15(data,u,t);
+  const hits=contacts17(data,w,h);
+  const hit=hits?hits.filter(q=>q.u<=u).at(-1)||false:null;
+  const camera=imageCamera15(data,u,t,hit);
   const z=camera.z*(s.zoom||100)/100 + ((s.zoomEnd>=100?s.zoomEnd:s.zoom||100)-(s.zoom||100))*u/100;
   const dx=camera.dx*w+(s.offset||0)*(tall?.35:1),dy=camera.dy*h;
   c.save();c.setTransform(cv.width/w,0,0,cv.height/h,0,0);
@@ -199,8 +216,19 @@ function drawImageScene15(s,k,info){
     c.rotate(p.angle*Math.PI/180);c.scale((layer.flip?-1:1)*z,z);
     c.globalAlpha=layer.opacity/100;c.drawImage(image,-width*layer.anchorX/100,-height*layer.anchorY/100,width,height);c.restore();
   }
-  for(const rig of data.rigs||[])drawRig16(c,rig,s,w,h,z,dx,dy,t,u,info.mouth?.[k]);
-  paintImageFX15(c,data,w,h,u,t);
+  for(const rig of data.rigs||[])drawRig16(c,rig,s,w,h,z,dx,dy,t,u,info.mouth?.[k],hit);
+  if(data.effect==="sparks"&&hits){
+    if(hit){
+      const age=(u-hit.u)*data.duration;
+      const x=w/2+(hit.x-w/2)*z+dx,y=h/2+(hit.y-h/2)*z+dy;
+      if(age<.18){
+        const glow=c.createRadialGradient(x,y,0,x,y,80);
+        glow.addColorStop(0,"#fffaca");glow.addColorStop(1,"#ff902000");
+        c.save();c.globalAlpha=1-age/.18;c.fillStyle=glow;c.fillRect(x-80,y-80,160,160);c.restore();
+      }
+      paintImageFX15(c,{...data,effectX:x*100/w,effectY:y*100/h},w,h,.48+age/1.2,t);
+    }
+  }else paintImageFX15(c,data,w,h,u,t);
   if(s.brief?.end||s.brief?.cta){
     const remaining=info.frames-k;
     if(remaining<=Math.min(66,Math.floor(info.frames*.4))){
@@ -219,9 +247,9 @@ function drawImageScene15(s,k,info){
     c.font="bold "+(tall?28:42)+"px system-ui";
     const size=(tall?28:42)*Math.min(1,w*.88/Math.max(1,c.measureText(title).width));
     c.font="bold "+size+"px system-ui";const width=Math.min(w-10,c.measureText(title).width+36);
-    c.fillStyle="#070e23de";c.beginPath();c.roundRect((w-width)/2,650-size,width,size+24,12);c.fill();
+    c.fillStyle="#070e23de";c.beginPath();c.roundRect((w-width)/2,(tall?545:650)-size,width,size+24,12);c.fill();
     c.fillStyle=s.captionStyle==="gold"?"#ffd18b":s.captionStyle==="mint"?"#85efc9":"#fff";
-    c.textAlign="center";c.fillText(title,w/2,656);
+    c.textAlign="center";c.fillText(title,w/2,tall?551:656);
   }
   if(s.transition!=="cut"&&k<8){c.globalAlpha=1-k/8;c.fillStyle=s.transition==="flash"?"#fff":"#080a15";c.fillRect(0,0,w,h);}
   c.restore();
@@ -369,7 +397,7 @@ function setupImage15(){
     work(async()=>{
       if(file.size>32000000)throw Error("Choose a video clip up to 32 MB.");
       message("Extracting motion frames locally…");
-      const result=await api("image-clip",file);
+      const result=await api(by("hd17").checked?"image-clip-hd":"image-clip",file);
       await addMotion15(result,file.name);
     });
   };
@@ -380,7 +408,7 @@ function setupImage15(){
     const workflow=JSON.parse(await file.text());
     const prompt=by("imagePrompt15").value.trim();if(!prompt)throw Error("Describe the desired movement.");
     message("Submitting image-to-video workflow to ComfyUI on localhost:8188…");
-    const response=await api("image-motion",{image:a.frames[0],workflow,prompt});
+    const response=await api("image-motion",{image:a.frames[0],workflow,prompt,hd:by("hd17").checked});
     for(let i=0;i<300;i++){
       await new Promise(resolve=>setTimeout(resolve,2000));
       const job=await api("image-motion-status",{id:response.id});

@@ -1,0 +1,148 @@
+// One normalized action timeline for preview, export and the audio mixer.
+function beats17(r,d){
+  const actions=r.action==="script"?rigCommands16(r.role==="partner"?d.partner16:d.action16):[r.action];
+  return actions.flatMap((a,i)=>{
+    const sub=a==="fight"?["block","punch","kick"]:[a];
+    return sub.map((action,j)=>({action,start:(i+j/sub.length)/actions.length,length:1/(sub.length*actions.length)}));
+  });
+}
+const moving17=b=>["walk","run"].includes(b.action);
+const clamp17=x=>Math.max(0,Math.min(1,x));
+function smooth17(x){x=clamp17(x);return x*x*(3-2*x);}
+function state17(r,d,u){
+  const beats=beats17(r,d),b=beats.find(b=>u<b.start+b.length)||beats.at(-1);
+  const moves=beats.filter(moving17),span=moves.reduce((n,m)=>n+m.length,0);
+  const distance=r.travel||(span?(r.flip?-22:22):0);
+  const progress=span?moves.reduce((n,m)=>n+m.length*clamp17((u-m.start)/m.length),0)/span:u;
+  return {b,x:r.x+distance*(progress-.5),v:clamp17((u-b.start)/b.length),stride:span?distance*b.length/span:0};
+}
+// Solve a knee in sprite coordinates. The shoe stays level during stance.
+function plant17(parts,matrices,side,dx,dy){
+  const p=parts.p,H=p["hip"+side],K=p["knee"+side],A=p["ankle"+side];
+  const start=matrices.body.transformPoint({x:H[0],y:H[1]});
+  const x=A[0]+dx-start.x,y=A[1]+dy-start.y;
+  const a=Math.hypot(K[0]-H[0],K[1]-H[1]),b=Math.hypot(A[0]-K[0],A[1]-K[1]);
+  if(Math.min(a,b)<1)return;
+  const dist=Math.max(Math.abs(a-b)+.001,Math.min(a+b,Math.hypot(x,y)));
+  const base=Math.atan2(y,x),angle=base-Math.acos(Math.max(-1,Math.min(1,(a*a+dist*dist-b*b)/(2*a*dist))));
+  const knee=[start.x+a*Math.cos(angle),start.y+a*Math.sin(angle)];
+  const end=[start.x+dist*Math.cos(base),start.y+dist*Math.sin(base)];
+  function align(from,to,origin,theta){
+    return new DOMMatrix().translate(...origin).rotate((theta-Math.atan2(to[1]-from[1],to[0]-from[0]))*180/Math.PI).translate(-from[0],-from[1]);
+  }
+  matrices["thigh"+side]=align(H,K,[start.x,start.y],angle);
+  matrices["shin"+side]=align(K,A,knee,Math.atan2(end[1]-knee[1],end[0]-knee[0]));
+  matrices["foot"+side]=new DOMMatrix().translate(end[0]-A[0],end[1]-A[1]);
+}
+function actor17(r,d,u,t,w,h,contact=null){
+  const asset=imageAssets15.get(r.asset);if(!asset)return null;
+  const parts=rigParts16(asset,r),{b,x,v,stride}=state17(r,d,u),a=b.action;
+  const sc=h*r.height/100/parts.h,dir=r.flip?-1:1;
+  const pose=poseRig16(a,t,v),matrices={};
+  let crouch=0,offset=0,swing=0;
+  if(moving17(b)){
+    const run=a==="run",travel=stride*w/100/sc*dir;
+    const cycles=Math.max(1,Math.ceil(Math.abs(travel)/parts.h/.28),Math.round(d.duration*b.length*(run?1.8:1.1)));
+    const phase=v*cycles,gate=smooth17(phase*3)*smooth17((cycles-phase)*3);
+    const wave=Math.sin(phase*2*Math.PI)*gate;
+    offset=travel/cycles*(.25-Math.abs(phase%1-.5))*gate;
+    swing=wave*wave*(run?.078:.044)*parts.h;
+    crouch=(.012+.008*Math.cos(phase*4*Math.PI))*gate;
+    Object.assign(pose,{lift:0,lean:(run?-6:-2)*gate,armL:wave*30,armR:-wave*30,foreL:-gate*28,foreR:-gate*24,head:gate*3});
+    pose.leftSwing=wave>0;
+  }
+  if(a==="jump"){
+    const f=clamp17((v-.16)/.68);
+    pose.lift=.26*4*f*(1-f);
+    crouch=.034*(Math.sin(Math.PI*clamp17(v/.16))+Math.sin(Math.PI*clamp17((v-.84)/.16)));
+    Object.assign(pose,{thighL:23*pose.lift/.26,thighR:-32*pose.lift/.26,shinL:-26*pose.lift/.26,shinR:48*pose.lift/.26});
+  }
+  if(a==="kick"||a==="punch"){
+    const hit=smooth17((v-.19)/.31)*(1-smooth17((v-.54)/.4));
+    const wind=Math.sin(Math.PI*clamp17(v/.5));
+    pose.lift=0;pose.lean=(a==="kick"?11:-9)*hit;
+    if(a==="kick")Object.assign(pose,{thighR:-103*hit-38*wind,shinR:64*wind,footR:23*hit});
+    else Object.assign(pose,{armR:-61*hit,foreR:6*hit-51*wind});
+  }
+  if(a==="flying kick"){
+    const arc=clamp17((v-.13)/.74),reach=smooth17((v-.26)/.24)*(1-smooth17((v-.56)/.27));
+    pose.lift=.19*4*arc*(1-arc);
+    const tuck=pose.lift/.19;
+    Object.assign(pose,{lean:12*tuck,thighR:-45*tuck-60*reach,shinR:62*(tuck-reach),
+      thighL:-27*tuck,shinL:100*tuck,footR:24*reach,armL:46*tuck,armR:-54*tuck,head:-10*tuck});
+  }
+  if(contact?.target===r&&a!=="block"){
+    const age=(u-contact.u)*d.duration;
+    if(age>=0&&age<.36){
+      const reaction=Math.sin(Math.PI*age/.36);
+      pose.lean+=dir*contact.dir*14*reaction;pose.head+=dir*contact.dir*7*reaction;
+    }
+  }
+  const grounded=!pose.lift||!["jump","flying kick"].includes(a);
+  if(grounded)pose.lift=0;
+  // Counter the lower hip's rotation so the supporting leg can reach the floor.
+  if(grounded)crouch+=Math.abs(Math.sin(pose.lean*Math.PI/180))*.065;
+  for(const bone of parts.bones.slice(1).concat(parts.bones[0])){
+    const parent=matrices[bone.parent]||new DOMMatrix().translate(0,(crouch-pose.lift)*parts.h);
+    const [px,py]=bone.from;
+    matrices[bone.name]=parent.translate(px,py).rotate((bone.name==="body"?pose.lean:pose[bone.name])||0).translate(-px,-py);
+  }
+  if(grounded){
+    plant17(parts,matrices,"L",offset,pose.leftSwing?-swing:0);
+    if(a!=="kick")plant17(parts,matrices,"R",-offset,pose.leftSwing?0:-swing);
+  }
+  const sx=w*x/100,sy=h*r.floor/100;
+  function point(bone,key){
+    const [x,y]=parts.p[key],q=matrices[bone].transformPoint({x,y});
+    return [sx+dir*sc*(q.x-parts.p.root[0]),sy+sc*(q.y-parts.h)];
+  }
+  return {parts,matrices,sx,sy,dir,sc,pose,point};
+}
+function contacts17(d,w,h){
+  const hits=[];let strikes=false;
+  for(const r of d.rigs||[]){
+    const other=d.rigs.find(o=>o.role!==r.role);
+    for(const b of beats17(r,d)){
+      if(!["kick","punch","flying kick"].includes(b.action))continue;
+      strikes=true;
+      const u=b.start+b.length*.5,t=u*d.duration;
+      const actor=actor17(r,d,u,t,w,h);if(!actor)continue;
+      const [x,y]=b.action.endsWith("kick")?actor.point("footR","toeR"):actor.point("handR","handR");
+      if(other){
+        const target=actor17(other,d,u,t,w,h);if(!target)continue;
+        if((target.sx-actor.sx)*actor.dir<=0)continue;
+        const radius=target.sc*target.parts.h*.14;
+        const guard=state17(other,d,u).b.action==="block";
+        const lines=[["body","root","neck"],["head","neck","mouth"]];
+        if(guard)lines.push(["foreR","elbowR","wristR"],["foreL","elbowL","wristL"]);
+        if(!lines.some(([bone,i,j])=>pointSegment16(x,y,target.point(bone,i),target.point(bone,j))<=radius**2))continue;
+      }
+      hits.push({u,x,y,target:other,dir:actor.dir});
+    }
+  }
+  return strikes?hits.sort((a,b)=>a.u-b.u):null;
+}
+function audioShot17({overlay,...s}){
+  const d=s.imageScene;if(!d?.rigs?.length)return s;
+  const hits=contacts17(d,cv.height>cv.width?405:1280,720);
+  if(hits)s.hitTimes17=hits.map(hit=>hit.u);
+  s.moves17=d.rigs.flatMap(r=>beats17(r,d).filter(moving17).map(b=>[b.action,b.start,b.start+b.length]));
+  return s;
+}
+
+// Place the partner near the extended limb. Keep the user's floor and scale.
+function stage17(d,w,h){
+  const lead=d.rigs.find(r=>r.role==="lead"),other=d.rigs.find(r=>r.role==="partner");
+  if(!lead||!other)return false;
+  const hit=contacts17({...d,rigs:[lead]},w,h)?.[0];
+  if(!hit)return false;
+  const original={...other};
+  other.flip=!lead.flip;
+  const direction=lead.flip?-1:1;
+  const base=hit.x*100/w+other.x-state17(other,d,hit.u).x;
+  for(const gap of [.115,.09,.06,.03,0]){
+    other.x=base+direction*gap*h*other.height/w;
+    if(other.x>=0&&other.x<=100&&contacts17(d,w,h)?.some(q=>q.u===hit.u))return true;
+  }
+  Object.assign(other,original);return false;
+}

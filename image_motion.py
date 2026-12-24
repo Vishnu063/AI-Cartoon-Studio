@@ -23,8 +23,10 @@ _lock = threading.Lock()
 _jobs = {}
 
 
-def extract(raw):
+def extract(raw, hd=False):
     """Decode at most eight seconds, without audio or external protocols."""
+    fps = 30 if hd else FPS
+    width, height = (1920,1080) if hd else (960,960)
     if not 0 < len(raw) <= MAX_VIDEO:
         raise ValueError("Choose a motion clip up to 32 MB.")
     if raw[4:8] == b"ftyp":
@@ -41,20 +43,20 @@ def extract(raw):
             "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
             "-threads", "2", "-f", fmt, "-i", str(clip), "-map", "0:v:0",
             "-t", str(SECONDS), "-an", "-sn", "-dn",
-            "-vf", f"fps={FPS},scale='min(960,iw)':'min(960,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+            "-vf", f"fps={fps},scale='min(if(gte(iw,ih),{width},{height}),iw)':'min(if(gte(iw,ih),{height},{width}),ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
             "-threads", "2", "-q:v", "4", str(root / "frame-%04d.jpg"),
         ]
         try:
             subprocess.run(args, check=True, capture_output=True, timeout=90)
         except subprocess.CalledProcessError as exc:
             raise ValueError("Unable to decode the motion clip.") from exc
-        files = sorted(root.glob("frame-*.jpg"))[:FPS * SECONDS]
+        files = sorted(root.glob("frame-*.jpg"))[:fps * SECONDS]
         if not files:
             raise ValueError("No visual frames found in this clip.")
         # Keep total encoded project size bounded.
-        if sum(p.stat().st_size for p in files) > 15_000_000:
+        if sum(p.stat().st_size for p in files) > (48_000_000 if hd else 15_000_000):
             raise ValueError("Clip frames are too large. Import a lower-resolution clip.")
-        return dict(fps=FPS, duration=len(files) / FPS, frames=[
+        return dict(fps=fps, duration=len(files) / fps, frames=[
             "data:image/jpeg;base64," + base64.b64encode(p.read_bytes()).decode("ascii")
             for p in files
         ])
@@ -132,7 +134,7 @@ def _set(job, **result):
         _jobs[job] = result
 
 
-def _generate(job, validated):
+def _generate(job, validated, hd=False):
     workflow, text, raw, ext = validated
     try:
         name = _upload(raw, ext)
@@ -161,7 +163,7 @@ def _generate(job, validated):
                                 query = parse.urlencode(dict(filename=filename,
                                     subfolder=item.get("subfolder",""), type=item.get("type","output")))
                                 _set(job, state="extracting frames")
-                                result = extract(_request("/view?" + query, max_bytes=MAX_VIDEO))
+                                result = extract(_request("/view?" + query, max_bytes=MAX_VIDEO), hd)
                                 _set(job, state="done", **result)
                                 return
                 if status.get("completed"):
@@ -182,7 +184,7 @@ def start(data):
         _jobs.clear()
         job = uuid.uuid4().hex
         _jobs[job] = dict(state="uploading image")
-    threading.Thread(target=_generate, args=(job, validated), daemon=True).start()
+    threading.Thread(target=_generate, args=(job, validated, data.get("hd") is True), daemon=True).start()
     return dict(id=job)
 
 

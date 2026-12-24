@@ -554,7 +554,7 @@ async function prepare() {
   );
   let r = v3
     ? await api("mix", {
-        shots: scenes.map(({overlay,...s})=>s),
+        shots: scenes.map(audioShot17),
         voice: by("voice").value,
         long: by("long").checked,
         score: by("score").value,
@@ -664,7 +664,7 @@ if (v3) {
     if (voice === "silent") throw Error("Choose a voice to hear the line.");
     message("Preparing voice preview…");
     const blob = await api("audition", {
-      shot: {...scenes[index],overlay:undefined}, voice, effects: by("effects").checked
+      shot: audioShot17(scenes[index]), voice, effects: by("effects").checked
     }, true);
     const player = by("lineAudio");
     if (player.src) URL.revokeObjectURL(player.src);
