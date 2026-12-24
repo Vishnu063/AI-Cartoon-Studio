@@ -86,9 +86,144 @@ def parabolic_jump_height(u: float, takeoff_u: float, land_u: float, apex_h: flo
     return max(0.0, apex_h * 4.0 * w * (1.0 - w))
 
 
+def _asset_fingerprint(path_str: str) -> str:
+    p = Path(path_str)
+    if not p.is_file():
+        return f"missing:{path_str}"
+    st = p.stat()
+    h = hashlib.sha256()
+    h.update(f"{st.st_size}:{int(st.st_mtime_ns)}".encode("utf-8"))
+    with p.open("rb") as fh:
+        h.update(fh.read(65536))
+    return h.hexdigest()[:12]
+
+
 def scene_cache_key(scene: dict, quality: str) -> str:
-    payload = json.dumps({"scene": scene, "quality": quality, "v": "v23.1"}, sort_keys=True)
+    assets = {}
+    for k in ("bg_image", "char_image"):
+        if scene.get(k):
+            assets[k] = _asset_fingerprint(str(scene[k]))
+    payload = json.dumps({"scene": scene, "assets": assets, "quality": quality, "v": "v23.2"}, sort_keys=True)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+VALID_MODES = ("rigged_3d", "illustrated_2d", "rigged_2d", "hybrid", "dance")
+VALID_ENVS = ("rooftop", "street", "dining_room", "dance_stage", "office", "bedroom", "restaurant", "hospital", "school", "fantasy")
+VALID_GRADES = ("neutral", "sunset", "noir", "flashback", "warm", "neon")
+VALID_CAMERAS = ("wide", "medium", "dialogue", "low_hero")
+
+
+def validate_and_compile_story(story_input) -> dict:
+    """Validate and compile a custom story (JSON dict/list or plain-text scene blocks) into normalized V23 scenes."""
+    warnings: List[str] = []
+    errors: List[str] = []
+    raw_scenes: List[dict] = []
+    title = "Custom V23 Story"
+
+    if isinstance(story_input, str):
+        text = story_input.strip()
+        if text.startswith("{") or text.startswith("["):
+            parsed = json.loads(text)
+            return validate_and_compile_story(parsed)
+        # Parse plain-text blocks separated by blank lines
+        blocks = [b.strip() for b in text.split("\n\n") if b.strip()]
+        for bi, blk in enumerate(blocks):
+            sc: dict = {"id": f"scene_{bi + 1:02d}", "mode": "rigged_3d", "duration": 10.0, "environment": "rooftop", "grade": "sunset", "camera": "medium", "cast": [], "dialogue": []}
+            for line in blk.splitlines():
+                if ":" not in line:
+                    sc["dialogue"].append({"speaker": "max", "text": line.strip(), "start": 0.8 + len(sc["dialogue"]) * 2.8, "voice_role": "Young"})
+                    continue
+                k, v = line.split(":", 1)
+                kl, vv = k.strip().lower(), v.strip()
+                if kl in ("scene", "title", "id"):
+                    sc["id"] = vv.lower().replace(" ", "_")[:36]
+                elif kl == "mode":
+                    sc["mode"] = vv.lower()
+                elif kl in ("duration", "seconds", "len"):
+                    try:
+                        sc["duration"] = float(vv.lower().rstrip("s").strip())
+                    except ValueError:
+                        warnings.append(f"Scene {bi+1}: invalid duration '{vv}', defaulting to 10s.")
+                elif kl in ("environment", "env", "background", "set"):
+                    sc["environment"] = vv.lower().replace(" ", "_")
+                elif kl in ("grade", "color", "mood"):
+                    sc["grade"] = vv.lower()
+                elif kl == "camera":
+                    sc["camera"] = vv.lower().replace(" ", "_")
+                elif kl in ("action", "movement"):
+                    sc["action"] = vv.lower().replace(" ", "_")
+                elif kl in ("characters", "cast"):
+                    names = [n.strip().lower() for n in vv.split(",") if n.strip()]
+                    for ci, nm in enumerate(names):
+                        xpos = 0.0 if len(names) == 1 else -0.95 + ci * (1.9 / max(1, len(names) - 1))
+                        yaw = 0.0 if ci == 0 else math.pi
+                        sc["cast"].append({"name": nm, "x": round(xpos, 2), "y": 0.0, "yaw": yaw, "action": sc.get("action", "idle")})
+                elif kl in ("dialogue", "narration", "line"):
+                    if ":" in vv:
+                        sp, txt = vv.split(":", 1)
+                        sp_id = sp.strip().lower().replace(" ", "_")
+                        txt_s = txt.strip()
+                    else:
+                        sp_id = "max"
+                        txt_s = vv
+                    if txt_s:
+                        prof = get_profile(sp_id)
+                        sc["dialogue"].append({"speaker": prof.id, "text": txt_s, "start": round(0.7 + len(sc["dialogue"]) * 2.8, 2), "voice_role": prof.voice_role})
+                else:
+                    warnings.append(f"Scene {bi+1}: unrecognized field '{k.strip()}'.")
+            if not sc["cast"] and sc["mode"] != "dance":
+                sc["cast"] = [{"name": "max", "x": 0.0, "y": 0.0, "yaw": 0.0, "action": sc.get("action", "talk" if sc["dialogue"] else "idle")}]
+            if sc["mode"] == "dance" and not sc["cast"]:
+                sc["cast"] = [{"name": "luna", "x": 0.0, "y": 0.0, "yaw": -math.pi * 0.5}]
+            raw_scenes.append(sc)
+    elif isinstance(story_input, dict):
+        title = str(story_input.get("title", title))
+        raw_scenes = list(story_input.get("scenes", []))
+    elif isinstance(story_input, list):
+        raw_scenes = list(story_input)
+    else:
+        errors.append("Story input must be a JSON object, scene list, or plain-text script.")
+
+    if not raw_scenes:
+        errors.append("Story contains no scenes.")
+
+    normalized: List[dict] = []
+    for i, sc in enumerate(raw_scenes):
+        if not isinstance(sc, dict):
+            errors.append(f"Scene {i+1} must be an object.")
+            continue
+        ns = dict(sc)
+        ns["id"] = str(ns.get("id") or f"scene_{i+1:02d}")
+        mode = str(ns.get("mode", "rigged_3d")).lower()
+        if mode not in VALID_MODES:
+            warnings.append(f"{ns['id']}: unsupported mode '{mode}', using 'rigged_3d'.")
+            mode = "rigged_3d"
+        ns["mode"] = mode
+        dur = float(ns.get("duration", 10.0))
+        if dur < 1.0 or dur > 120.0:
+            warnings.append(f"{ns['id']}: duration {dur}s clamped to [1, 120]s.")
+            dur = clamp(dur, 1.0, 120.0)
+        ns["duration"] = dur
+        env = str(ns.get("environment", "rooftop")).lower()
+        if env not in VALID_ENVS:
+            warnings.append(f"{ns['id']}: unknown environment '{env}', using 'rooftop'.")
+            env = "rooftop"
+        ns["environment"] = env
+        grade = str(ns.get("grade", "sunset")).lower()
+        if grade not in VALID_GRADES:
+            warnings.append(f"{ns['id']}: unknown grade '{grade}', using 'sunset'.")
+            grade = "sunset"
+        ns["grade"] = grade
+        cam = str(ns.get("camera", "medium")).lower()
+        if cam not in VALID_CAMERAS:
+            warnings.append(f"{ns['id']}: unknown camera '{cam}', using 'medium'.")
+            cam = "medium"
+        ns["camera"] = cam
+        if not ns.get("cast"):
+            ns["cast"] = [{"name": "luna", "x": 0.0, "y": 0.0, "yaw": -math.pi * 0.5}] if mode == "dance" else [{"name": "max", "x": 0.0, "y": 0.0, "yaw": 0.0, "action": "idle"}]
+        normalized.append(ns)
+
+    return {"title": title, "scenes": normalized, "total_duration": round(sum(s["duration"] for s in normalized), 2), "warnings": warnings, "errors": errors}
 
 
 def draw_kinetic_caption(rgb: np.ndarray, text: str, speaker: str, progress: float) -> np.ndarray:
@@ -357,8 +492,11 @@ def render_v23_scene_clip(
     quality: str = "standard",
     cache_dir: Optional[Path] = None,
     sheet_path: Optional[Path] = None,
+    progress_cb=None,
+    cancel_event=None,
+    force_rebuild: bool = False,
 ) -> dict:
-    """Render one V23 scene in any of the 5 modes with SHA-256 caching."""
+    """Render one V23 scene in any of the 5 modes with asset-aware SHA-256 caching."""
     import vtk
     from vtk.util.numpy_support import vtk_to_numpy
 
@@ -368,9 +506,9 @@ def render_v23_scene_clip(
     grade = str(scene.get("grade", "sunset"))
     total_frames = int(round(duration * fps))
 
-    # Cache hit check (edit one scene -> rerender only that scene!)
+    # Cache hit check (edit one scene or asset -> rerender only that scene!)
     ckey = scene_cache_key(scene, quality)
-    if cache_dir:
+    if cache_dir and not force_rebuild:
         cache_dir.mkdir(parents=True, exist_ok=True)
         cached_mp4 = cache_dir / f"{ckey}.mp4"
         cached_meta = cache_dir / f"{ckey}.json"
@@ -379,6 +517,8 @@ def render_v23_scene_clip(
             shutil.copy2(cached_mp4, out_mp4)
             meta = json.loads(cached_meta.read_text(encoding="utf-8"))
             meta["cache_hit"] = True
+            if progress_cb:
+                progress_cb(total_frames, total_frames, f"Cache hit: {scene.get('id', 'scene')}")
             return meta
 
     t0 = time.perf_counter()
@@ -729,20 +869,40 @@ def render_v23_scene_clip(
     return meta
 
 
-def assemble_episode(scenes: List[dict], out_mp4: Path, quality: str = "draft", cache_dir: Optional[Path] = None, sheet_path: Optional[Path] = None) -> dict:
-    """Render scenes independently (cached by SHA-256) and stitch seamlessly via FFmpeg concat."""
+def assemble_episode(
+    scenes: List[dict],
+    out_mp4: Path,
+    quality: str = "draft",
+    cache_dir: Optional[Path] = None,
+    sheet_path: Optional[Path] = None,
+    progress_cb=None,
+    cancel_event=None,
+    force_scenes: Optional[List[str]] = None,
+) -> dict:
+    """Render scenes independently (cached by asset-aware SHA-256) and stitch seamlessly via FFmpeg concat."""
     t0 = time.perf_counter()
     cdir = cache_dir or Path(tempfile.mkdtemp(prefix="v23-cache-"))
+    force_set = set(force_scenes or [])
     clip_paths: List[Path] = []
     reports: List[dict] = []
     with tempfile.TemporaryDirectory(prefix="v23-ep-") as tmp:
         td = Path(tmp)
         for i, sc in enumerate(scenes):
+            if cancel_event and cancel_event.is_set():
+                raise RuntimeError("Render cancelled by user.")
+            sid = str(sc.get("id", f"scene_{i+1:02d}"))
+            if progress_cb:
+                progress_cb(i, len(scenes), f"Rendering scene {i+1}/{len(scenes)}: {sid} ({sc.get('mode','rigged_3d')})")
             cp = td / f"scene_{i:02d}.mp4"
-            rep = render_v23_scene_clip(sc, cp, quality=quality, cache_dir=cdir)
+            rep = render_v23_scene_clip(
+                sc, cp, quality=quality, cache_dir=cdir,
+                cancel_event=cancel_event, force_rebuild=(sid in force_set),
+            )
             clip_paths.append(cp)
             reports.append(rep)
-            print(f"  [scene {i+1}/{len(scenes)}] {sc.get('id','')} ({sc.get('mode')}) {rep['duration']}s -> {rep['render_seconds']}s cache={rep['cache_hit']}", flush=True)
+            print(f"  [scene {i+1}/{len(scenes)}] {sid} ({sc.get('mode')}) {rep['duration']}s -> {rep['render_seconds']}s cache={rep['cache_hit']}", flush=True)
+            if progress_cb:
+                progress_cb(i + 1, len(scenes), f"Finished scene {i+1}/{len(scenes)}: {sid} (cache={rep['cache_hit']})")
 
         lst = td / "concat.txt"
         lst.write_text("\n".join(f"file '{p}'" for p in clip_paths) + "\n", encoding="utf-8")
@@ -771,8 +931,10 @@ def assemble_episode(scenes: List[dict], out_mp4: Path, quality: str = "draft", 
         "output": str(out_mp4),
         "quality": quality,
         "scenes": reports,
+        "cache_hits": sum(1 for r in reports if r.get("cache_hit")),
         "total_duration": sum(s["duration"] for s in scenes),
         "total_render_seconds": round(time.perf_counter() - t0, 2),
+        "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0, 1),
         "size_bytes": out_mp4.stat().st_size,
     }
 
@@ -862,8 +1024,11 @@ def story_60s_scenes() -> List[dict]:
 
 
 def main():
-    p = argparse.ArgumentParser(description="AI Cartoon Studio V23 benchmark & episode assembler.")
+    p = argparse.ArgumentParser(description="AI Cartoon Studio V23 benchmark & custom story episode assembler.")
+    p.add_argument("--story", default=None, help="Path to a custom story JSON or plain-text scene script.")
     p.add_argument("--benchmark", choices=["fight", "dance", "dialogue", "image", "story30", "story60", "all"], default="fight")
+    p.add_argument("--force-scene", action="append", default=[], help="Scene ID(s) to force rerender even if cached.")
+    p.add_argument("--preview-scene", default=None, help="Render only this scene ID from --story.")
     p.add_argument("--out-dir", default="v23_outputs")
     p.add_argument("--quality", choices=list(QUALITY_PRESETS), default="draft")
     p.add_argument("--cache-dir", default=None)
@@ -873,6 +1038,32 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     cache_dir = Path(args.cache_dir).resolve() if args.cache_dir else (out_dir / ".cache")
 
+    if args.story:
+        sp = Path(args.story).resolve()
+        compiled = validate_and_compile_story(sp.read_text(encoding="utf-8"))
+        if compiled["errors"]:
+            raise SystemExit("Story validation failed:\n- " + "\n- ".join(compiled["errors"]))
+        for w in compiled["warnings"]:
+            print(f"[WARN] {w}", flush=True)
+        scenes = compiled["scenes"]
+        slug = sp.stem
+        if args.preview_scene:
+            match = [s for s in scenes if s.get("id") == args.preview_scene]
+            if not match:
+                raise SystemExit(f"Scene '{args.preview_scene}' not found in {sp.name}.")
+            mp4 = out_dir / f"{slug}_{args.preview_scene}.mp4"
+            sh = out_dir / f"{slug}_{args.preview_scene}_sheet.png"
+            rep = render_v23_scene_clip(match[0], mp4, args.quality, cache_dir, sh, force_rebuild=(args.preview_scene in args.force_scene))
+        else:
+            mp4 = out_dir / f"{slug}.mp4"
+            sh = out_dir / f"{slug}_sheet.png"
+            rep = assemble_episode(scenes, mp4, args.quality, cache_dir, sh, force_scenes=args.force_scene)
+        rep_path = out_dir / f"{slug}_report.json"
+        rep_path.write_text(json.dumps(rep, indent=2), encoding="utf-8")
+        print(f"DONE -> {mp4} ({rep.get('size_bytes', 0) / 1024:.0f} KB)", flush=True)
+        print(f"Report saved -> {rep_path}", flush=True)
+        return
+
     targets = ["fight", "dance", "dialogue", "image", "story30", "story60"] if args.benchmark == "all" else [args.benchmark]
     bms = benchmark_specs()
     summary = {}
@@ -881,11 +1072,11 @@ def main():
         mp4 = out_dir / f"v23_{name}.mp4"
         sh = out_dir / f"v23_{name}_sheet.png"
         if name == "story30":
-            rep = assemble_episode(story_30s_scenes(), mp4, args.quality, cache_dir, sh)
+            rep = assemble_episode(story_30s_scenes(), mp4, args.quality, cache_dir, sh, force_scenes=args.force_scene)
         elif name == "story60":
-            rep = assemble_episode(story_60s_scenes(), mp4, args.quality, cache_dir, sh)
+            rep = assemble_episode(story_60s_scenes(), mp4, args.quality, cache_dir, sh, force_scenes=args.force_scene)
         else:
-            rep = render_v23_scene_clip(bms[name], mp4, args.quality, cache_dir, sh)
+            rep = render_v23_scene_clip(bms[name], mp4, args.quality, cache_dir, sh, force_rebuild=(name in args.force_scene))
         summary[name] = rep
         print(f"  DONE -> {mp4} ({rep.get('size_bytes', 0) / 1024:.0f} KB)", flush=True)
     (out_dir / "v23_report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")

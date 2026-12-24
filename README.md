@@ -17,10 +17,15 @@ python3 studio.py
 # Render all 6 mandatory V23 benchmarks (draft 640×360 @ 24 fps)
 python3 v23_episode.py --benchmark all --quality draft --out-dir v23_outputs
 
+# Custom story-to-video JSON/text CLI (with selective scene regeneration)
+python3 v23_episode.py --story custom_story.json --quality draft --out-dir v23_outputs
+python3 v23_episode.py --story custom_story.json --preview-scene s2_clash --quality draft --out-dir v23_outputs
+python3 v23_episode.py --story custom_story.json --force-scene ch4_promise_table --quality draft --out-dir v23_outputs
+
 # Native Full HD 1080p @ 30 fps fight benchmark
 python3 v23_episode.py --benchmark fight --quality high --out-dir v23_outputs/high
 
-# Regression tests (V21 + V22 + V23)
+# Regression tests (V21 + V22 + V23 — 18/18 unit tests + V21 rig tests)
 python3 v21_motion.py --test
 PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 -v
 ```
@@ -35,6 +40,9 @@ PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 -v
 | `image` (`draft`) | 640×360 @ 24 | 240 | 73.55s | 431.7 MB | 647 KB | Auto-segmented 2D cutout + parallax + lip-sync + kinetic captions |
 | `story30` (`draft`) | 640×360 @ 24 | 720 | 159.02s | 431.7 MB | 2,369 KB | 3 scenes: sepia flashback, noir street + police car, hybrid 2D |
 | `story60` (`draft`) | 640×360 @ 24 | 1,440 | 105.21s | 449.7 MB | 5,726 KB | 6 scenes — **3/6 SHA-256 cache hits** (`s1`–`s3` reused instantly) |
+| `walk_run_10s` (`draft`) | 640×360 @ 24 | 240 | 28.82s | 386 MB | 623 KB | Custom JSON: walk → forward-leaning run → idle past police car |
+| `custom_story_60s` (`draft`) | 640×360 @ 24 | 1,440 | 240s | 432 MB | 5,165 KB | 6 custom chapters (*The Quiet Bell*) across 3D, hybrid 2D & dance |
+| **`custom_story_3min`** (`draft`) | **640×360 @ 24** | **4,320** | **50.62s** | **374.8 MB** | **15,721 KB** | **18 scenes / 180.03s** — **17/18 cache hits** + 1 edited scene rerender |
 | `fight` (`high`) | **1920×1080 @ 30** | **300** | **156.55s** | **579.4 MB** | **2,389 KB** | Native Full HD CPU-only proof (1.92 fps, 1 collision) |
 
 ### V23 changelog (over V22)

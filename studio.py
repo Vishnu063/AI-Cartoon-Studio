@@ -88,6 +88,22 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/capabilities':
             return self.send(json.dumps(dict(**soundtrack.capabilities(),neural=production.MODEL.exists() and Path(str(production.MODEL)+'.json').exists() and __import__('importlib.util').util.find_spec('piper_tts') is not None,sync=bool(shutil.which('rhubarb')))).encode())
         if self.path=='/v23':return self.send((ROOT/'v23.html').read_bytes(),'text/html; charset=utf-8')
+        if self.path=='/v23-capabilities':
+            import v23_jobs
+            return self.send(json.dumps(v23_jobs.capabilities()).encode())
+        if self.path.startswith('/v23-status?id='):
+            import v23_jobs
+            from urllib.parse import parse_qs, urlparse
+            jid = parse_qs(urlparse(self.path).query).get('id', [''])[0]
+            try:
+                return self.send(json.dumps(v23_jobs.get_status(jid)).encode())
+            except Exception as exc:
+                return self.send(json.dumps({'error': str(exc)}).encode(), status=400)
+        if self.path.startswith('/v23-file?id='):
+            import v23_jobs
+            from urllib.parse import parse_qs, urlparse
+            jid = parse_qs(urlparse(self.path).query).get('id', [''])[0]
+            return self.movie(v23_jobs.get_file(jid))
         if self.path=='/v22':return self.send((ROOT/'v22.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/v22-capabilities':
             import v22_jobs
@@ -137,6 +153,14 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<=n<=16000000: raise ValueError('Batch too large')
             raw=self.rfile.read(n)
             val={}
+            if self.path in ("/v23-compile","/v23-inspect-cutout","/v23-render-scene","/v23-render-episode","/v23-cancel"):
+                import v23_jobs
+                data=json.loads(raw)
+                if self.path=="/v23-compile": return self.send(json.dumps(v23_jobs.compile_story(data)).encode())
+                if self.path=="/v23-inspect-cutout": return self.send(json.dumps(v23_jobs.inspect_cutout(data)).encode())
+                if self.path=="/v23-render-scene": return self.send(json.dumps(v23_jobs.start_scene_preview(data)).encode())
+                if self.path=="/v23-render-episode": return self.send(json.dumps(v23_jobs.start_episode_render(data)).encode())
+                return self.send(json.dumps(v23_jobs.cancel(str(data.get("id","")))).encode())
             if self.path in ("/v22-compile","/v22-parse-script","/v22-render","/v22-cancel"):
                 import v22_jobs
                 data=json.loads(raw)

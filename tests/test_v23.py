@@ -74,6 +74,53 @@ class V23RegressionTests(unittest.TestCase):
         self.assertEqual(sum(s["duration"] for s in s30), 30.0)
         self.assertEqual(sum(s["duration"] for s in s60), 60.0)
 
+    def test_validate_and_compile_plain_text_and_json_story(self):
+        txt = (
+            "Scene: opening\nMode: rigged_3d\nEnvironment: dining_room\nGrade: flashback\n"
+            "Camera: dialogue\nDuration: 8\nCharacters: dad, kid_max\n"
+            "Dialogue: dad: Stay behind me.\n\n"
+            "Scene: weird\nMode: unknown_mode\nDuration: 250\nEnvironment: rooftop\n"
+        )
+        res = v23_episode.validate_and_compile_story(txt)
+        self.assertEqual(len(res["errors"]), 0)
+        self.assertEqual(len(res["scenes"]), 2)
+        self.assertEqual(res["scenes"][0]["environment"], "dining_room")
+        self.assertEqual(res["scenes"][1]["mode"], "rigged_3d")
+        self.assertEqual(res["scenes"][1]["duration"], 120.0)
+        self.assertGreaterEqual(len(res["warnings"]), 2)
+
+    def test_asset_aware_cache_key_invalidates_on_image_change(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "bg.png"
+            p.write_bytes(b"version-1-image-bytes")
+            k1 = v23_episode.scene_cache_key({"id": "s1", "bg_image": str(p)}, "draft")
+            p.write_bytes(b"version-2-image-bytes-modified")
+            k2 = v23_episode.scene_cache_key({"id": "s1", "bg_image": str(p)}, "draft")
+            self.assertNotEqual(k1, k2)
+
+    def test_slice_cutout_honors_manual_hip_pivots(self):
+        im = Image.new("RGBA", (200, 300), (200, 120, 40, 255))
+        joints = v23_hybrid.detect_joints_auto(im, {"hip_l": (0.31, 0.70), "hip_r": (0.69, 0.70)})
+        parts = v23_hybrid._slice_cutout(im, joints)
+        self.assertAlmostEqual(parts["leg_l"][2][0], 200 * 0.31, places=1)
+        self.assertAlmostEqual(parts["leg_r"][2][0], 200 * 0.69, places=1)
+
+    def test_v23_jobs_capabilities_and_inspect_cutout(self):
+        import base64, io, v23_jobs
+        caps = v23_jobs.capabilities()
+        self.assertIn("rigged_3d", caps["modes"])
+        self.assertIn("hybrid", caps["modes"])
+        im = Image.new("RGB", (120, 180), (255, 255, 255))
+        d = ImageDraw.Draw(im)
+        d.rectangle([30, 20, 90, 160], fill=(230, 170, 40))
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        b64 = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        res = v23_jobs.inspect_cutout({"image_data": b64})
+        self.assertTrue(res["preview_data"].startswith("data:image/png;base64,"))
+        self.assertIn("shoulder_l", res["joints"])
+        self.assertIn("mouth", res["joints"])
+
 
 if __name__ == "__main__":
     unittest.main()

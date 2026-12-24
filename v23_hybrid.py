@@ -90,15 +90,21 @@ def detect_joints_auto(rgba: Image.Image, overrides: Optional[dict] = None) -> D
     return joints
 
 
-def _slice_cutout(rgba: Image.Image, joints: dict) -> dict:
-    """Slice a trimmed RGBA character into articulated overlapping layers (head, torso, arms, legs)."""
+def _slice_cutout(rgba: Image.Image, joints: dict, separate_parts: Optional[Dict[str, Image.Image]] = None) -> dict:
+    """Slice a trimmed RGBA character into articulated overlapping layers (head, torso, arms, legs).
+
+    If separate_parts is supplied (dict mapping part name -> RGBA PIL Image), those clean layers
+    are used directly instead of cropping from a flattened cutout.
+    """
     w, h = rgba.size
     ny = int(h * joints["neck"][1])
-    hy = int(h * joints["hip_l"][1])
+    hy = int(h * ((joints["hip_l"][1] + joints["hip_r"][1]) * 0.5))
     sx_l = int(w * joints["shoulder_l"][0])
     sx_r = int(w * joints["shoulder_r"][0])
+    hx_l = int(w * joints["hip_l"][0])
+    hx_r = int(w * joints["hip_r"][0])
 
-    # Slight vertical overlaps eliminate white cracks during rotation
+    # Slight vertical overlaps eliminate cracks during rotation
     head = rgba.crop((0, 0, w, min(h, ny + int(h * 0.04))))
     torso = rgba.crop((max(0, sx_l - int(w * 0.04)), max(0, ny - int(h * 0.02)), min(w, sx_r + int(w * 0.04)), min(h, hy + int(h * 0.05))))
     arm_l = rgba.crop((0, max(0, ny - int(h * 0.01)), min(w, sx_l + int(w * 0.08)), min(h, hy + int(h * 0.06))))
@@ -106,14 +112,20 @@ def _slice_cutout(rgba: Image.Image, joints: dict) -> dict:
     leg_l = rgba.crop((0, max(0, hy - int(h * 0.03)), int(w * 0.52), h))
     leg_r = rgba.crop((int(w * 0.48), max(0, hy - int(h * 0.03)), w, h))
 
-    return {
-        "head": (head, (0, 0), (w * 0.5, ny)),
+    sliced = {
+        "head": (head, (0, 0), (w * joints["head"][0], ny)),
         "torso": (torso, (max(0, sx_l - int(w * 0.04)), max(0, ny - int(h * 0.02))), (w * 0.5, hy)),
         "arm_l": (arm_l, (0, max(0, ny - int(h * 0.01))), (sx_l, ny + int(h * 0.05))),
         "arm_r": (arm_r, (max(0, sx_r - int(w * 0.08)), max(0, ny - int(h * 0.01))), (sx_r, ny + int(h * 0.05))),
-        "leg_l": (leg_l, (0, max(0, hy - int(h * 0.03))), (w * 0.37, hy)),
-        "leg_r": (leg_r, (int(w * 0.48), max(0, hy - int(h * 0.03))), (w * 0.63, hy)),
+        "leg_l": (leg_l, (0, max(0, hy - int(h * 0.03))), (hx_l, hy)),
+        "leg_r": (leg_r, (int(w * 0.48), max(0, hy - int(h * 0.03))), (hx_r, hy)),
     }
+    if separate_parts:
+        for k, p_img in separate_parts.items():
+            if k in sliced and p_img is not None:
+                _, bxy, pxy = sliced[k]
+                sliced[k] = (p_img.convert("RGBA").resize(sliced[k][0].size, Image.Resampling.BILINEAR), bxy, pxy)
+    return sliced
 
 
 def _paste_rotated(canvas: Image.Image, part: Image.Image, base_xy: Tuple[float, float], pivot_xy: Tuple[float, float], angle_deg: float, offset_xy: Tuple[float, float], scale: float):
@@ -237,24 +249,27 @@ def render_hybrid_2d_frame(
     pan_y = int((bh - h) * 0.5)
     frame = bg_r.crop((pan_x, pan_y, pan_x + w, pan_y + h)).convert("RGBA")
 
-    # Articulated character motion (independent limbs, breathing, head tilt, walking stride!)
+    # Articulated character motion (independent limbs, breathing, head tilt, walking/running stride!)
     cw, ch = char_size
     c_scale = (h * 0.64) / max(1, ch)
-    walk_prog = u if action in ("walk", "approach") else 0.5
-    base_x = w * (0.26 + 0.42 * walk_prog) - cw * c_scale * 0.5
-    bounce = abs(math.sin(t * 6.0)) * (10.0 if action in ("walk", "approach") else 2.5)
+    walk_prog = u if action in ("walk", "approach", "run") else 0.5
+    base_x = w * (0.24 + 0.46 * walk_prog) - cw * c_scale * 0.5
+    freq = 9.0 if action == "run" else 6.0
+    amp_b = 14.0 if action == "run" else 9.0 if action in ("walk", "approach") else 2.5
+    breath = math.sin(t * 2.4) * 3.0
+    bounce = abs(math.sin(t * freq)) * amp_b + breath * 0.4
     base_y = h * 0.90 - ch * c_scale - bounce
 
     # Ground contact shadow
     sh_draw = ImageDraw.Draw(frame, "RGBA")
     scx = base_x + cw * c_scale * 0.5
-    sh_w = cw * c_scale * 0.42
+    sh_w = cw * c_scale * 0.42 * max(0.75, 1.0 - max(0.0, bounce) * 0.008)
     sh_draw.ellipse([scx - sh_w, h * 0.875, scx + sh_w, h * 0.915], fill=(8, 10, 22, 115))
 
-    swing = math.sin(t * 6.0) * (10.0 if action in ("walk", "approach") else 3.0)
+    swing = math.sin(t * freq) * (15.0 if action == "run" else 10.0 if action in ("walk", "approach") else 2.6)
     wave_ang = 26.0 + math.sin(t * 7.5) * 14.0 if action in ("wave", "talk") else -swing * 0.85
-    head_ang = math.sin(t * 2.8) * 4.5
-    torso_ang = math.sin(t * 3.0) * 1.8
+    head_ang = math.sin(t * 2.8) * (6.0 if action == "talk" else 4.2)
+    torso_ang = math.sin(t * 3.0) * (2.6 if action == "run" else 1.8)
 
     off = (base_x, base_y)
     _paste_rotated(frame, *parts["leg_l"], swing * 0.9, off, c_scale)
@@ -263,6 +278,16 @@ def render_hybrid_2d_frame(
     _paste_rotated(frame, *parts["torso"], torso_ang, off, c_scale)
     _paste_rotated(frame, *parts["arm_r"], wave_ang, off, c_scale)
     _paste_rotated(frame, *parts["head"], head_ang, off, c_scale)
+
+    # Subtle natural blink bar across eyes every ~3.4 seconds
+    b_phase = t % 3.4
+    if 0.0 < b_phase < 0.13:
+        ex = int(off[0] + cw * joints["eyes"][0] * c_scale)
+        ey = int(off[1] + ch * joints["eyes"][1] * c_scale)
+        ew = int(max(12, cw * 0.22 * c_scale))
+        eh = int(max(3, ch * 0.022 * c_scale))
+        bd = ImageDraw.Draw(frame, "RGBA")
+        bd.rounded_rectangle([ex - ew, ey - eh, ex + ew, ey + eh], radius=max(2, eh // 2), fill=(16, 18, 28, 210))
 
     # Subtle animated mouth overlay for speech sync
     if mouth_open > 0.15:
