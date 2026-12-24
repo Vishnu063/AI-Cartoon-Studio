@@ -1,4 +1,10 @@
-# AI Cartoon Studio V20 — character movement
+# AI Cartoon Studio V21 — CPU motion benchmark
+
+V21 adds a local 3D procedural motion benchmark alongside the existing 2D studio. Install Python NumPy and VTK (`python3 -m pip install numpy vtk` in your environment) and FFmpeg, then run `python3 studio.py` and open **3D benchmark**. Choose Max or Nova and enter a short ordered prompt such as `walk, kick quickly, recover`. Supported actions are walk, run, jump, kick, recover, wait and stop; speed modifiers can appear before or after an action. At most eight actions and one kick after locomotion are supported.
+
+CLI: `python3 v21_motion.py --prompt 'walk, kick quickly, recover' --rig max --output sample.mp4`. Run `python3 v21_motion.py --test` for joint lengths, floor clearance, planted walking feet, action order and speed regression tests on both rigs. The silent 640×360, 24 fps Max and Nova samples were rendered and decoded in a CPU software-rendering environment. Face animation, voice and lip-sync are deferred. This is a constrained procedural benchmark, not arbitrary prompt-to-video or imported-character retargeting; animation quality remains stylized, and the complete browser flow and MacBook performance have not been independently verified.
+
+## V20 — character movement
 
 * In a 2D character storyboard, try a 10-second shot with **walk then jump then flying kick then talk then kick** and partner **idle then block then block then idle then recoil**. Select the lead as speaker. Set both floors, check joint markers and click **Align partner for strike sequence**. This keeps the first contact and searches for the most reachable follow-up strikes. Check the preview for misses. The rig still uses peak-extension collision checks.
 * Jump, flying kick, kick and punch have bounded durations centered in each beat. Walking and running use alternating world-space foot targets and two-bone IK within leg reach. Use separate, clean full-body cutouts and a clean background. A flattened scene can go straight to Wan.
