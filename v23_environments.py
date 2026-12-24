@@ -116,6 +116,10 @@ def build_environment(renderer, mappers: dict, env_name: str = "rooftop") -> Dic
         "school": ((0.64, 0.78, 0.90), (0.34, 0.50, 0.68)),
         "fantasy": ((0.46, 0.16, 0.54), (0.08, 0.06, 0.24)),
         "dance_stage": ((0.26, 0.10, 0.38), (0.05, 0.07, 0.20)),
+        "train_platform": ((0.16, 0.18, 0.36), (0.04, 0.06, 0.14)),
+        "clocktower": ((0.96, 0.56, 0.24), (0.14, 0.12, 0.32)),
+        "neon_dojo": ((0.30, 0.08, 0.18), (0.06, 0.05, 0.14)),
+        "skybridge": ((0.28, 0.56, 0.88), (0.06, 0.12, 0.28)),
     }
     bg1, bg2 = skies.get(env, skies["rooftop"])
     renderer.SetBackground(*bg1)
@@ -217,6 +221,81 @@ def build_environment(renderer, mappers: dict, env_name: str = "rooftop") -> Dic
             _add(renderer, mappers, (0.24, 0.16, 0.10), (0.06, 0.45, 0.38), (lx, 1.65, 0.38))
         return handles
 
+    if env == "train_platform":
+        # Midnight futuristic subway/metro platform with yellow safety stripe, pillars, rails, neon sign & gliding train glow!
+        _add(renderer, mappers, (0.16, 0.19, 0.26), (11.0, 3.6, 0.14), (0, -0.4, -0.14), shine=0.22)
+        _add(renderer, mappers, (0.98, 0.78, 0.18), (11.0, 0.12, 0.008), (0, 1.15, 0.006), lit=False)
+        # Tracks behind platform edge
+        _add(renderer, mappers, (0.06, 0.07, 0.11), (12.0, 3.2, 0.08), (0, 2.8, -0.42))
+        for ry in (1.95, 2.95):
+            _add(renderer, mappers, (0.48, 0.54, 0.64), (12.0, 0.04, 0.04), (0, ry, -0.34), shine=0.5)
+        # Subway pillars & glowing horizontal signboards
+        for px in (-4.8, -1.6, 1.6, 4.8):
+            _add(renderer, mappers, (0.14, 0.17, 0.25), (0.18, 0.18, 2.0), (px, 0.95, 1.9))
+            _add(renderer, mappers, (0.20, 0.88, 0.98), (0.06, 0.06, 0.65), (px, 0.76, 2.1), lit=False)
+        _add(renderer, mappers, (0.08, 0.10, 0.18), (11.2, 0.22, 0.18), (0, 0.95, 3.75))
+        _add(renderer, mappers, (0.24, 0.92, 1.0), (3.8, 0.05, 0.22), (0, 0.76, 3.22), lit=False)
+        # Animated distant metro train light bar sweeping across track
+        tr_body = _add(renderer, mappers, (0.18, 0.22, 0.34), (2.4, 0.45, 0.85), (-6.0, 2.45, 0.55))
+        tr_glow = _add(renderer, mappers, (1.0, 0.92, 0.56), (0.22, 0.48, 0.55), (-3.55, 2.45, 0.55), lit=False)
+        handles["train"] = [tr_body, tr_glow]
+        return handles
+
+    if env == "clocktower":
+        # Golden sunset giant clock-face rooftop with rotating clock hands and arched stone pillars!
+        _add(renderer, mappers, (0.20, 0.17, 0.24), (9.6, 4.6, 0.14), (0, 0, -0.14), shine=0.20)
+        for px in (-4.4, 4.4):
+            _add(renderer, mappers, (0.24, 0.20, 0.28), (0.34, 0.34, 2.5), (px, 2.6, 2.3))
+        # Huge luminous clock face behind characters
+        _add(renderer, mappers, (0.98, 0.84, 0.54), (2.55, 0.12, 2.55), (0, 5.2, 2.65), kind="sphere", lit=False)
+        _add(renderer, mappers, (0.22, 0.16, 0.18), (2.68, 0.08, 2.68), (0, 5.32, 2.65), kind="ring", lit=False)
+        # Animated hour & minute hands
+        hr_hand = _add(renderer, mappers, (0.12, 0.10, 0.16), (0.10, 0.08, 0.85), (0, 5.02, 2.65))
+        mn_hand = _add(renderer, mappers, (0.12, 0.10, 0.16), (0.07, 0.08, 1.35), (0, 4.98, 2.65))
+        handles["clock_hands"] = [hr_hand, mn_hand]
+        rng = random.Random(77)
+        for i in range(14):
+            col = (1.0, 0.78, 0.30) if i % 2 == 0 else (1.0, 0.52, 0.26)
+            handles["sparkles"].append((_add(renderer, mappers, col, (0.04, 0.04, 0.04), (0, 0, 1), kind="sphere", lit=False, opacity=0.80), rng.uniform(0, 6.28), rng.uniform(1.8, 4.2), rng.uniform(0.6, 2.8), rng.uniform(0.25, 0.6)))
+        return handles
+
+    if env == "neon_dojo":
+        # Stylized crimson & gold training dojo with glowing shoji screens and floating lantern orbs!
+        _add(renderer, mappers, (0.26, 0.15, 0.11), (10.0, 5.2, 0.14), (0, 0, -0.14), shine=0.30)
+        for lx in range(-4, 5, 2):
+            _add(renderer, mappers, (0.14, 0.08, 0.07), (0.02, 4.2, 0.008), (lx, 0.0, 0.004), lit=False)
+        # Warm glowing shoji wall panels
+        _add(renderer, mappers, (0.16, 0.08, 0.10), (10.0, 0.16, 3.6), (0, 3.8, 3.4))
+        for wx in (-3.6, -1.2, 1.2, 3.6):
+            _add(renderer, mappers, (0.98, 0.76, 0.44), (0.92, 0.04, 1.65), (wx, 3.60, 2.10), lit=False, opacity=0.86)
+            _add(renderer, mappers, (0.18, 0.08, 0.08), (0.96, 0.06, 0.06), (wx, 3.56, 2.10))
+            _add(renderer, mappers, (0.18, 0.08, 0.08), (0.06, 0.06, 1.68), (wx, 3.56, 2.10))
+        # Accent neon emblem ring on back wall
+        em = _add(renderer, mappers, (0.22, 0.94, 0.96), (0.95, 0.95, 0.18), (0, 3.42, 2.2), kind="ring", lit=False, opacity=0.85)
+        em.SetOrientation(90.0, 0.0, 0.0)
+        for sx in (-2.8, 2.8):
+            _add(renderer, mappers, (0.98, 0.30, 0.24), (0.22, 0.22, 0.30), (sx, 2.0, 2.85), kind="sphere", lit=False)
+        return handles
+
+    if env == "skybridge":
+        # High-altitude glowing glass skybridge over a sweeping sci-fi skyline canyon!
+        _add(renderer, mappers, (0.16, 0.24, 0.38), (11.5, 2.6, 0.10), (0, 0, -0.10), shine=0.45)
+        _add(renderer, mappers, (0.24, 0.94, 1.0), (11.5, 0.06, 0.04), (0, -1.26, 0.04), lit=False)
+        _add(renderer, mappers, (0.24, 0.94, 1.0), (11.5, 0.06, 0.04), (0, 1.26, 0.04), lit=False)
+        _add(renderer, mappers, (0.62, 0.86, 1.0), (11.5, 0.03, 0.56), (0, 1.26, 0.62), lit=False, opacity=0.22)
+        for ax in (-4.8, -1.6, 1.6, 4.8):
+            b1 = _add(renderer, mappers, (0.32, 0.96, 1.0), (0.12, 0.12, 0.12), (ax, 1.26, 1.22), kind="sphere", lit=False)
+            handles["candles"].append(b1)
+        rng = random.Random(108)
+        for i in range(-10, 11):
+            hh = rng.uniform(1.8, 4.8)
+            _add(renderer, mappers, (0.09, 0.14, 0.26), (0.70, 0.70, hh), (i * 1.8, 9.5, -4.2 + hh), shine=0.1)
+            wc = (0.28, 0.90, 1.0) if i % 2 == 0 else (1.0, 0.82, 0.42)
+            for zz in np.arange(-1.5, -4.2 + 2 * hh - 0.5, 0.85):
+                if rng.random() > 0.35:
+                    _add(renderer, mappers, wc, (0.12, 0.02, 0.16), (i * 1.8, 8.78, zz), lit=False)
+        return handles
+
     # Default / sunset rooftop
     _add(renderer, mappers, (0.22, 0.25, 0.34), (9.8, 4.8, 0.14), (0, 0, -0.14), shine=0.18)
     for i in range(-9, 10):
@@ -254,6 +333,15 @@ def animate_env_handles(handles: dict, t: float, beat: float = 0.0, bass_e: floa
     for i, c_ac in enumerate(handles.get("candles", [])):
         fl = 0.85 + 0.28 * math.sin(t * 17.0 + i * 2.1)
         c_ac.SetScale(0.030 * fl, 0.030 * fl, 0.058 * fl)
+    tr = handles.get("train", [])
+    if len(tr) == 2:
+        tx = -9.0 + ((t * 2.8) % 18.0)
+        tr[0].SetPosition(tx, 2.45, 0.55)
+        tr[1].SetPosition(tx + 2.45, 2.45, 0.55)
+    ch = handles.get("clock_hands", [])
+    if len(ch) == 2:
+        ch[0].SetOrientation(0.0, t * 14.0, 0.0)
+        ch[1].SetOrientation(0.0, t * 52.0, 0.0)
     sirens = handles.get("sirens", [])
     if len(sirens) == 2:
         red_on = math.sin(t * 11.0) > 0.0

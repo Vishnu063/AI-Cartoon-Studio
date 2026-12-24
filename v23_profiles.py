@@ -149,6 +149,46 @@ PROFILES: Dict[str, CharacterProfile] = {
         voice_role="Calm", has_badge=True, has_hat=True,
         default_expression="determination",
     ),
+    "arjun": CharacterProfile(
+        id="arjun", display_name="Arjun", age_group="teen", costume="hoodie",
+        scale=1.0, width=1.0,
+        hoodie_color=(0.09, 0.72, 0.76), hoodie_dark=(0.05, 0.46, 0.52),
+        trim_color=(0.94, 0.96, 0.99), trousers_color=(0.10, 0.13, 0.22),
+        shoe_color=(0.95, 0.97, 1.0), shoe_sole_color=(0.10, 0.72, 0.76),
+        shoe_accent_color=(0.98, 0.76, 0.22), string_color=(0.98, 0.99, 1.0),
+        accent_color=(0.24, 0.95, 0.98),
+        voice_role="Young", default_expression="determination",
+    ),
+    "echo": CharacterProfile(
+        id="echo", display_name="Echo", age_group="adult", costume="trenchcoat",
+        scale=1.06, width=1.04,
+        hoodie_color=(0.11, 0.08, 0.20), hoodie_dark=(0.06, 0.04, 0.12),
+        trim_color=(0.48, 0.22, 0.98), trousers_color=(0.06, 0.06, 0.11),
+        shoe_color=(0.10, 0.09, 0.16), shoe_sole_color=(0.60, 0.24, 1.0),
+        shoe_accent_color=(0.24, 0.94, 1.0), brow_color=(0.40, 0.95, 1.0),
+        string_color=(0.64, 0.28, 1.0), accent_color=(0.56, 0.26, 1.0),
+        voice_role="Deep", default_expression="confidence",
+    ),
+    "mira": CharacterProfile(
+        id="mira", display_name="Mira", age_group="adult", costume="hoodie",
+        scale=0.96, width=0.98,
+        hoodie_color=(0.94, 0.42, 0.16), hoodie_dark=(0.68, 0.26, 0.08),
+        trim_color=(0.96, 0.84, 0.56), trousers_color=(0.16, 0.18, 0.26),
+        shoe_color=(0.92, 0.90, 0.86), shoe_sole_color=(0.90, 0.40, 0.16),
+        shoe_accent_color=(0.96, 0.78, 0.26), string_color=(0.98, 0.88, 0.62),
+        accent_color=(0.98, 0.80, 0.28),
+        voice_role="Calm", has_glasses=True, default_expression="happiness",
+    ),
+    "zero": CharacterProfile(
+        id="zero", display_name="Zero", age_group="adult", costume="uniform",
+        scale=1.10, width=1.10,
+        hoodie_color=(0.88, 0.91, 0.97), hoodie_dark=(0.62, 0.68, 0.80),
+        trim_color=(0.14, 0.34, 0.88), trousers_color=(0.14, 0.20, 0.36),
+        shoe_color=(0.86, 0.90, 0.96), shoe_sole_color=(0.14, 0.38, 0.94),
+        shoe_accent_color=(0.24, 0.86, 1.0), brow_color=(0.24, 0.86, 1.0),
+        accent_color=(0.24, 0.86, 1.0),
+        voice_role="Parent", has_badge=True, default_expression="anger",
+    ),
 }
 
 
@@ -156,6 +196,14 @@ def get_profile(name: str) -> CharacterProfile:
     key = (name or "max").strip().lower().replace(" ", "_")
     if key in PROFILES:
         return PROFILES[key]
+    if "arjun" in key:
+        return PROFILES["arjun"]
+    if "echo" in key:
+        return PROFILES["echo"]
+    if "mira" in key:
+        return PROFILES["mira"]
+    if "zero" in key or "sentinel" in key:
+        return PROFILES["zero"]
     if "kid" in key or "young" in key:
         return PROFILES["kid_max"]
     if "dad" in key or "father" in key or "boss" in key:

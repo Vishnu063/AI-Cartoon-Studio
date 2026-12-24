@@ -108,7 +108,7 @@ def scene_cache_key(scene: dict, quality: str) -> str:
 
 
 VALID_MODES = ("rigged_3d", "illustrated_2d", "rigged_2d", "hybrid", "dance")
-VALID_ENVS = ("rooftop", "street", "dining_room", "dance_stage", "office", "bedroom", "restaurant", "hospital", "school", "fantasy")
+VALID_ENVS = ("rooftop", "street", "dining_room", "dance_stage", "office", "bedroom", "restaurant", "hospital", "school", "fantasy", "train_platform", "clocktower", "neon_dojo", "skybridge")
 VALID_GRADES = ("neutral", "sunset", "noir", "flashback", "warm", "neon")
 VALID_CAMERAS = ("wide", "medium", "dialogue", "low_hero")
 
