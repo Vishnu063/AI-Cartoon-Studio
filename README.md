@@ -1,3 +1,56 @@
+# AI Cartoon Studio V28 — Animation Realism & Cinematic Quality
+
+V28 builds directly on V27.2 (`8fe4299`) on branch `v28-animation-realism`, preserving all working V27.2 features, character identities, and frame-level PNG recovery while targeting real visual and biomechanical flaws.
+
+### Key V28 Upgrades
+
+1. **Universal Natural Movement (`v28_motion.py`):**
+   - **Distinct gait cycles:** Upright **inverted-pendulum walk** (`1.35 m/s`, highest at mid-stance) vs. **spring-mass run** (`3.10 m/s`, **true aerial flight phase**) vs. **sprint** (`4.60 m/s`, longer flight phase & higher knee drive).
+   - **Genuine 3D heel-to-toe foot pitch** encoded in `foot_dirs` (`+16°` heel strike → `0°` flat → `-20°` toe push-off).
+   - **Zero crouched idle/walk** across adult (`max`), child (`kid_max`), and villain (`villain`) proportions.
+   - **4-phase combat choreography** (`punch`, `kick`, `flying_kick`, `block`, `dodge`, `jump`, `stagger`): anticipation → fast execution → follow-through → recovery, torso-capsule clearance clamps, and synchronized defender reactions.
+   - Blink cycle offset (`+1.4s`) so opening frames show wide expressive eyes.
+2. **Character Modelling & Materials (`v28_blender_worker.py`):**
+   - **Eliminated mirror-ball head reflections:** Satin matte-gloss black head (`roughness=0.40`, `coat=0.14`, `coat_roughness=0.42`, `specular_ior=0.32`).
+   - **Connected organic silhouettes:** `rings=22, segs=32` smoothstep-weighted tubes with subtle cloth fold modulation, **skinned shoulder & hip blend caps**, sculpted rounded kangaroo pocket, angled drawstrings w/ metal aglets, and multi-piece sneakers with ankle collar.
+   - **Multi-tone procedural PBR materials** (subtle albedo, roughness, and weave micro-bump variation) with a shared **material cache** (`_MAT_CACHE`).
+3. **Enhanced Environments & Lighting (`v28_blender_worker.py`):**
+   - Richer `street` (crosswalk, planters/trees, layered storefronts & awnings), `rooftop` (HVAC fan grille, roof access box, cable mid-rail, varied skyline towers), `school` (locker vents, baseboard trim, corkboard), and `bedroom` (woven rug, headboard, pillow, desk, mullioned glowing window).
+   - Soft large-area fill & rim lights, `f/9.0` DoF for crisp background readability, `AgX - Medium High Contrast`, and reliable Intel OIDN (`OPENIMAGEDENOISE`) detection with FFmpeg `hqdn3d` fallback when unavailable.
+4. **Native 16:9 `1920×1080 @ 30 FPS` Engine (`v28_engine.py`):**
+   - `draft`: `640×360 @ 24 FPS` (`s=4`) · `preview`: `1280×720 @ 30 FPS` (`s=8`) · `production`: **`1920×1080 @ 30 FPS` (`s=16`, strictly 16:9)**.
+   - Frame-level lossless PNG recovery (`--no-resume` to disable), exact `ffprobe` resolution/FPS/frame-count/duration verification, and temporal luma consistency tracking (`mean_luma_step`).
+
+### Run & Test
+
+```bash
+# Full regression suite (V21 rig test + 66/66 unit tests across V22–V28)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 test_v28 -v
+
+# Reproducible 10s original V28 benchmark scenes (CPU-only, resumable frame cache)
+python3 v28_engine.py --story v28_bench_movement_10s.json --quality production --samples 8 --out-dir v28_outputs
+python3 v28_engine.py --story v28_bench_combat_10s.json --quality production --samples 8 --out-dir v28_outputs
+python3 v28_engine.py --story v28_bench_cinematic_10s.json --quality production --samples 8 --out-dir v28_outputs
+```
+
+### Measured Native `1920×1080` Intel OIDN CPU Benchmarks (4-core Xeon, no GPU)
+
+| Render (`1920×1080`, `s=8`, `thr=0.05`, Intel OIDN) | Time | PNG Size | Peak Accel | Bone Error | Notes |
+|---|---:|---:|---:|---:|---|
+| `v28_roof_cu_s8.png` (Max close-up) | `51.05s` | `2,132 KB` | `0.0 m/s²` | `0.0 mm` | Satin head (zero mirror glare), shaded eyes |
+| `v28_move_street_s8.png` (Movement: `street`) | `59.42s` | `2,199 KB` | `4.6 m/s²` | `0.0 mm` | Upright running on crosswalk w/ storefronts & trees |
+| `v28_combat_rooftop_s8.png` (Combat: `rooftop`) | `75.07s` | `2,225 KB` | `4.6 m/s²` | `0.0 mm` | Max punch vs Villain block (`6` collisions, `0.04 cm/f` slide) |
+| `v28_cine_school_s8.png` (Cinematic: `school`) | `75.32s` | `2,250 KB` | `4.6 m/s²` | `0.0 mm` | Max & Luna in corridor (`0.0278 cm/f` slide) |
+| `v28_bed_kid_s8.png` (Universal Rig: `bedroom`) | `41.52s` | `2,087 KB` | `4.6 m/s²` | `0.0 mm` | Kid Max walking upright (`0.918 m/s` scaled pace) |
+
+### Honest Remaining Limitations
+
+- **Full 3 × 10s `1920×1080@30` (900 genuine frames) CPU render time:** At the measured average **`60.48s/frame`** (`s=8` Intel OIDN, peak RSS `2,018 MB`), **one** 300-frame 10s `1080p30` video takes **`~5.04 hours`** sequentially on this 4-core CPU VM without a GPU (**~15.1 hours** for all three benchmarks). Accordingly, final visual verification was performed on **native `1920×1080` Intel OIDN keyframe renders** across all environments and actions; full 300-frame `1080p30` video exports remain resumable via `v28_engine.py` on multi-core CPU or GPU hardware.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `test_v22`–`test_v28` → **66/66 OK**.
+
+---
+
 # AI Cartoon Studio V27 — Natural Motion & Cinematic Perfection
 
 V27 builds directly on V26 (`fe35752`) and V25 (`0b7e73c`) to fix the **4 verified root causes** behind sluggish/robotic motion and camera clipping:
