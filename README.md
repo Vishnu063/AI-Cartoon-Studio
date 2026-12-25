@@ -23,7 +23,7 @@ V27 builds directly on V26 (`fe35752`) and V25 (`0b7e73c`) to fix the **4 verifi
 ### Run & Test
 
 ```bash
-# Full regression suite (V21 rig test + 60 unit tests across V22–V27; install the audio dependencies for all tests)
+# Full regression suite (V21 rig test + 61 unit tests across V22–V27; install the audio dependencies for all tests)
 python3 v21_motion.py --test
 PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 -v
 
@@ -48,11 +48,12 @@ python3 v27_engine.py --story my_scene.json --quality production --no-resume --o
 ### V27.2 Mixed-action continuity & export verification
 
 - All action poses use the integrated trajectory's world-space root. Talk, guard, punch and similar upper-body actions preserve the trajectory's planted lower body. Full-body poses are re-anchored and cross-faded at both segment boundaries.
-- Actual production solver regression: walk → run → talk → walk → idle now peaks at 3.10 m/s, 4.20 m/s² and 0.0184 cm/frame grounded-foot slide (previously 17.29 m/s, 518.74 m/s² and 24.51 cm/frame in the same mixed-action test).
+- Actual production solver regression: walk → run → talk → walk → idle now peaks at 3.10 m/s, 4.20 m/s² and 0.0235 cm/frame grounded-foot slide (previously 17.29 m/s, 518.74 m/s² and 24.51 cm/frame in the same mixed-action test).
+- Foot landing now uses the integrated future root at touchdown and the upcoming stance travel, rather than targeting a point behind the moving character. The original 5-second benchmark had a minimum knee height of -0.087 m (below the floor); the revised solver measures +0.372 m, with natural walk/run step cadence, 4.2 m/s² peak acceleration and 0.0081 cm/frame stance slide for Max. The new regression checks Max, Young Max and Villain.
 - Turning, kicking and jumping still have measurable grounded-foot displacement during full-body transitions; V27.2 fixes root discontinuities but does not claim perfect foot contact for those actions.
-- PNG recovery rejects corrupted, wrong-format and wrong-size frames. FFmpeg failure or incorrect decoded MP4 resolution, frame rate or frame count now fails export rather than reporting success.
+- PNG recovery rejects corrupted, wrong-format and wrong-size frames. FFmpeg failure or incorrect decoded MP4 resolution, frame rate, frame count or container duration now fails export rather than reporting success.
 - OIDN is enabled by direct capability assignment. Builds without it report a warning and use a gentle FFmpeg denoise fallback; this is not equivalent to Intel OIDN. Output metadata reports the denoising path and adaptive threshold.
-- On the review environment (Blender 4.3.2 without OIDN), 58 of 60 regression tests passed; the two failures require unavailable Kokoro/Rhubarb/audio dependencies. All V27 tests passed. Native 1080p frames were rendered but a complete 5-second Cycles export was not verified there.
+- On the review environment (Blender 4.3.2 without OIDN), 58 of 60 regression tests passed; the two failures require unavailable Kokoro/Rhubarb/audio dependencies. All V27 tests passed in that run. Native 1080p frames were rendered but a complete 5-second Cycles export was not verified there.
 - Reproducible original 5-second motion/clarity benchmark (16:9, native 1080p, 30 fps):
 
 ```bash
