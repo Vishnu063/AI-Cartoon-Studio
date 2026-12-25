@@ -64,6 +64,7 @@ def main():
 
     env_name = job.get("environment", "rooftop")
     v26._build_environment_v26(env_name, job.get("grade", "sunset"))
+    collision_tree = v25.build_environment_collision_tree()
 
     rest_frames = job["poses_per_frame"][0]
     chars = []
@@ -75,6 +76,7 @@ def main():
 
     cam_data = bpy.data.cameras.new("MainCam")
     cam_data.lens = 40.0
+    cam_data.clip_start = 0.08
     cam_data.dof.use_dof = bool(job.get("use_dof", True))
     cam_data.dof.aperture_fstop = 4.5
     cam_obj = bpy.data.objects.new("MainCam", cam_data)
@@ -118,13 +120,19 @@ def main():
             safe_pos, (raw_tgt.x, raw_tgt.y, raw_tgt.z),
             dt=dt, is_hard_cut=is_hard_cut,
         )
-        prev_pos, prev_tgt, prev_shot_idx = damped_pos, damped_tgt, shot_idx
-
+        # Re-validate actual BVH geometry clearance AFTER damping so damped path never clips a wall!
         pos_v = Vector(damped_pos)
         tgt_v = Vector(damped_tgt)
+        pos_v, lens_scale = v25.avoid_camera_obstruction(pos_v, tgt_v, collision_tree)
+        damped_pos = (pos_v.x, pos_v.y, pos_v.z)
+        prev_pos, prev_tgt, prev_shot_idx = damped_pos, damped_tgt, shot_idx
+
+        cam_data.lens = max(18.0, 40.0 * lens_scale)
+        cam_data.keyframe_insert(data_path="lens", frame=bf)
         cam_obj.location = pos_v
         cam_obj.rotation_euler = (tgt_v - pos_v).to_track_quat("-Z", "Y").to_euler()
         cam_data.dof.focus_distance = max(0.8, (tgt_v - pos_v).length)
+        cam_data.dof.keyframe_insert(data_path="focus_distance", frame=bf)
         cam_obj.keyframe_insert(data_path="location", frame=bf)
         cam_obj.keyframe_insert(data_path="rotation_euler", frame=bf)
 

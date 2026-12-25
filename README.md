@@ -23,20 +23,27 @@ V27 builds directly on V26 (`fe35752`) and V25 (`0b7e73c`) to fix the **4 verifi
 ### Run & Test
 
 ```bash
-# Full regression suite (V21 rig test + 48/48 unit tests across V22–V27)
+# Full regression suite (V21 rig test + 53/53 unit tests across V22–V27, incl. merged main tests)
 python3 v21_motion.py --test
 PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 -v
 
-# Render with V27 engine (Blender Cycles CPU)
+# Render with V27 engine (Blender Cycles CPU + BVHTree collision + animated DoF + planted turns)
 python3 v27_engine.py --story my_scene.json --quality draft --samples 3 --out-dir v27_outputs
 python3 v27_engine.py --story my_scene.json --quality production --samples 8 --out-dir v27_outputs
 ```
 
+### Merged `origin/main` Fixes Integrated
+
+- Merged commits `2ebb048`, `6dde89a`, and `6a43b52` cleanly into `v27-natural-motion-perfection`.
+- Wired `main`'s **stride-fitted complete steps** and **planted-foot pivot turns** into `v27_motion.py`.
+- Wired `main`'s **Blender `BVHTree` geometry ray-casting collision avoidance** (re-validated *after* exponential damping) plus **animated `lens` & `dof.focus_distance` keyframes** into `v27_blender_worker.py`.
+- Verified **Benchmark A** (`v27_bench_a_movement.mp4`, `640×360 @ 24 FPS`, 240 frames, `192.95s`, `681.7 MB` RSS, `2.17 MB`, `7` narration-driven shots, `avg_shot_sec=1.43s`, **`0` black frames**, **`0.0 mm` bone-length error**, Kokoro `am_adam` + kinetic captions).
+
 ### Honest Limitations
 
-- **Full 40s / 1080p30 Cycles CPU runtime:** On this 4-core CPU-only VM (no GPU, Ubuntu `blender 4.0.2` has `DENOISERS: []` / no OIDN and no bundled `numpy` for `io_scene_gltf2`), `1920×1080` takes `15.78s/frame` (~5+ hours for 1,200 frames). Accordingly, the apples-to-apples benchmark rendered here is **`v27_max_cinema_10s.mp4`** (`640×360 @ 24 FPS`, exact `240` frames, `5.48 MB`, `0` black frames verified via FFmpeg `blackdetect`, Kokoro + Rhubarb + dynamic narration-driven shots).
+- **Full 40s / 1080p30 Cycles CPU runtime:** On this 4-core CPU-only VM (no GPU, Ubuntu `blender 4.0.2` has `DENOISERS: []` / no OIDN and no bundled `numpy` for `io_scene_gltf2`), `1920×1080` takes `15.78s/frame` (~5+ hours for 1,200 frames). Benchmarks here were rendered at `640×360 @ 24 FPS`.
+- **Segment-boundary slide & accel spike:** While individual `walk`/`fast_walk`/`run`/`walk_back`/`strafe`/`turn_around` segments hold `< 0.2 cm/frame` stance foot slide, the rapid `walk (1.35 m/s) → run (3.10 m/s)` boundary in Benchmark A measured `1.21 cm/frame` max stance slide and `70.5 m/s²` peak acceleration because speed steps discontinuously when neither segment ramps across the shared boundary.
 - **Realistic spacing with realistic speed:** Because Max now walks at `1.35 m/s` and runs at `3.10 m/s`, fight/chase choreographies should place opponents further apart so a `run` segment doesn't overshoot the defender's mark.
-- **Minor fix applied post-render:** Added `cache_dir.mkdir(parents=True, exist_ok=True)` in `v27_engine.py` before caching rendered MP4s under `force_rebuild=True`.
 
 ---
 

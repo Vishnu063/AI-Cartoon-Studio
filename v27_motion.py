@@ -230,7 +230,7 @@ def _solve_locomotion_v27(
     else:
         lift_h, fwd_lean, lat_lean, arm_amp, stance_w = 0.13 * s, 0.07, 0.0, 0.18 * s, 0.132 * s * w
 
-    # Continuous gait phase across consecutive locomotion segments!
+    # Continuous gait phase across consecutive locomotion segments with stride-fitted complete steps!
     s_pos = prog * dist
     cont_phase = float(st.get("phase0", 0.0)) + (s_pos / max(step_len, 1e-4))
     if dist < 1e-4:
@@ -238,21 +238,28 @@ def _solve_locomotion_v27(
         ankles = [p_start + side_b * (-stance_w) + Z * ankle_z, p_start + side_b * stance_w + Z * ankle_z]
         foot_planted_event = False
     else:
-        step_idx = int(math.floor(cont_phase))
-        local_idx = step_idx - int(math.floor(float(st.get("phase0", 0.0))))
-        step_u = clamp(cont_phase - step_idx, 0.0, 1.0)
+        step_count = max(2, math.ceil(dist / max(step_len, 1e-4)))
+        fitted_len = dist / step_count
+        local_idx = min(step_count - 1, int(math.floor(s_pos / fitted_len)))
+        step_u = clamp((s_pos - local_idx * fitted_len) / fitted_len, 0.0, 1.0)
+        base_phase_i = int(math.floor(float(st.get("phase0", 0.0))))
+        step_idx = base_phase_i + local_idx
+        cont_phase = float(st.get("phase0", 0.0)) + (s_pos / fitted_len)
         stance_i = step_idx % 2
         swing_i = 1 - stance_i
         sg_st = -1.0 if stance_i == 0 else 1.0
         sg_sw = -sg_st
 
-        # World-space locked stance foot anchor (0.0 cm/frame slide during stance!)
-        s_st = clamp((local_idx + 0.5) * step_len, 0.0, dist)
-        s_prev = clamp((local_idx - 0.5) * step_len, 0.0, dist)
-        s_next = clamp((local_idx + 1.5) * step_len, 0.0, dist)
-        ak_stance = p_start + move_dir * s_st + side_b * (sg_st * stance_w) + Z * ankle_z
-        sw_from = p_start + move_dir * s_prev + side_b * (sg_sw * stance_w)
-        sw_to = p_start + move_dir * s_next + side_b * (sg_sw * stance_w)
+        def _anchor(k: int) -> float:
+            if k <= 0:
+                return 0.0
+            if k >= step_count - 1:
+                return dist
+            return (k + 0.5) * fitted_len
+
+        ak_stance = p_start + move_dir * _anchor(local_idx) + side_b * (sg_st * stance_w) + Z * ankle_z
+        sw_from = p_start + move_dir * _anchor(local_idx - 1) + side_b * (sg_sw * stance_w)
+        sw_to = p_start + move_dir * _anchor(local_idx + 1) + side_b * (sg_sw * stance_w)
         swing_sin = math.sin(math.pi * step_u)
         ak_swing = lerp(sw_from, sw_to, smooth(step_u)) + Z * (ankle_z + lift_h * swing_sin)
         ankles = [None, None]
@@ -347,11 +354,8 @@ def _solve_seg_v27(profile, st, t, expression, mouth_shape, is_speaking, phase_o
     if act in LOCOMOTION_ACTIONS:
         return _solve_locomotion_v27(profile, st, t, tl, expression, mouth_shape, is_speaking, phase_offset, kx, ky)
     if act == "turn_around":
-        cur_yaw = lerp(st["yaw0"], st["yaw1"], smooth(u))
-        base = solve_actor_pose_v24(profile, t, st["x0"] + kx, st["y0"] + ky, 0.0, "idle_calm", u, expression, mouth_shape, is_speaking, phase_offset, impact, None)
-        rot = _rotate_pose_around_root(base, cur_yaw)
-        rot["yaw"] = cur_yaw; rot["chest_yaw"] = cur_yaw; rot["head_yaw"] = cur_yaw; rot["action"] = act
-        return rot
+        from v25_motion import _solve_segment_pose_2d
+        return _solve_segment_pose_2d(profile, st, t, u, expression, mouth_shape, is_speaking, phase_offset, impact, kx, ky)
     return solve_actor_pose_v24(profile, t, st["x0"] + kx, st["y0"] + ky, st["yaw0"], act, u, expression, mouth_shape, is_speaking, phase_offset, impact, None)
 
 

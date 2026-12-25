@@ -123,6 +123,47 @@ class V27RegressionTests(unittest.TestCase):
         with mock.patch("v27_engine._source_hashes_v27", return_value={"v27_motion.py": "deadbeef"}):
             self.assertNotEqual(k1, cache_key_v27(sc, "draft", {"samples": 3}))
 
+    def test_planted_turn_foot_stability_v27(self):
+        """During 90-degree turn_around, grounded supporting foot must stay planted (< 0.2 cm/frame slide)."""
+        p = get_profile("max")
+        st = compute_segment_states_v27([{"action": "turn_around", "start": 0.0, "end": 1.0, "angle": math.pi / 2.0}], 0.0, 0.0, 0.0, scale=p.scale)
+        poses = [evaluate_actor_timeline_v27(p, st, fi / 30.0, "neutral", "X", False, 0.0) for fi in range(31)]
+        m = measure_temporal_smoothness(poses, 30.0, p)
+        self.assertLess(m["max_stance_slide_cm"], 0.20, f"Planted turn foot slid {m['max_stance_slide_cm']:.3f} cm/f")
+        self.assertLess(m["max_bone_err_mm"], 1.0)
+
+    def test_blender_bvh_camera_collision_and_dof(self):
+        """Verify real Blender BVHTree raycast stops camera from sitting behind rooftop parapet/wall."""
+        import subprocess
+        from pathlib import Path
+        from v25_engine import find_blender
+
+        blender = find_blender()
+        self.assertIsNotNone(blender)
+        worker_dir = Path(__file__).resolve().parent.parent
+        py = f"""
+import sys, bpy
+sys.path.insert(0, '{worker_dir}')
+import v25_blender_worker as w25
+import v26_blender_worker as w26
+from mathutils import Vector
+
+w25._clear_scene()
+w26._build_environment_v26('school', 'warm')
+tree = w25.build_environment_collision_tree()
+assert tree is not None
+# Attempt to place camera BEHIND the school BackWall (y = 3.2) looking at Max at (0, 0, 1.4)
+tgt = Vector((0.0, 0.0, 1.4))
+blocked_pos = Vector((0.0, 5.2, 1.4))
+safe_pos, lens_scale = w25.avoid_camera_obstruction(blocked_pos, tgt, tree, clearance=0.20)
+assert safe_pos.y < 3.05 or safe_pos.y < 0.0, f'Camera stayed behind BackWall: {{safe_pos}}'
+assert 0.2 <= lens_scale <= 1.05
+print('V27_BVH_OK', round(safe_pos.y, 3), round(lens_scale, 3))
+"""
+        res = subprocess.run([blender, "--background", "--python-exit-code", "1", "--python-expr", py], capture_output=True, text=True, timeout=60)
+        self.assertEqual(res.returncode, 0, msg=f"BVH test failed:\n{res.stdout}\n{res.stderr}")
+        self.assertIn("V27_BVH_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
