@@ -2,12 +2,12 @@
 """AI Cartoon Studio V27 — Natural Motion & Cinematic Perfection Engine & CLI.
 
 Integrates:
-- Continuous 120 Hz jerk/acceleration-limited trajectory (v27_trajectory.py) directly
-  into production frame generation (preserving 4.20 m/s^2 max accel & 0.0035 cm/f slide).
+- Continuous 120 Hz acceleration-limited trajectory (v27_trajectory.py) directly
+  into production frame generation (validated 4.20 m/s^2 peak acceleration).
 - Non-locomotion action compatibility (talk, kick, punch, block, jump, celebrate, stagger)
   anchored at the trajectory's exact continuous (x, y, yaw) with bone-length-preserving blends.
 - Consistent quality-preset defaults (draft: 640x360@24 s=4, preview: 1280x720@30 s=12,
-  production: 1920x1080@30 s=16 w/ Intel OIDN).
+  production: 1920x1080@30 s=16 w/ Intel OIDN when available).
 - Frame-level lossless PNG recovery: detects completed/missing/corrupted frames and resumes.
 - Source-code-aware cache invalidation including v27_trajectory.py.
 """
@@ -333,7 +333,7 @@ def render_scene_v27(
             "ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
             "-s", f"{width}x{height}", "-r", str(fps), "-i", "-", "-i", str(audio_out["wav_path"]),
             *fallback_filter, "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "192k", "-af", "apad", "-frames:v", str(total_frames), "-shortest", "-movflags", "+faststart", str(out_mp4),
+            "-c:a", "aac", "-b:a", "192k", "-af", "apad", "-frames:v", str(total_frames), "-t", f"{total_frames / fps:.9f}", "-shortest", "-movflags", "+faststart", str(out_mp4),
         ]
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         try:
@@ -354,12 +354,16 @@ def render_scene_v27(
         # Do not report a planned frame count as a verified export.
         probe = subprocess.run(
             ["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
-             "-show_entries", "stream=width,height,avg_frame_rate,nb_read_frames",
+             "-show_entries", "stream=width,height,avg_frame_rate,nb_read_frames:format=duration",
              "-of", "json", str(out_mp4)], check=True, capture_output=True, text=True,
         )
-        stream = json.loads(probe.stdout)["streams"][0]
+        probe_data = json.loads(probe.stdout)
+        stream = probe_data["streams"][0]
         if (int(stream["width"]), int(stream["height"])) != (width, height) or Fraction(stream["avg_frame_rate"]) != fps or int(stream["nb_read_frames"]) != total_frames:
             raise RuntimeError(f"Export verification failed: {stream}; expected {width}x{height}@{fps}, {total_frames} frames")
+
+        if abs(float(probe_data["format"]["duration"]) - total_frames / fps) > 1.0 / fps:
+            raise RuntimeError(f"Export container duration mismatch: {probe_data['format']['duration']} seconds")
 
         smooth_metrics = measure_temporal_smoothness([cp[0] for cp in poses_all], fps, profiles[0])
 
