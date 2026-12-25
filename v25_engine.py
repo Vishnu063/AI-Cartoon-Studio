@@ -40,20 +40,67 @@ from v24_rig_backend import create_character_rig
 from v24_vfx import apply_event_vfx_v24, apply_lighting_v24
 from v25_motion import compute_segment_states, evaluate_actor_timeline_v25
 
-V25_VERSION = "v25.0"
+V25_VERSION = "v25.1"
 QUALITY_PRESETS = {
     "draft":      (640, 360, 24),
     "preview":    (1280, 720, 30),
     "production": (1920, 1080, 30),
 }
 
+_BLENDER_VER_CACHE: Optional[str] = None
+_REPO_ROOT = Path(__file__).resolve().parent
+
 
 def find_blender() -> Optional[str]:
     return shutil.which("blender")
 
 
+def get_blender_version() -> str:
+    global _BLENDER_VER_CACHE
+    if _BLENDER_VER_CACHE is not None:
+        return _BLENDER_VER_CACHE
+    b = find_blender()
+    if not b:
+        _BLENDER_VER_CACHE = "none"
+        return _BLENDER_VER_CACHE
+    try:
+        out = subprocess.check_output([b, "--version"], text=True, timeout=10)
+        _BLENDER_VER_CACHE = out.splitlines()[0].strip() if out else "unknown"
+    except Exception:
+        _BLENDER_VER_CACHE = "unknown"
+    return _BLENDER_VER_CACHE
+
+
+def _renderer_source_hashes() -> Dict[str, str]:
+    tracked = (
+        "v25_engine.py",
+        "v25_motion.py",
+        "v25_blender_worker.py",
+        "v24_audio.py",
+        "v24_camera.py",
+        "v23_profiles.py",
+        "v22_characters.py",
+    )
+    out: Dict[str, str] = {}
+    for name in tracked:
+        p = _REPO_ROOT / name
+        if p.is_file():
+            out[name] = hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+    return out
+
+
+def _voice_model_fingerprints() -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    for rel in ("voices/kokoro-v1.0.onnx", "voices/voices-v1.0.bin"):
+        p = _REPO_ROOT / rel
+        if p.is_file():
+            st = p.stat()
+            out[rel] = f"{st.st_size}:{int(st.st_mtime)}"
+    return out
+
+
 def cache_key_v25(scene: dict, quality: str, renderer: str, config: Optional[dict] = None) -> str:
-    """Complete content-addressed cache key covering renderer, assets, audio stack, and config."""
+    """Complete content-addressed cache key covering renderer source, assets, voice models, deps, and config."""
     assets = {}
     for k in ("bg_image", "char_image", "glb_path", "music_file"):
         if scene.get(k):
@@ -62,10 +109,16 @@ def cache_key_v25(scene: dict, quality: str, renderer: str, config: Optional[dic
         if c.get("glb_path"):
             assets[f"cast_{ci}_glb"] = _asset_fingerprint(str(c["glb_path"]))
     astack = detect_audio_stack()
+    width, height, fps = QUALITY_PRESETS.get(quality, (0, 0, 0))
     payload = {
         "v": V25_VERSION,
         "renderer": renderer,
+        "renderer_version": get_blender_version() if renderer == "blender" else "vtk",
+        "source_hashes": _renderer_source_hashes(),
+        "voice_models": _voice_model_fingerprints(),
         "quality": quality,
+        "resolution": [width, height],
+        "fps": fps,
         "assets": assets,
         "audio": {"voice": astack["voice_engine"], "lipsync": astack["lipsync_engine"]},
         "config": config or {},

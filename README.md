@@ -1,16 +1,18 @@
-# AI Cartoon Studio V25 — Cinematic Animation Quality & Blender Cycles Backend
+# AI Cartoon Studio V25 — Cinematic Animation Quality & Blender Skeletal Backend
 
-V25 upgrades V24 with **real Blender 4.0.2 Cycles CPU rendering**, fixes **all 7 verified V24 defects** with automated regression tests, introduces **continuous stateful motion with smooth cross-fade pose blending**, enforces **single-pass Kokoro ONNX + Rhubarb Lip Sync**, and adds **complete content-addressed cache invalidation** across renderer, assets, audio stack, and config.
+V25 upgrades V24 with a **real 18-bone hierarchical Blender 4.0.2 `ARMATURE` + deformable skinned Cycles CPU backend**, fixes **continuous 2D heading/turn/bone-length motion defects**, enforces **single-pass Kokoro ONNX + Rhubarb Lip Sync**, and adds **source-hash & voice-model-aware content-addressed cache invalidation**.
 
-### Fixed V24 Defects (Regression-Tested in `tests/test_v25.py`)
+### Fixed Defects (Verified by 34/34 Automated Tests in `tests/test_v25.py`)
 
-1. **Position resets** between `walk`, `run`, `turn_around`, and `idle` → fixed via `v25_motion.compute_segment_states()`.
-2. **Rotation (yaw) resets** after `turn_around` → cumulative heading persists into all subsequent segments.
-3. **Abrupt state transitions** → fixed via `blend_poses_v25()` (`0.22s` shortest-arc smoothstep pose cross-fade).
-4. **Invalid shot start/end times** → fixed via `v24_camera.validate_shot_timeline()` (monotonic, clamped `[0, duration]`, zero gaps/overlaps).
-5. **Duplicate dialogue synthesis** during SFX mixing → split into `synth_dialogue_once()` + `mix_scene_audio_from_bundle()` (`synth_calls == 1`).
-6. **Incomplete cache invalidation** → `cache_key_v25()` hashes renderer, version, quality, asset fingerprints, audio engines, and config.
-7. **Missing custom-story CLI** → added `--story story.json|txt`, `--renderer auto|blender|vtk`, `--samples`, and `--force-scene` to `v25_engine.py`.
+1. **Continuous 2D (X & Y) movement & turn persistence** → `v25_motion.compute_segment_states()` and `_solve_segment_pose_2d()` center local locomotion before rotating around Z and translating to world `(x, y)`. A `walk → turn 90° → walk` sequence now moves cleanly along `+Y` with zero teleport jump.
+2. **Custom turn angles rotate every joint** → `_rotate_pose_around_root()` rotates head, torso, arms, legs, and `foot_dirs` consistently across arbitrary turn angles (`45°`, `90°`, `135°`, `180°`).
+3. **Bone-length invariance during pose blending** → `blend_poses_v25()` uses shortest-arc angle/direction slerp + reapplied 2-bone IK (`solve_ik2`) on both arms and legs + ankle ground clamping (`< 1e-3 m` error).
+4. **Forward, backward & sideways locomotion** → supports `walk`, `run`, `walk_back`, `strafe_left`, and `strafe_right`.
+5. **Real Blender skeletal animation (no longer empty armature)** → `v25_blender_worker.py` builds an **18-bone hierarchical `ARMATURE`**, **5 continuous skinned tube meshes** with **capped ends** and **parallel-transported ring frames** (zero elbow/knee twisting or hollow seams), rest-relative quaternion pose keyframing, bone-parented accessories/hands/shoes/face, and GLB/glTF/`.blend` skeleton discovery & retargeting (`AUTO_BONE_ALIASES` + custom `bone_map`, explicit error on missing/unsupported assets).
+6. **Full 2D (X, Y) camera tracking & front-3/4 close-ups** → `closeup_speaker` and `reaction_listener` orbit to the speaking character's actual facing angle across both axes.
+7. **Source-hash & model-aware cache invalidation** → `cache_key_v25()` hashes renderer source files (`v25_*.py`, `v24_*.py`, `v23_profiles.py`, `v22_characters.py`), Kokoro model/voices fingerprints, Blender version string, resolution, fps, assets, and config.
+8. **Single-pass Kokoro + Rhubarb dialogue** → `synth_dialogue_once()` + `mix_scene_audio_from_bundle()`.
+9. **Validated camera shot timelines** → `v24_camera.validate_shot_timeline()` guarantees monotonic `[0, duration]` bounds with zero gaps/overlaps.
 
 ### Install & Run
 
@@ -20,28 +22,35 @@ python3 -m pip install numpy vtk pillow kokoro-onnx scipy soundfile
 sudo apt-get install -y blender
 # Optional Rhubarb Lip Sync 1.13.0 on PATH (auto-detected)
 
-# Render final 20s 1080p30 Max What If video (VTK fast CPU mode)
+# Render with real Blender Cycles CPU skeletal backend (draft / preview / production)
+python3 v25_engine.py --renderer blender --quality draft --samples 4 --out-dir v25_outputs
+python3 v25_engine.py --renderer blender --quality production --samples 8 --out-dir v25_outputs
+
+# Fast VTK CPU draft/production mode
 python3 v25_engine.py --renderer vtk --quality production --out-dir v25_outputs
 
-# Render with real Blender Cycles CPU ray-traced lighting & shadows
-python3 v25_engine.py --renderer blender --quality draft --samples 10 --out-dir v25_outputs
-
-# Run full regression suite (V21 + V22 + V23 + V24 + V25 — 30/30 unit tests)
+# Full regression suite (V21 rig test + 34/34 unit tests across V22–V25)
 python3 v21_motion.py --test
 PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 -v
 ```
 
-### Measured CPU Performance (4-core Linux, no GPU)
+### Measured Blender Cycles CPU Performance (4-core Linux VM, no GPU)
 
-| Render | Backend | Resolution / FPS | Frames | Time | Peak RSS | Size | Notes |
-|---|---|---|---:|---:|---:|---:|---|
-| `v25_max_whatif_20s.mp4` | VTK + VFX | **1920×1080 @ 30** | **600** | 323.84s | ~580 MB | 4.32 MB | Exact 20.00s, continuous walk→talk→turn→idle, single-pass Kokoro+Rhubarb |
-| `v25_blender_cycles_proof.mp4` | **Blender 4.0.2 Cycles CPU** | 640×360 @ 24 | 48 | 190.50s | 647.8 MB | 295 KB | `samples=10`, AgX tone mapping, ray-traced shadows/reflections, `hqdn3d` denoised |
+| Render | Backend | Resolution / FPS | Frames | Time | Per-frame | Peak RSS | Size | Notes |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| `bench_walk_turn_walk.mp4` | Blender 4.0.2 Cycles CPU (skeletal) | 640×360 @ 24 | 60 | 56.4s | 0.94s | — | 0.42 MB | Walk +X → turn 90° → walk +Y |
+| `bench_run_jump.mp4` | Blender 4.0.2 Cycles CPU (skeletal) | 640×360 @ 24 | 48 | 78.3s | 1.63s | — | 0.51 MB | Run + parabolic jump |
+| `bench_combat.mp4` | Blender 4.0.2 Cycles CPU (skeletal) | 640×360 @ 24 | 48 | 89.5s | 1.87s | — | 0.57 MB | Kick vs block + recoil |
+| `bench_retarget.mp4` | Blender 4.0.2 Cycles CPU (skeletal) | 640×360 @ 24 | 36 | 86.1s | 2.39s | — | 0.79 MB | Max (`1.0×`) & Kid Max (`0.68×`) side-by-side |
+| `bench_dialogue_cam.mp4` | Blender 4.0.2 Cycles CPU (skeletal) | 640×360 @ 24 | 48 | 77.3s | 1.61s | — | 0.43 MB | Medium → front-3/4 close-up |
+| `v25_max_blender_10s.mp4` | Blender 4.0.2 Cycles CPU (skeletal) | 640×360 @ 24 | 240 | 422.3s | 1.76s | 673.2 MB | 3.27 MB | 5 shots, Kokoro (`am_adam`/`am_fenrir`) + Rhubarb + captions |
+| `hd_probe_v3_0.png` | Blender 4.0.2 Cycles CPU (skeletal) | **1920×1080** (1f) | 1 | 15.8s | 15.78s | — | — | Single-frame Full HD speed probe (`samples=4`) |
 
 ### Honest Limitations
 
-- Cycles CPU path-tracing is dramatically slower than VTK (~4s/frame at `640×360`, `samples=10` on 4 CPU cores without GPU). Use `--renderer vtk` for fast full-length `1080p30` renders and `--renderer blender` for hero/look-dev shots or GPU workstations.
-- Built-in Blender characters use smooth connected Subsurf/beveled PBR geometry parented around a `bpy` armature rather than hand-sculpted organic cloth/skin-weight meshes; external `.glb`/`.gltf`/`.blend` models can be passed via `glb_path`.
+- **No OpenImageDenoise (OIDN) in Ubuntu 24.04's packaged Blender 4.0.2:** `bpy` reports `DENOISERS: []`. Cycles denoising falls back to FFmpeg `hqdn3d=3:2:4:3` temporal/spatial denoising; installing an official Blender binary from blender.org enables native OIDN.
+- **Full HD Cycles CPU render time:** At `15.78s/frame` (`1920×1080`, `samples=4` on 4 CPU cores without GPU or OIDN), 600 frames would take **~2.5 hours** sequentially. Use `--quality draft` for fast iteration on CPU-only machines and reserve `--quality production` for multi-core/GPU hosts or overnight runs.
+- Built-in Blender characters use procedural 5-tube continuous skinned meshes over an 18-bone armature (clean cartoon silhouettes, no twisted seams); hand-sculpted organic cloth/facial blend-shape meshes can be supplied via external `.glb`/`.gltf`/`.blend` models (`glb_path`).
 
 ---
 

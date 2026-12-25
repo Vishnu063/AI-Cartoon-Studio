@@ -189,6 +189,26 @@ PROFILES: Dict[str, CharacterProfile] = {
         accent_color=(0.24, 0.86, 1.0),
         voice_role="Parent", has_badge=True, default_expression="anger",
     ),
+    "kairo": CharacterProfile(
+        id="kairo", display_name="Kairo", age_group="teen", costume="hoodie",
+        scale=1.01, width=1.01,
+        hoodie_color=(0.88, 0.19, 0.24), hoodie_dark=(0.60, 0.11, 0.15),
+        trim_color=(0.97, 0.93, 0.86), trousers_color=(0.09, 0.11, 0.18),
+        shoe_color=(0.97, 0.96, 0.94), shoe_sole_color=(0.88, 0.19, 0.24),
+        shoe_accent_color=(0.98, 0.82, 0.30), string_color=(0.98, 0.96, 0.90),
+        accent_color=(0.98, 0.82, 0.30),
+        voice_role="Young", default_expression="determination",
+    ),
+    "nyx": CharacterProfile(
+        id="nyx", display_name="Nyx", age_group="adult", costume="trenchcoat",
+        scale=1.07, width=1.03,
+        hoodie_color=(0.06, 0.24, 0.26), hoodie_dark=(0.03, 0.14, 0.16),
+        trim_color=(0.18, 0.92, 0.72), trousers_color=(0.06, 0.08, 0.12),
+        shoe_color=(0.10, 0.14, 0.16), shoe_sole_color=(0.18, 0.92, 0.72),
+        shoe_accent_color=(0.22, 0.96, 0.78), brow_color=(0.28, 0.96, 0.78),
+        string_color=(0.22, 0.96, 0.78), accent_color=(0.22, 0.96, 0.78),
+        voice_role="Deep", has_glasses=True, default_expression="confidence",
+    ),
 }
 
 
@@ -196,6 +216,10 @@ def get_profile(name: str) -> CharacterProfile:
     key = (name or "max").strip().lower().replace(" ", "_")
     if key in PROFILES:
         return PROFILES[key]
+    if "kairo" in key:
+        return PROFILES["kairo"]
+    if "nyx" in key:
+        return PROFILES["nyx"]
     if "arjun" in key:
         return PROFILES["arjun"]
     if "echo" in key:

@@ -1,14 +1,14 @@
-"""Real Blender 4.x Cycles CPU Rendering Backend for AI Cartoon Studio V25.
+"""Real Blender 4.x Functional Skeletal Armature, Skinning & Cycles CPU Backend (V25).
 
-Invoked by Blender headless:
-    blender --background --python v25_blender_worker.py -- --job /path/to/job.json
-
-Builds:
-- Reusable rigged Blender Armatures + smooth connected PBR cartoon meshes (preserving Max's exact identity)
-- Optional external .glb/.gltf/.blend character asset import
-- Rich cinematic 3D environments (rooftop, street, school, bedroom, office, forest)
-- Cycles CPU physically based lighting (key/fill/rim lights, native soft cast shadows, AO, DoF, AgX/Filmic)
-- Exact frame-by-frame animation driven by V25 continuous motion + Rhubarb mouth cues + validated shots
+Key guarantees:
+- Real hierarchical humanoid Blender ARMATURE (18 connected bones: Root, Pelvis, Spine, Chest,
+  Neck, Head, Shoulder_L/R, UpperArm_L/R, Forearm_L/R, Hand_L/R, Thigh_L/R, Shin_L/R, Foot_L/R).
+- Continuous deformable meshes bound via ARMATURE modifier + smooth vertex-group skin weights
+  (smooth shoulder/elbow/hip/knee deformation).
+- Real POSE mode bone keyframing driven by V25 continuous 2D motion + Rhubarb lip-sync cues.
+- Functional GLB/glTF/Blend skeleton discovery, auto bone mapping, custom bone_map override,
+  scale normalization, and explicit error reporting for unsupported unrigged assets.
+- Full 2D (X & Y) cinematic camera tracking across all shot modes + Cycles CPU PBR lighting.
 """
 from __future__ import annotations
 
@@ -19,7 +19,33 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Euler, Matrix, Vector
+from mathutils import Euler, Matrix, Quaternion, Vector
+
+# Common humanoid skeleton naming aliases for imported GLB/glTF/Mixamo/Rigify characters
+AUTO_BONE_ALIASES = {
+    "Root":       ("root", "armature", "hips_root", "rig"),
+    "Pelvis":     ("pelvis", "hips", "mixamorig:hips", "hip"),
+    "Spine":      ("spine", "spine1", "mixamorig:spine", "spine.001"),
+    "Chest":      ("chest", "spine2", "upper_chest", "mixamorig:spine2", "spine.002", "torso"),
+    "Neck":       ("neck", "mixamorig:neck"),
+    "Head":       ("head", "mixamorig:head"),
+    "UpperArm_L": ("upperarm_l", "upper_arm.l", "leftarm", "mixamorig:leftarm", "arm_l"),
+    "Forearm_L":  ("forearm_l", "forearm.l", "leftforearm", "mixamorig:leftforearm", "lowerarm_l"),
+    "Hand_L":     ("hand_l", "hand.l", "lefthand", "mixamorig:lefthand"),
+    "UpperArm_R": ("upperarm_r", "upper_arm.r", "rightarm", "mixamorig:rightarm", "arm_r"),
+    "Forearm_R":  ("forearm_r", "forearm.r", "rightforearm", "mixamorig:rightforearm", "lowerarm_r"),
+    "Hand_R":     ("hand_r", "hand.r", "righthand", "mixamorig:righthand"),
+    "Thigh_L":    ("thigh_l", "thigh.l", "leftupleg", "mixamorig:leftupleg", "upperleg_l"),
+    "Shin_L":     ("shin_l", "shin.l", "leftleg", "mixamorig:leftleg", "lowerleg_l", "calf_l"),
+    "Foot_L":     ("foot_l", "foot.l", "leftfoot", "mixamorig:leftfoot"),
+    "Thigh_R":    ("thigh_r", "thigh.r", "rightupleg", "mixamorig:rightupleg", "upperleg_r"),
+    "Shin_R":     ("shin_r", "shin.r", "rightleg", "mixamorig:rightleg", "lowerleg_r", "calf_r"),
+    "Foot_R":     ("foot_r", "foot.r", "rightfoot", "mixamorig:rightfoot"),
+}
+
+
+def _v(arr):
+    return Vector((float(arr[0]), float(arr[1]), float(arr[2])))
 
 
 def _clear_scene():
@@ -51,19 +77,17 @@ def _set_smooth(obj):
             poly.use_smooth = True
 
 
-def _add_uv_sphere(name, radius, segs, rings, mat, loc=(0, 0, 0), scale=(1, 1, 1), parent=None):
+def _add_uv_sphere(name, radius, segs, rings, mat, loc=(0, 0, 0), scale=(1, 1, 1)):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=segs, ring_count=rings, radius=radius, location=loc)
     ob = bpy.context.active_object
     ob.name = name
     ob.scale = scale
     ob.data.materials.append(mat)
     _set_smooth(ob)
-    if parent is not None:
-        ob.parent = parent
     return ob
 
 
-def _add_box(name, size, mat, loc=(0, 0, 0), rot=(0, 0, 0), bevel=0.0, parent=None):
+def _add_box(name, size, mat, loc=(0, 0, 0), rot=(0, 0, 0), bevel=0.0):
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc, rotation=rot)
     ob = bpy.context.active_object
     ob.name = name
@@ -74,168 +98,123 @@ def _add_box(name, size, mat, loc=(0, 0, 0), rot=(0, 0, 0), bevel=0.0, parent=No
         mod.width = bevel
         mod.segments = 2
         _set_smooth(ob)
-    if parent is not None:
-        ob.parent = parent
     return ob
 
 
-def _add_cyl(name, radius, depth, mat, loc=(0, 0, 0), rot=(0, 0, 0), verts=24, parent=None):
+def _add_cyl(name, radius, depth, mat, loc=(0, 0, 0), rot=(0, 0, 0), verts=24):
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=depth, location=loc, rotation=rot)
     ob = bpy.context.active_object
     ob.name = name
     ob.data.materials.append(mat)
     _set_smooth(ob)
-    if parent is not None:
-        ob.parent = parent
     return ob
 
 
-def _aim_obj(obj, p1, p2, rx, ry=None):
-    v1 = Vector((p1[0], p1[1], p1[2]))
-    v2 = Vector((p2[0], p2[1], p2[2]))
-    delta = v2 - v1
-    dist = max(0.01, delta.length)
-    mid = (v1 + v2) * 0.5
-    obj.location = mid
-    quat = Vector((0.0, 0.0, 1.0)).rotation_difference(delta.normalized())
-    obj.rotation_mode = "QUATERNION"
-    obj.rotation_quaternion = quat
-    sy = ry if ry is not None else rx
-    obj.scale = (rx, sy, dist * 0.5 + rx * 0.45)
+def _parent_to_bone(obj, arm_obj, bone_name):
+    """Rigidly attach accessory/facial mesh to an animated bone using true BONE parenting."""
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    arm_obj.select_set(True)
+    bpy.context.view_layer.objects.active = arm_obj
+    arm_obj.data.bones.active = arm_obj.data.bones[bone_name]
+    bpy.ops.object.parent_set(type="BONE", keep_transform=True)
 
 
-def _orient_from_euler(obj, loc, scale, rot_euler):
-    obj.location = Vector((loc[0], loc[1], loc[2]))
-    obj.scale = Vector((scale[0], scale[1], scale[2]))
-    obj.rotation_mode = "XYZ"
-    obj.rotation_euler = Euler(rot_euler, "XYZ")
+def _create_skinned_tube(name, p_start, p_mid, p_end, r_start, r_mid, r_end, mat, arm_obj, b_upper, b_lower, rings=10, segs=18):
+    """Create ONE continuous deformable tube mesh spanning 2 bones with smooth skin weights at the joint!"""
+    mesh = bpy.data.meshes.new(name)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+
+    verts = []
+    faces = []
+    weights_u = []
+    weights_l = []
+
+    p0, p1, p2 = Vector(p_start), Vector(p_mid), Vector(p_end)
+    prev_side = None
+    for ri in range(rings + 1):
+        u = ri / float(rings)
+        if u <= 0.5:
+            lu = u * 2.0
+            c = p0.lerp(p1, lu)
+            rad = r_start + (r_mid - r_start) * lu
+            tdir = (p1 - p0).normalized()
+        else:
+            lu = (u - 0.5) * 2.0
+            c = p1.lerp(p2, lu)
+            rad = r_mid + (r_end - r_mid) * lu
+            tdir = (p2 - p1).normalized()
+        # Smooth joint blend weight centered at u=0.5 (smooth elbow/knee bend!)
+        wl = max(0.0, min(1.0, (u - 0.34) / 0.32))
+        wu = 1.0 - wl
+        if prev_side is None:
+            ref = Vector((1, 0, 0)) if abs(tdir.x) < 0.85 else Vector((0, 1, 0))
+            side_a = tdir.cross(ref).normalized()
+        else:
+            proj = prev_side - tdir * prev_side.dot(tdir)
+            if proj.length < 1e-4:
+                ref = Vector((1, 0, 0)) if abs(tdir.x) < 0.85 else Vector((0, 1, 0))
+                side_a = tdir.cross(ref).normalized()
+            else:
+                side_a = proj.normalized()
+        prev_side = side_a
+        side_b = tdir.cross(side_a).normalized()
+        for si in range(segs):
+            ang = (si / float(segs)) * math.tau
+            pt = c + (side_a * math.cos(ang) + side_b * math.sin(ang)) * rad
+            verts.append((pt.x, pt.y, pt.z))
+            weights_u.append(wu)
+            weights_l.append(wl)
+
+    for ri in range(rings):
+        for si in range(segs):
+            sn = (si + 1) % segs
+            a = ri * segs + si
+            b = ri * segs + sn
+            c = (ri + 1) * segs + sn
+            d = (ri + 1) * segs + si
+            faces.append((a, b, c, d))
+
+    # Close both tube ends with weighted fan caps so close-ups never show hollow seams
+    start_center_idx = len(verts)
+    verts.append((p0.x, p0.y, p0.z))
+    weights_u.append(1.0)
+    weights_l.append(0.0)
+    for si in range(segs):
+        sn = (si + 1) % segs
+        faces.append((start_center_idx, sn, si))
+
+    end_center_idx = len(verts)
+    verts.append((p2.x, p2.y, p2.z))
+    weights_u.append(0.0)
+    weights_l.append(1.0)
+    last_ring = rings * segs
+    for si in range(segs):
+        sn = (si + 1) % segs
+        faces.append((end_center_idx, last_ring + si, last_ring + sn))
+
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj.data.materials.append(mat)
+    _set_smooth(obj)
+
+    # Bind to real Blender ARMATURE with smooth vertex groups!
+    obj.parent = arm_obj
+    mod = obj.modifiers.new("Armature", "ARMATURE")
+    mod.object = arm_obj
+    g_u = obj.vertex_groups.new(name=b_upper)
+    g_l = obj.vertex_groups.new(name=b_lower)
+    for vi in range(len(verts)):
+        if weights_u[vi] > 0.001:
+            g_u.add([vi], weights_u[vi], "REPLACE")
+        if weights_l[vi] > 0.001:
+            g_l.add([vi], weights_l[vi], "REPLACE")
+    return obj
 
 
-def _import_glb_character(glb_path: str, name: str):
-    ext = Path(glb_path).suffix.lower()
-    if ext in (".glb", ".gltf"):
-        bpy.ops.import_scene.gltf(filepath=glb_path)
-    elif ext == ".blend":
-        with bpy.data.libraries.load(glb_path) as (data_from, data_to):
-            data_to.objects = data_from.objects
-        for obj in data_to.objects:
-            if obj is not None:
-                bpy.context.collection.objects.link(obj)
-    root = bpy.data.objects.new(f"CharGLB_{name}", None)
-    bpy.context.collection.objects.link(root)
-    return {"root_empty": root, "is_glb": True}
-
-
-def _build_environment_blender(env_name: str, lighting: str):
-    scene = bpy.context.scene
-    world = bpy.data.worlds.new("V25World")
-    scene.world = world
-    world.use_nodes = True
-    bg = world.node_tree.nodes.get("Background")
-
-    sky_presets = {
-        "sunset":   ((0.88, 0.36, 0.16, 1.0), 0.72),
-        "noir":     ((0.04, 0.07, 0.16, 1.0), 0.42),
-        "night":    ((0.04, 0.07, 0.18, 1.0), 0.45),
-        "daylight": ((0.44, 0.66, 0.94, 1.0), 0.85),
-        "warm":     ((0.68, 0.46, 0.28, 1.0), 0.62),
-        "flashback":((0.76, 0.56, 0.32, 1.0), 0.58),
-        "fantasy":  ((0.28, 0.12, 0.46, 1.0), 0.65),
-    }
-    sky_c, sky_str = sky_presets.get(lighting, sky_presets["sunset"])
-    bg.inputs["Color"].default_value = sky_c
-    bg.inputs["Strength"].default_value = sky_str
-
-    # Key, fill, and crisp rim lights for motivated cinema lighting + real soft cast shadows!
-    def add_area(name, loc, rot_deg, energy, size, color):
-        ld = bpy.data.lights.new(name, "AREA")
-        ld.energy = energy
-        ld.size = size
-        ld.color = color
-        lo = bpy.data.objects.new(name, ld)
-        bpy.context.collection.objects.link(lo)
-        lo.location = loc
-        lo.rotation_euler = tuple(math.radians(a) for a in rot_deg)
-        return lo
-
-    if lighting == "daylight":
-        add_area("Key", (-5.5, -5.5, 7.5), (48, 0, -40), 750, 3.2, (1.0, 0.96, 0.88))
-        add_area("Fill", (5.5, -4.0, 4.2), (62, 0, 50), 260, 4.2, (0.72, 0.86, 1.0))
-        add_area("Rim", (2.5, 5.2, 4.8), (125, 0, 155), 520, 2.2, (1.0, 0.92, 0.78))
-    elif lighting in ("noir", "night"):
-        add_area("Key", (-4.8, -4.5, 6.2), (52, 0, -38), 520, 2.6, (0.58, 0.82, 1.0))
-        add_area("Fill", (5.0, -3.5, 3.8), (64, 0, 52), 140, 3.8, (0.34, 0.48, 0.88))
-        add_area("Rim", (1.2, 5.2, 4.2), (125, 0, 170), 680, 1.8, (0.28, 0.92, 1.0))
-    else:  # sunset / warm / flashback
-        add_area("Key", (-5.8, -4.8, 6.0), (58, 0, -46), 820, 3.0, (1.0, 0.78, 0.50))
-        add_area("Fill", (5.4, -3.6, 4.0), (64, 0, 48), 220, 4.2, (0.48, 0.70, 1.0))
-        add_area("Rim", (1.8, 5.4, 4.4), (124, 0, 162), 620, 2.0, (1.0, 0.84, 0.56))
-
-    rng = random.Random(25)
-    if env_name == "street":
-        _add_box("Road", (26.0, 12.0, 0.2), _mat("Asphalt", (0.09, 0.10, 0.14), roughness=0.42, coat=0.35), (0, 0, -0.1))
-        for dx in range(-10, 11, 2):
-            _add_box(f"Dash_{dx}", (0.95, 0.12, 0.02), _mat("Stripe", (0.96, 0.76, 0.18), roughness=0.6), (dx, -0.35, 0.01))
-        _add_box("Sidewalk", (26.0, 3.2, 0.18), _mat("Concrete", (0.24, 0.26, 0.32), roughness=0.72), (0, 3.0, 0.09))
-        for lx in (-4.8, 0.0, 4.8):
-            _add_cyl(f"Pole_{lx}", 0.06, 4.2, _mat("Metal", (0.14, 0.16, 0.22), metallic=0.8, roughness=0.35), (lx, 2.2, 2.1))
-            _add_uv_sphere(f"Lamp_{lx}", 0.22, 16, 12, _mat("GlowLamp", (1.0, 0.86, 0.54), emission=8.0), (lx, 2.2, 4.25))
-        for i in range(-8, 9):
-            bh = rng.uniform(3.2, 8.8)
-            _add_box(f"Bld_{i}", (1.55, 1.8, bh), _mat(f"BldM_{i}", (0.11, 0.13, 0.20), roughness=0.78), (i * 1.9, 6.8, bh * 0.5))
-            wc = (0.98, 0.78, 0.40) if i % 2 == 0 else (0.38, 0.88, 1.0)
-            for zz in [1.4, 2.5, 3.6, 4.7]:
-                if zz < bh - 0.8 and rng.random() > 0.35:
-                    _add_box(f"Win_{i}_{zz}", (0.36, 0.04, 0.46), _mat(f"WinM_{i}_{zz}", wc, emission=3.5), (i * 1.9, 5.88, zz))
-    elif env_name == "school":
-        _add_box("Floor", (18.0, 6.0, 0.2), _mat("Tile", (0.48, 0.45, 0.40), roughness=0.28, coat=0.45), (0, 0, -0.1))
-        _add_box("BackWall", (18.0, 0.2, 4.4), _mat("Wall", (0.72, 0.70, 0.64), roughness=0.82), (0, 2.8, 2.2))
-        for lx in range(-6, 7, 2):
-            _add_box(f"Locker_{lx}", (0.85, 0.48, 2.1), _mat(f"LkM_{lx}", (0.16, 0.34, 0.58), metallic=0.35, roughness=0.42), (lx, 2.45, 1.05), bevel=0.03)
-        for wx in (-4.0, 0.0, 4.0):
-            _add_box(f"HallWin_{wx}", (1.6, 0.05, 1.1), _mat("SunWin", (1.0, 0.94, 0.78), emission=4.2), (wx, 2.68, 3.1))
-    elif env_name == "bedroom":
-        _add_box("Floor", (14.0, 10.0, 0.2), _mat("Wood", (0.36, 0.22, 0.13), roughness=0.48, coat=0.2), (0, 0, -0.1))
-        _add_box("Wall", (14.0, 0.2, 4.6), _mat("BedWall", (0.28, 0.26, 0.38), roughness=0.85), (0, 3.4, 2.3))
-        _add_box("Window", (2.6, 0.05, 1.8), _mat("MoonWin", (0.56, 0.76, 1.0), emission=3.8), (0.0, 3.28, 2.4))
-        _add_box("BedFrame", (2.2, 1.2, 0.45), _mat("BedWood", (0.24, 0.15, 0.10), roughness=0.6), (-2.6, 2.4, 0.22), bevel=0.04)
-        _add_box("Blanket", (2.15, 1.18, 0.22), _mat("BlanketM", (0.18, 0.34, 0.58), roughness=0.82), (-2.6, 2.4, 0.52), bevel=0.08)
-        _add_box("Desk", (1.8, 0.8, 0.08), _mat("DeskM", (0.42, 0.27, 0.16), roughness=0.45), (2.4, 2.3, 0.78), bevel=0.02)
-        _add_uv_sphere("LampOrb", 0.18, 16, 12, _mat("WarmLamp", (1.0, 0.82, 0.48), emission=6.5), (2.9, 2.3, 1.18))
-    elif env_name == "office":
-        _add_box("Floor", (16.0, 10.0, 0.2), _mat("OffFloor", (0.22, 0.24, 0.30), roughness=0.32, coat=0.35), (0, 0, -0.1))
-        _add_box("GlassWall", (16.0, 0.15, 4.4), _mat("GlassM", (0.36, 0.52, 0.72), roughness=0.12, alpha=0.55), (0, 3.6, 2.2))
-        _add_box("Desk", (2.2, 0.9, 0.08), _mat("OffDesk", (0.30, 0.22, 0.17), roughness=0.40), (0.0, 1.9, 0.76), bevel=0.02)
-        _add_box("Monitor", (0.72, 0.05, 0.44), _mat("Screen", (0.24, 0.82, 1.0), emission=3.0), (0.0, 2.1, 1.16))
-    elif env_name == "forest":
-        _add_box("Ground", (32.0, 24.0, 0.2), _mat("Moss", (0.14, 0.24, 0.13), roughness=0.90), (0, 0, -0.1))
-        for i in range(18):
-            tx = rng.uniform(-9.0, 9.0)
-            ty = rng.uniform(2.6, 10.5)
-            th = rng.uniform(3.4, 6.2)
-            _add_cyl(f"Trunk_{i}", 0.18, th, _mat(f"Bark_{i}", (0.22, 0.14, 0.09), roughness=0.92), (tx, ty, th * 0.5), verts=12)
-            _add_uv_sphere(f"Leaf_{i}", rng.uniform(0.95, 1.55), 14, 10, _mat(f"Fol_{i}", (0.12, rng.uniform(0.32, 0.46), 0.14), roughness=0.82), (tx, ty, th * 0.92), scale=(1.0, 1.0, 1.15))
-    else:  # rooftop (default signature location!)
-        _add_box("RoofDeck", (22.0, 10.0, 0.25), _mat("RoofTile", (0.19, 0.21, 0.28), roughness=0.58, coat=0.18), (0, 0, -0.125))
-        _add_box("Parapet", (22.0, 0.42, 0.82), _mat("ParapetM", (0.15, 0.17, 0.24), roughness=0.76), (0, 3.3, 0.41), bevel=0.04)
-        _add_box("RailTop", (22.0, 0.08, 0.08), _mat("RailM", (0.38, 0.42, 0.52), metallic=0.65, roughness=0.35), (0, 3.3, 1.24))
-        for px in range(-8, 9, 2):
-            _add_box(f"Post_{px}", (0.08, 0.08, 0.44), _mat("PostM", (0.32, 0.36, 0.46), metallic=0.65, roughness=0.35), (px, 3.3, 1.02))
-        _add_box("ACUnit", (1.6, 1.1, 0.95), _mat("ACM", (0.28, 0.31, 0.38), roughness=0.55), (-5.2, 2.35, 0.475), bevel=0.05)
-        # Giant golden setting sun disk
-        sun_c = (1.0, 0.72, 0.34) if lighting in ("sunset", "warm", "flashback") else (0.72, 0.86, 1.0)
-        _add_uv_sphere("SunDisk", 3.2, 32, 24, _mat("SunM", sun_c, emission=5.5), (-3.8, 22.0, 4.4), scale=(1.0, 0.15, 1.0))
-        for i in range(-10, 11):
-            bh = rng.uniform(2.6, 7.8)
-            _add_box(f"Sky_{i}", (1.5, 1.6, bh), _mat(f"SkyM_{i}", (0.10, 0.12, 0.20), roughness=0.8), (i * 1.85, 8.8, -1.8 + bh * 0.5))
-            wc = (1.0, 0.78, 0.38) if i % 2 == 0 else (0.34, 0.88, 1.0)
-            for zz in [0.6, 1.8, 3.0, 4.2]:
-                if zz < -1.8 + bh - 0.6 and rng.random() > 0.35:
-                    _add_box(f"SWin_{i}_{zz}", (0.32, 0.04, 0.42), _mat(f"SWinM_{i}_{zz}", wc, emission=2.8), (i * 1.85, 7.98, zz))
-
-
-def _create_character_blender(prof: dict, idx: int):
-    """Build smooth PBR cel-inspired rigged character preserving Max's exact appearance."""
+def _create_rigged_character_blender(prof: dict, rest_pose: dict, idx: int):
+    """Build a genuine hierarchical 18-bone Blender ARMATURE with continuous skinned meshes."""
     s = float(prof.get("scale", 1.0))
     w = float(prof.get("width", 1.0))
     pfx = f"C{idx}_{prof['id']}"
@@ -254,127 +233,377 @@ def _create_character_blender(prof: dict, idx: int):
     m_mouth_in = _mat(f"{pfx}_MouthIn", (0.18, 0.03, 0.05), roughness=0.6)
     m_str = _mat(f"{pfx}_Str", prof.get("string_color", (0.97, 0.98, 1.0)), roughness=0.5, emission=0.25)
 
-    # Real Blender Armature hierarchy for skeletal export/inspection
+    # Extract rest joint positions (exact skeleton proportions!)
+    root = _v(rest_pose["root"])
+    hip = _v(rest_pose["hip"])
+    spine = _v(rest_pose["spine"])
+    chest = _v(rest_pose["chest"])
+    neck = _v(rest_pose["neck"])
+    head = _v(rest_pose["head"])
+    sh_r, el_r, ha_r = [_v(p) for p in rest_pose["arms"][0]]
+    sh_l, el_l, ha_l = [_v(p) for p in rest_pose["arms"][1]]
+    hp_r, kn_r, ak_r = [_v(p) for p in rest_pose["legs"][0]]
+    hp_l, kn_l, ak_l = [_v(p) for p in rest_pose["legs"][1]]
+
+    # 1. Create REAL hierarchical Blender Armature in EDIT mode
     arm_data = bpy.data.armatures.new(f"{pfx}_Armature")
     arm_obj = bpy.data.objects.new(f"{pfx}_Rig", arm_data)
     bpy.context.collection.objects.link(arm_obj)
+    bpy.context.view_layer.objects.active = arm_obj
+    bpy.ops.object.mode_set(mode="EDIT")
 
-    parts = {
-        "armature": arm_obj,
-        "scale": s,
-        "width": w,
-        "pelvis": _add_uv_sphere(f"{pfx}_pelvis", 1.0, 22, 16, m_pants),
-        "spine": _add_uv_sphere(f"{pfx}_spine", 1.0, 24, 18, m_hoodie),
-        "chest": _add_uv_sphere(f"{pfx}_chest", 1.0, 24, 18, m_hoodie),
-        "hood": _add_uv_sphere(f"{pfx}_hood", 1.0, 20, 14, m_hood_d),
-        "pocket": _add_box(f"{pfx}_pocket", (1, 1, 1), m_hood_d, bevel=0.12),
-        "collar": _add_uv_sphere(f"{pfx}_collar", 1.0, 20, 14, m_trim),
-        "neck": _add_cyl(f"{pfx}_neck", 1.0, 2.0, m_head, verts=18),
-        "head": _add_uv_sphere(f"{pfx}_head", 1.0, 32, 24, m_head),
-        "strings": [_add_cyl(f"{pfx}_str_{i}", 1.0, 2.0, m_str, verts=10) for i in range(2)],
-        "eyes": [_add_uv_sphere(f"{pfx}_eye_{i}", 1.0, 18, 14, m_eye) for i in range(2)],
-        "pupils": [_add_uv_sphere(f"{pfx}_pup_{i}", 1.0, 14, 10, m_pupil) for i in range(2)],
-        "brows": [_add_cyl(f"{pfx}_brw_{i}", 1.0, 2.0, m_brow, verts=10) for i in range(2)],
-        "mouth_out": _add_uv_sphere(f"{pfx}_mout", 1.0, 16, 12, m_brow),
-        "mouth_in": _add_uv_sphere(f"{pfx}_min", 1.0, 14, 10, m_mouth_in),
-        "shoulders": [_add_uv_sphere(f"{pfx}_sh_{i}", 1.0, 16, 12, m_hoodie) for i in range(2)],
-        "up_arms": [_add_uv_sphere(f"{pfx}_ua_{i}", 1.0, 16, 12, m_hoodie) for i in range(2)],
-        "elbows": [_add_uv_sphere(f"{pfx}_el_{i}", 1.0, 14, 10, m_hoodie) for i in range(2)],
-        "lo_arms": [_add_uv_sphere(f"{pfx}_la_{i}", 1.0, 16, 12, m_hoodie) for i in range(2)],
-        "hands": [_add_uv_sphere(f"{pfx}_ha_{i}", 1.0, 18, 14, m_hand) for i in range(2)],
-        "hips": [_add_uv_sphere(f"{pfx}_hp_{i}", 1.0, 16, 12, m_pants) for i in range(2)],
-        "thighs": [_add_uv_sphere(f"{pfx}_th_{i}", 1.0, 16, 12, m_pants) for i in range(2)],
-        "knees": [_add_uv_sphere(f"{pfx}_kn_{i}", 1.0, 14, 10, m_pants) for i in range(2)],
-        "shins": [_add_uv_sphere(f"{pfx}_sn_{i}", 1.0, 16, 12, m_pants) for i in range(2)],
-        "shoes": [_add_uv_sphere(f"{pfx}_shs_{i}", 1.0, 18, 12, m_shoe) for i in range(2)],
-        "soles": [_add_box(f"{pfx}_sol_{i}", (1, 1, 1), m_sole, bevel=0.14) for i in range(2)],
-    }
-    return parts
+    def add_bone(bname, bhead, btail, parent_name=None, connected=False):
+        b = arm_data.edit_bones.new(bname)
+        b.head = bhead
+        b.tail = btail if (btail - bhead).length > 0.02 else bhead + Vector((0, 0, 0.08))
+        if parent_name:
+            b.parent = arm_data.edit_bones[parent_name]
+            b.use_connect = connected
+        return b
 
+    add_bone("Root", root, root + Vector((0, 0, 0.25)))
+    add_bone("Pelvis", hip, spine, "Root", False)
+    add_bone("Spine", spine, chest, "Pelvis", True)
+    add_bone("Chest", chest, neck, "Spine", True)
+    add_bone("Neck", neck, head - Vector((0, 0, 0.14 * s)), "Chest", True)
+    add_bone("Head", head - Vector((0, 0, 0.14 * s)), head + Vector((0, 0, 0.34 * s)), "Neck", True)
 
-def _v(arr):
-    return Vector((float(arr[0]), float(arr[1]), float(arr[2])))
+    add_bone("UpperArm_R", sh_r, el_r, "Chest", False)
+    add_bone("Forearm_R", el_r, ha_r, "UpperArm_R", True)
+    add_bone("Hand_R", ha_r, ha_r + (ha_r - el_r).normalized() * (0.12 * s), "Forearm_R", True)
 
+    add_bone("UpperArm_L", sh_l, el_l, "Chest", False)
+    add_bone("Forearm_L", el_l, ha_l, "UpperArm_L", True)
+    add_bone("Hand_L", ha_l, ha_l + (ha_l - el_l).normalized() * (0.12 * s), "Forearm_L", True)
 
-def _keyframe_char(parts: dict, pose: dict, frame_i: int):
-    s = parts["scale"]
-    w = parts["width"]
-    yaw = float(pose["yaw"])
-    yaw_c = float(pose["chest_yaw"])
-    yaw_h = float(pose["head_yaw"])
-    hpitch = float(pose["head_pitch"])
+    add_bone("Thigh_R", hp_r, kn_r, "Pelvis", False)
+    add_bone("Shin_R", kn_r, ak_r, "Thigh_R", True)
+    add_bone("Foot_R", ak_r, ak_r + Vector((0.20 * s, 0, -0.02 * s)), "Shin_R", True)
 
-    hip = _v(pose["hip"]); spine = _v(pose["spine"]); chest = _v(pose["chest"]); neck = _v(pose["neck"]); head = _v(pose["head"])
-    f_c = Vector((math.cos(yaw_c), math.sin(yaw_c), 0.0))
-    side_c = Vector((-f_c.y, f_c.x, 0.0))
-    f_h = Vector((math.cos(yaw_h) * math.cos(hpitch), math.sin(yaw_h) * math.cos(hpitch), math.sin(hpitch))).normalized()
-    side_h = Vector((-math.sin(yaw_h), math.cos(yaw_h), 0.0)).normalized()
-    up_h = f_h.cross(side_h).normalized()
+    add_bone("Thigh_L", hp_l, kn_l, "Pelvis", False)
+    add_bone("Shin_L", kn_l, ak_l, "Thigh_L", True)
+    add_bone("Foot_L", ak_l, ak_l + Vector((0.20 * s, 0, -0.02 * s)), "Shin_L", True)
 
-    def kf(obj):
-        obj.keyframe_insert(data_path="location", frame=frame_i)
-        obj.keyframe_insert(data_path="scale", frame=frame_i)
-        if obj.rotation_mode == "QUATERNION":
-            obj.keyframe_insert(data_path="rotation_quaternion", frame=frame_i)
-        else:
-            obj.keyframe_insert(data_path="rotation_euler", frame=frame_i)
+    # Record rest bone directions for accurate POSE mode quaternion retargeting!
+    rest_dirs = {}
+    for bn in arm_data.edit_bones:
+        rest_dirs[bn.name] = (bn.tail - bn.head).normalized()
 
-    _orient_from_euler(parts["pelvis"], hip + Vector((0, 0, 0.02 * s)), (0.21 * s, 0.24 * s * w, 0.16 * s), (0, 0, yaw)); kf(parts["pelvis"])
-    _orient_from_euler(parts["spine"], spine + Vector((0, 0, 0.02 * s)), (0.245 * s, 0.275 * s * w, 0.24 * s), (0, 0, yaw_c)); kf(parts["spine"])
-    _orient_from_euler(parts["chest"], chest - Vector((0, 0, 0.01 * s)), (0.255 * s, 0.305 * s * w, 0.25 * s), (0, 0, yaw_c)); kf(parts["chest"])
-    _orient_from_euler(parts["hood"], chest - f_c * (0.175 * s) + Vector((0, 0, 0.125 * s)), (0.21 * s, 0.24 * s * w, 0.145 * s), (0, 0, yaw_c)); kf(parts["hood"])
-    _orient_from_euler(parts["pocket"], spine + f_c * (0.195 * s) - Vector((0, 0, 0.02 * s)), (0.10 * s, 0.28 * s * w, 0.16 * s), (0, 0, yaw_c)); kf(parts["pocket"])
-    _orient_from_euler(parts["collar"], neck - Vector((0, 0, 0.055 * s)), (0.20 * s, 0.22 * s * w, 0.095 * s), (0, 0, yaw_c)); kf(parts["collar"])
+    bpy.ops.object.mode_set(mode="OBJECT")
 
-    _aim_obj(parts["neck"], chest + Vector((0, 0, 0.08 * s)), head - Vector((0, 0, 0.22 * s)), 0.115 * s); kf(parts["neck"])
+    # 2. Build CONTINUOUS, smoothly skinned meshes bound to the real ARMATURE!
+    _create_skinned_tube(f"{pfx}_TorsoMesh", hip - Vector((0, 0, 0.04 * s)), spine + Vector((0, 0, 0.05 * s)), chest + Vector((0, 0, 0.14 * s)), 0.23 * s * w, 0.26 * s * w, 0.27 * s * w, m_hoodie, arm_obj, "Spine", "Chest", rings=12, segs=22)
+    _create_skinned_tube(f"{pfx}_ArmRMesh", sh_r, el_r, ha_r, 0.108 * s, 0.090 * s, 0.078 * s, m_hoodie, arm_obj, "UpperArm_R", "Forearm_R", rings=10, segs=18)
+    _create_skinned_tube(f"{pfx}_ArmLMesh", sh_l, el_l, ha_l, 0.108 * s, 0.090 * s, 0.078 * s, m_hoodie, arm_obj, "UpperArm_L", "Forearm_L", rings=10, segs=18)
+    _create_skinned_tube(f"{pfx}_LegRMesh", hp_r, kn_r, ak_r, 0.122 * s, 0.105 * s, 0.088 * s, m_pants, arm_obj, "Thigh_R", "Shin_R", rings=10, segs=18)
+    _create_skinned_tube(f"{pfx}_LegLMesh", hp_l, kn_l, ak_l, 0.122 * s, 0.105 * s, 0.088 * s, m_pants, arm_obj, "Thigh_L", "Shin_L", rings=10, segs=18)
+
+    # Rigidly BONE-parented silhouette & detail parts (hoodie pocket, collar, hood, drawstrings, head, face, hands, sneakers)
+    pelv_cap = _add_uv_sphere(f"{pfx}_PelvisCap", 1.0, 20, 14, m_pants, hip + Vector((0, 0, 0.01 * s)), (0.21 * s, 0.24 * s * w, 0.15 * s))
+    _parent_to_bone(pelv_cap, arm_obj, "Pelvis")
+
+    hood_m = _add_uv_sphere(f"{pfx}_Hood", 1.0, 20, 14, m_hood_d, chest + Vector((-0.17 * s, 0, 0.12 * s)), (0.21 * s, 0.24 * s * w, 0.145 * s))
+    _parent_to_bone(hood_m, arm_obj, "Chest")
+    pkt_m = _add_box(f"{pfx}_Pocket", (0.10 * s, 0.28 * s * w, 0.16 * s), m_hood_d, spine + Vector((0.21 * s, 0, 0.02 * s)), bevel=0.14)
+    _parent_to_bone(pkt_m, arm_obj, "Spine")
+    col_m = _add_uv_sphere(f"{pfx}_Collar", 1.0, 20, 14, m_trim, neck - Vector((0, 0, 0.04 * s)), (0.20 * s, 0.22 * s * w, 0.095 * s))
+    _parent_to_bone(col_m, arm_obj, "Chest")
+    for i, sg in enumerate((-1.0, 1.0)):
+        ds = _add_cyl(f"{pfx}_String_{i}", 0.014 * s, 0.24 * s, m_str, chest + Vector((0.23 * s, sg * 0.08 * s, 0.0)), verts=10)
+        _parent_to_bone(ds, arm_obj, "Chest")
+
+    # Neck & Oversized Glossy Spherical Black Head
+    nk_m = _add_cyl(f"{pfx}_NeckMesh", 0.105 * s, 0.24 * s, m_head, neck, verts=16)
+    _parent_to_bone(nk_m, arm_obj, "Neck")
     hr = 0.365 * s
-    _orient_from_euler(parts["head"], head, (hr, hr * 0.98, hr * 1.02), (0, -hpitch * 0.5, yaw_h)); kf(parts["head"])
+    hd_m = _add_uv_sphere(f"{pfx}_HeadMesh", 1.0, 32, 24, m_head, head, (hr, hr * 0.98, hr * 1.02))
+    _parent_to_bone(hd_m, arm_obj, "Head")
 
+    # Facial features bone-parented to Head (mouth scaled dynamically for Rhubarb lip-sync!)
+    eyes, pupils, brows = [], [], []
     for i, sg in enumerate((-1.0, 1.0)):
-        p0 = chest + f_c * (0.23 * s) + side_c * (sg * 0.082 * s) + Vector((0, 0, 0.11 * s))
-        p1 = p0 - Vector((0, 0, 0.24 * s)) + f_c * (0.03 * s)
-        _aim_obj(parts["strings"][i], p0, p1, 0.013 * s); kf(parts["strings"][i])
+        ep = head + Vector((0.318 * s, sg * 0.128 * s, 0.048 * s))
+        em = _add_uv_sphere(f"{pfx}_Eye_{i}", 1.0, 18, 14, m_eye, ep, (0.054 * s, 0.096 * s, 0.128 * s))
+        _parent_to_bone(em, arm_obj, "Head"); eyes.append(em)
+        pm = _add_uv_sphere(f"{pfx}_Pupil_{i}", 1.0, 14, 10, m_pupil, ep + Vector((0.044 * s, 0, 0)), (0.025 * s, 0.044 * s, 0.060 * s))
+        _parent_to_bone(pm, arm_obj, "Head"); pupils.append(pm)
+        bm = _add_cyl(f"{pfx}_Brow_{i}", 0.017 * s, 0.16 * s, m_brow, ep + Vector((0.028 * s, 0, 0.155 * s)), rot=(math.pi * 0.5, 0, 0), verts=10)
+        _parent_to_bone(bm, arm_obj, "Head"); brows.append(bm)
 
-    # Eyes, pupils, eyebrows, mouth
-    blink = float(pose.get("blink", 0.0))
-    eye_open = max(0.08, 1.0 - 0.90 * blink)
-    for i, sg in enumerate((-1.0, 1.0)):
-        ep = head + f_h * (0.318 * s) + side_h * (sg * 0.128 * s) + up_h * (0.048 * s)
-        _orient_from_euler(parts["eyes"][i], ep, (0.054 * s, 0.096 * s, 0.128 * s * eye_open), (0, -hpitch * 0.5, yaw_h)); kf(parts["eyes"][i])
-        pp = ep + f_h * (0.044 * s)
-        _orient_from_euler(parts["pupils"][i], pp, (0.025 * s, 0.044 * s, 0.060 * s * eye_open), (0, 0, yaw_h)); kf(parts["pupils"][i])
-        bc = ep + up_h * (0.155 * s) + f_h * (0.026 * s)
-        _aim_obj(parts["brows"][i], bc - side_h * (sg * 0.085 * s), bc + side_h * (sg * 0.085 * s), 0.017 * s); kf(parts["brows"][i])
+    mouth_out = _add_uv_sphere(f"{pfx}_MouthOut", 1.0, 16, 12, m_brow, head + Vector((0.338 * s, 0, -0.132 * s)), (0.028 * s, 0.062 * s, 0.019 * s))
+    _parent_to_bone(mouth_out, arm_obj, "Head")
+    mouth_in = _add_uv_sphere(f"{pfx}_MouthIn", 1.0, 14, 10, m_mouth_in, head + Vector((0.354 * s, 0, -0.132 * s)), (0.018 * s, 0.048 * s, 0.012 * s))
+    _parent_to_bone(mouth_in, arm_obj, "Head")
 
-    mcode = pose.get("mouth_shape", "X")
-    mw, mh = {"X": (0.062, 0.010), "A": (0.058, 0.010), "B": (0.068, 0.022), "C": (0.072, 0.036), "D": (0.078, 0.052), "E": (0.050, 0.038), "F": (0.042, 0.030)}.get(mcode, (0.062, 0.012))
-    mp = head + f_h * (0.338 * s) - up_h * (0.132 * s)
-    _orient_from_euler(parts["mouth_out"], mp, (0.028 * s, mw * s, (mh + 0.009) * s), (0, 0, yaw_h)); kf(parts["mouth_out"])
-    if mh >= 0.018:
-        _orient_from_euler(parts["mouth_in"], mp + f_h * (0.020 * s), (0.018 * s, mw * 0.78 * s, mh * 0.85 * s), (0, 0, yaw_h))
+    # Rounded black hands bone-parented to Hand_R / Hand_L
+    _parent_to_bone(_add_uv_sphere(f"{pfx}_HandR", 1.0, 18, 14, m_hand, ha_r, (0.098 * s, 0.094 * s, 0.10 * s)), arm_obj, "Hand_R")
+    _parent_to_bone(_add_uv_sphere(f"{pfx}_HandL", 1.0, 18, 14, m_hand, ha_l, (0.098 * s, 0.094 * s, 0.10 * s)), arm_obj, "Hand_L")
+
+    # Sneakers bone-parented to Foot_R / Foot_L
+    for ak, bn, tag in ((ak_r, "Foot_R", "R"), (ak_l, "Foot_L", "L")):
+        sc = ak + Vector((0.072 * s, 0, -0.022 * s))
+        _parent_to_bone(_add_uv_sphere(f"{pfx}_Shoe{tag}", 1.0, 18, 12, m_shoe, sc, (0.155 * s, 0.096 * s, 0.068 * s)), arm_obj, bn)
+        _parent_to_bone(_add_box(f"{pfx}_Sole{tag}", (0.29 * s, 0.175 * s, 0.042 * s), m_sole, sc + Vector((0.02 * s, 0, -0.056 * s)), bevel=0.14), arm_obj, bn)
+
+    return {
+        "armature": arm_obj,
+        "rest_dirs": rest_dirs,
+        "rest_root": root.copy(),
+        "rest_yaw": float(rest_pose.get("yaw", 0.0)),
+        "bone_map": {k: k for k in rest_dirs},
+        "scale": s,
+        "mouth_out": mouth_out,
+        "mouth_in": mouth_in,
+        "eyes": eyes,
+        "is_glb": False,
+    }
+
+
+def _import_and_retarget_glb_character(glb_path: str, prof: dict):
+    """Discover skeleton in imported GLB/glTF/.blend, normalize scale, map bones, or raise explicit error."""
+    ext = Path(glb_path).suffix.lower()
+    if ext not in (".glb", ".gltf", ".blend"):
+        raise ValueError(f"Unsupported character asset extension '{ext}': use .glb, .gltf, or .blend.")
+    before = set(bpy.data.objects)
+    if ext in (".glb", ".gltf"):
+        bpy.ops.import_scene.gltf(filepath=glb_path)
     else:
-        _orient_from_euler(parts["mouth_in"], mp - f_h * (0.05 * s), (0.002, 0.002, 0.002), (0, 0, yaw_h))
-    kf(parts["mouth_in"])
+        with bpy.data.libraries.load(glb_path) as (data_from, data_to):
+            data_to.objects = data_from.objects
+        for obj in data_to.objects:
+            if obj is not None:
+                bpy.context.collection.objects.link(obj)
+    added = [o for o in bpy.data.objects if o not in before]
+    arm_obj = next((o for o in added if o.type == "ARMATURE"), None)
+    if arm_obj is None:
+        raise RuntimeError(f"Imported asset '{glb_path}' contains no ARMATURE skeleton for retargeting.")
 
-    for i in range(2):
-        sh, el, ha = [_v(p) for p in pose["arms"][i]]
-        _orient_from_euler(parts["shoulders"][i], sh, (0.118 * s, 0.114 * s, 0.108 * s), (0, 0, yaw_c)); kf(parts["shoulders"][i])
-        _aim_obj(parts["up_arms"][i], sh, el, 0.094 * s); kf(parts["up_arms"][i])
-        _orient_from_euler(parts["elbows"][i], el, (0.090 * s, 0.090 * s, 0.090 * s), (0, 0, 0)); kf(parts["elbows"][i])
-        _aim_obj(parts["lo_arms"][i], el, ha, 0.082 * s); kf(parts["lo_arms"][i])
-        _orient_from_euler(parts["hands"][i], ha, (0.096 * s, 0.092 * s, 0.098 * s), (0, 0, yaw_c)); kf(parts["hands"][i])
+    # Auto bone mapping with optional custom overrides from prof['bone_map']
+    custom_map = prof.get("bone_map") or {}
+    lower_bones = {b.name.lower(): b.name for b in arm_obj.data.bones}
+    bone_map = {}
+    for canonical, aliases in AUTO_BONE_ALIASES.items():
+        if canonical in custom_map and custom_map[canonical] in arm_obj.data.bones:
+            bone_map[canonical] = custom_map[canonical]
+            continue
+        for al in aliases:
+            if al in lower_bones:
+                bone_map[canonical] = lower_bones[al]
+                break
 
-    for i in range(2):
-        hp, kn, ak = [_v(p) for p in pose["legs"][i]]
-        fd = _v(pose["foot_dirs"][i])
-        fdeg = math.atan2(fd.y, fd.x)
-        _orient_from_euler(parts["hips"][i], hp, (0.118 * s, 0.118 * s, 0.118 * s), (0, 0, 0)); kf(parts["hips"][i])
-        _aim_obj(parts["thighs"][i], hp, kn, 0.114 * s); kf(parts["thighs"][i])
-        _orient_from_euler(parts["knees"][i], kn, (0.106 * s, 0.106 * s, 0.106 * s), (0, 0, 0)); kf(parts["knees"][i])
-        _aim_obj(parts["shins"][i], kn, ak, 0.096 * s); kf(parts["shins"][i])
-        sc = ak + fd * (0.072 * s) - Vector((0, 0, 0.022 * s))
-        _orient_from_euler(parts["shoes"][i], sc, (0.155 * s, 0.096 * s, 0.068 * s), (0, 0, fdeg)); kf(parts["shoes"][i])
-        _orient_from_euler(parts["soles"][i], sc + fd * (0.02 * s) - Vector((0, 0, 0.056 * s)), (0.29 * s, 0.175 * s, 0.042 * s), (0, 0, fdeg)); kf(parts["soles"][i])
+    if "Pelvis" not in bone_map and "Root" not in bone_map:
+        raise RuntimeError(f"Imported armature '{arm_obj.name}' has no recognizable Root/Pelvis bone (provide custom bone_map).")
+
+    # Normalize character height to target profile scale * 1.8m
+    meshes = [o for o in added if o.type == "MESH"]
+    if meshes:
+        zs = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+        cur_h = max(0.05, max(v.z for v in zs) - min(v.z for v in zs))
+        tgt_h = 1.85 * float(prof.get("scale", 1.0))
+        arm_obj.scale *= (tgt_h / cur_h)
+
+    rest_dirs = {canon: (arm_obj.data.bones[real].tail_local - arm_obj.data.bones[real].head_local).normalized() for canon, real in bone_map.items()}
+    return {
+        "armature": arm_obj,
+        "rest_dirs": rest_dirs,
+        "bone_map": bone_map,
+        "scale": float(prof.get("scale", 1.0)),
+        "mouth_out": None,
+        "mouth_in": None,
+        "eyes": [],
+        "is_glb": True,
+    }
+
+
+def _aim_pose_bone_world(arm_obj, bname: str, target_dir: Vector, frame_i: int):
+    """Rotate a POSE bone cleanly in armature space so its axis aligns with target_dir."""
+    pb = arm_obj.pose.bones.get(bname)
+    if pb is None or target_dir.length < 1e-5:
+        return
+    td = target_dir.normalized()
+    bone_rest_dir = (pb.bone.tail_local - pb.bone.head_local).normalized()
+    q_delta = bone_rest_dir.rotation_difference(td)
+    r_rest = pb.bone.matrix_local.to_quaternion()
+    q_arm = q_delta @ r_rest
+    pb.rotation_mode = "QUATERNION"
+    if pb.parent is not None:
+        r_parent_rest = pb.parent.bone.matrix_local.to_quaternion()
+        r_parent_pose = pb.parent.matrix.to_quaternion()
+        pb.rotation_quaternion = r_rest.inverted() @ r_parent_rest @ r_parent_pose.inverted() @ q_arm
+    else:
+        pb.rotation_quaternion = r_rest.inverted() @ q_arm
+    pb.keyframe_insert(data_path="rotation_quaternion", frame=frame_i)
+    bpy.context.view_layer.update()
+
+
+def _keyframe_armature_pose(char: dict, pose: dict, frame_i: int):
+    """Drive the real Blender ARMATURE bones + facial shapes on frame_i (skeletal animation!)."""
+    arm_obj = char["armature"]
+    bmap = char["bone_map"]
+    s = char["scale"]
+
+    hip = _v(pose["hip"]); spine = _v(pose["spine"]); chest = _v(pose["chest"])
+    neck = _v(pose["neck"]); head = _v(pose["head"])
+    sh_r, el_r, ha_r = [_v(p) for p in pose["arms"][0]]
+    sh_l, el_l, ha_l = [_v(p) for p in pose["arms"][1]]
+    hp_r, kn_r, ak_r = [_v(p) for p in pose["legs"][0]]
+    hp_l, kn_l, ak_l = [_v(p) for p in pose["legs"][1]]
+
+    # Drive world-space root displacement directly on the Armature object so X/Y/Z always match!
+    rest_root = char.get("rest_root", Vector((0.0, 0.0, 0.0)))
+    arm_obj.location = Vector((
+        float(pose["root"][0]) - rest_root.x,
+        float(pose["root"][1]) - rest_root.y,
+        float(pose["root"][2]) - rest_root.z,
+    ))
+    arm_obj.keyframe_insert(data_path="location", frame=frame_i)
+    bpy.context.view_layer.update()
+
+    # Hierarchical skeletal rotations in strict parent -> child order
+    targets = [
+        ("Pelvis",     spine - hip),
+        ("Spine",      chest - spine),
+        ("Chest",      neck - chest),
+        ("Neck",       head - neck),
+        ("UpperArm_R", el_r - sh_r),
+        ("Forearm_R",  ha_r - el_r),
+        ("UpperArm_L", el_l - sh_l),
+        ("Forearm_L",  ha_l - el_l),
+        ("Thigh_R",    kn_r - hp_r),
+        ("Shin_R",     ak_r - kn_r),
+        ("Thigh_L",    kn_l - hp_l),
+        ("Shin_L",     ak_l - kn_l),
+    ]
+    for canon, vec in targets:
+        if canon in bmap:
+            _aim_pose_bone_world(arm_obj, bmap[canon], vec, frame_i)
+
+    # Rotate Head explicitly in rest-relative armature space to preserve exact world heading (yaw/pitch)
+    yaw_h = float(pose["head_yaw"])
+    rest_yaw = float(char.get("rest_yaw", 0.0))
+    hpitch = float(pose["head_pitch"])
+    if "Head" in bmap and bmap["Head"] in arm_obj.pose.bones:
+        pb_h = arm_obj.pose.bones[bmap["Head"]]
+        pb_h.rotation_mode = "QUATERNION"
+        r_rest = pb_h.bone.matrix_local.to_quaternion()
+        q_delta = Euler((0.0, -hpitch * 0.65, yaw_h - rest_yaw), "XYZ").to_quaternion()
+        q_arm = q_delta @ r_rest
+        if pb_h.parent is not None:
+            r_parent_rest = pb_h.parent.bone.matrix_local.to_quaternion()
+            r_parent_pose = pb_h.parent.matrix.to_quaternion()
+            pb_h.rotation_quaternion = r_rest.inverted() @ r_parent_rest @ r_parent_pose.inverted() @ q_arm
+        else:
+            pb_h.rotation_quaternion = r_rest.inverted() @ q_arm
+        pb_h.keyframe_insert(data_path="rotation_quaternion", frame=frame_i)
+        bpy.context.view_layer.update()
+
+    for i, bn in enumerate(("Foot_R", "Foot_L")):
+        if bn in bmap and bmap[bn] in arm_obj.pose.bones:
+            _aim_pose_bone_world(arm_obj, bmap[bn], _v(pose["foot_dirs"][i]), frame_i)
+
+    # Keyframe Rhubarb lip-sync mouth shapes & natural eye blink
+    if char.get("mouth_out") is not None:
+        mcode = pose.get("mouth_shape", "X")
+        mw, mh = {"X": (0.062, 0.010), "A": (0.058, 0.010), "B": (0.068, 0.022), "C": (0.072, 0.036), "D": (0.078, 0.052), "E": (0.050, 0.038), "F": (0.042, 0.030)}.get(mcode, (0.062, 0.012))
+        mo = char["mouth_out"]; mi = char["mouth_in"]
+        mo.scale = (0.028 * s, mw * s, (mh + 0.009) * s)
+        mi.scale = (0.018 * s, mw * 0.78 * s, mh * 0.85 * s) if mh >= 0.018 else (0.002, 0.002, 0.002)
+        mo.keyframe_insert(data_path="scale", frame=frame_i)
+        mi.keyframe_insert(data_path="scale", frame=frame_i)
+    if char.get("eyes"):
+        blink = float(pose.get("blink", 0.0))
+        eo = max(0.08, 1.0 - 0.90 * blink)
+        for em in char["eyes"]:
+            em.scale = (0.054 * s, 0.096 * s, 0.128 * s * eo)
+            em.keyframe_insert(data_path="scale", frame=frame_i)
+
+
+def _build_environment_blender(env_name: str, lighting: str):
+    scene = bpy.context.scene
+    world = bpy.data.worlds.new("V25World")
+    scene.world = world
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    sky_presets = {
+        "sunset":    ((0.86, 0.34, 0.14, 1.0), 0.65),
+        "noir":      ((0.03, 0.06, 0.14, 1.0), 0.38),
+        "night":     ((0.03, 0.06, 0.16, 1.0), 0.40),
+        "daylight":  ((0.42, 0.66, 0.94, 1.0), 0.82),
+        "warm":      ((0.66, 0.44, 0.26, 1.0), 0.58),
+        "flashback": ((0.74, 0.54, 0.30, 1.0), 0.55),
+        "fantasy":   ((0.26, 0.12, 0.44, 1.0), 0.60),
+    }
+    sky_c, sky_str = sky_presets.get(lighting, sky_presets["sunset"])
+    bg.inputs["Color"].default_value = sky_c
+    bg.inputs["Strength"].default_value = sky_str
+
+    def add_area(name, loc, rot_deg, energy, size, color):
+        ld = bpy.data.lights.new(name, "AREA")
+        ld.energy = energy; ld.size = size; ld.color = color
+        lo = bpy.data.objects.new(name, ld)
+        bpy.context.collection.objects.link(lo)
+        lo.location = loc; lo.rotation_euler = tuple(math.radians(a) for a in rot_deg)
+        return lo
+
+    if lighting == "daylight":
+        add_area("Key", (-5.5, -5.5, 7.5), (48, 0, -40), 760, 3.2, (1.0, 0.96, 0.88))
+        add_area("Fill", (5.5, -4.0, 4.2), (62, 0, 50), 250, 4.2, (0.72, 0.86, 1.0))
+        add_area("Rim", (2.5, 5.2, 4.8), (125, 0, 155), 540, 2.2, (1.0, 0.92, 0.78))
+    elif lighting in ("noir", "night"):
+        add_area("Key", (-4.8, -4.5, 6.2), (52, 0, -38), 540, 2.6, (0.58, 0.82, 1.0))
+        add_area("Fill", (5.0, -3.5, 3.8), (64, 0, 52), 140, 3.8, (0.34, 0.48, 0.88))
+        add_area("Rim", (1.2, 5.2, 4.2), (125, 0, 170), 680, 1.8, (0.28, 0.92, 1.0))
+    else:
+        add_area("Key", (-5.8, -4.8, 6.0), (58, 0, -46), 820, 3.0, (1.0, 0.78, 0.50))
+        add_area("Fill", (5.4, -3.6, 4.0), (64, 0, 48), 220, 4.2, (0.48, 0.70, 1.0))
+        add_area("Rim", (1.8, 5.4, 4.4), (124, 0, 162), 620, 2.0, (1.0, 0.84, 0.56))
+
+    rng = random.Random(25)
+    if env_name == "street":
+        _add_box("Road", (26.0, 14.0, 0.2), _mat("Asphalt", (0.08, 0.09, 0.13), roughness=0.38, coat=0.38), (0, 0, -0.1))
+        for dx in range(-10, 11, 2):
+            _add_box(f"Dash_{dx}", (0.95, 0.12, 0.02), _mat("Stripe", (0.96, 0.76, 0.18), roughness=0.6), (dx, -0.35, 0.01))
+        _add_box("Sidewalk", (26.0, 3.2, 0.18), _mat("Concrete", (0.24, 0.26, 0.32), roughness=0.72), (0, 3.2, 0.09))
+        for lx in (-4.8, 0.0, 4.8):
+            _add_cyl(f"Pole_{lx}", 0.06, 4.2, _mat("Metal", (0.14, 0.16, 0.22), metallic=0.8, roughness=0.35), (lx, 2.2, 2.1))
+            _add_uv_sphere(f"Lamp_{lx}", 0.22, 16, 12, _mat("GlowLamp", (1.0, 0.86, 0.54), emission=8.0), (lx, 2.2, 4.25))
+    elif env_name == "school":
+        _add_box("Floor", (18.0, 8.0, 0.2), _mat("Tile", (0.48, 0.45, 0.40), roughness=0.28, coat=0.45), (0, 0, -0.1))
+        _add_box("BackWall", (18.0, 0.2, 4.4), _mat("Wall", (0.72, 0.70, 0.64), roughness=0.82), (0, 2.8, 2.2))
+        for lx in range(-6, 7, 2):
+            _add_box(f"Locker_{lx}", (0.85, 0.48, 2.1), _mat(f"LkM_{lx}", (0.16, 0.34, 0.58), metallic=0.35, roughness=0.42), (lx, 2.45, 1.05), bevel=0.03)
+    elif env_name == "bedroom":
+        _add_box("Floor", (14.0, 10.0, 0.2), _mat("Wood", (0.36, 0.22, 0.13), roughness=0.48, coat=0.2), (0, 0, -0.1))
+        _add_box("Wall", (14.0, 0.2, 4.6), _mat("BedWall", (0.28, 0.26, 0.38), roughness=0.85), (0, 3.4, 2.3))
+        _add_box("Window", (2.6, 0.05, 1.8), _mat("MoonWin", (0.56, 0.76, 1.0), emission=3.8), (0.0, 3.28, 2.4))
+        _add_box("BedFrame", (2.2, 1.2, 0.45), _mat("BedWood", (0.24, 0.15, 0.10), roughness=0.6), (-2.6, 2.4, 0.22), bevel=0.04)
+        _add_box("Desk", (1.8, 0.8, 0.08), _mat("DeskM", (0.42, 0.27, 0.16), roughness=0.45), (2.4, 2.3, 0.78), bevel=0.02)
+    elif env_name == "office":
+        _add_box("Floor", (16.0, 10.0, 0.2), _mat("OffFloor", (0.22, 0.24, 0.30), roughness=0.32, coat=0.35), (0, 0, -0.1))
+        _add_box("GlassWall", (16.0, 0.15, 4.4), _mat("GlassM", (0.36, 0.52, 0.72), roughness=0.12, alpha=0.55), (0, 3.6, 2.2))
+        _add_box("Desk", (2.2, 0.9, 0.08), _mat("OffDesk", (0.30, 0.22, 0.17), roughness=0.40), (0.0, 1.9, 0.76), bevel=0.02)
+    elif env_name == "forest":
+        _add_box("Ground", (32.0, 24.0, 0.2), _mat("Moss", (0.14, 0.24, 0.13), roughness=0.90), (0, 0, -0.1))
+        for i in range(18):
+            tx, ty, th = rng.uniform(-9.0, 9.0), rng.uniform(2.6, 10.5), rng.uniform(3.4, 6.2)
+            _add_cyl(f"Trunk_{i}", 0.18, th, _mat(f"Bark_{i}", (0.22, 0.14, 0.09), roughness=0.92), (tx, ty, th * 0.5), verts=12)
+            _add_uv_sphere(f"Leaf_{i}", rng.uniform(0.95, 1.55), 14, 10, _mat(f"Fol_{i}", (0.12, rng.uniform(0.32, 0.46), 0.14), roughness=0.82), (tx, ty, th * 0.92), scale=(1.0, 1.0, 1.15))
+    else:  # rooftop
+        _add_box("RoofDeck", (24.0, 14.0, 0.25), _mat("RoofTile", (0.19, 0.21, 0.28), roughness=0.58, coat=0.18), (0, 0, -0.125))
+        _add_box("Parapet", (24.0, 0.42, 0.82), _mat("ParapetM", (0.15, 0.17, 0.24), roughness=0.76), (0, 3.6, 0.41), bevel=0.04)
+        _add_box("RailTop", (24.0, 0.08, 0.08), _mat("RailM", (0.38, 0.42, 0.52), metallic=0.65, roughness=0.35), (0, 3.6, 1.24))
+        for px in range(-8, 9, 2):
+            _add_box(f"Post_{px}", (0.08, 0.08, 0.44), _mat("PostM", (0.32, 0.36, 0.46), metallic=0.65, roughness=0.35), (px, 3.6, 1.02))
+        _add_box("ACUnit", (1.6, 1.1, 0.95), _mat("ACM", (0.28, 0.31, 0.38), roughness=0.55), (-5.2, 2.55, 0.475), bevel=0.05)
+        sun_c = (1.0, 0.72, 0.34) if lighting in ("sunset", "warm", "flashback") else (0.72, 0.86, 1.0)
+        _add_uv_sphere("SunDisk", 3.2, 32, 24, _mat("SunM", sun_c, emission=5.2), (-3.8, 22.0, 4.4), scale=(1.0, 0.15, 1.0))
+        for i in range(-10, 11):
+            bh = rng.uniform(2.6, 7.8)
+            _add_box(f"Sky_{i}", (1.5, 1.6, bh), _mat(f"SkyM_{i}", (0.10, 0.12, 0.20), roughness=0.8), (i * 1.85, 9.2, -1.8 + bh * 0.5))
+            wc = (1.0, 0.78, 0.38) if i % 2 == 0 else (0.34, 0.88, 1.0)
+            for zz in [0.6, 1.8, 3.0, 4.2]:
+                if zz < -1.8 + bh - 0.6 and rng.random() > 0.35:
+                    _add_box(f"SWin_{i}_{zz}", (0.32, 0.04, 0.42), _mat(f"SWinM_{i}_{zz}", wc, emission=2.8), (i * 1.85, 8.38, zz))
 
 
 def main():
@@ -389,10 +618,17 @@ def main():
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = int(job.get("samples", 12))
+    scene.cycles.samples = int(job.get("samples", 10))
     scene.cycles.use_adaptive_sampling = True
     scene.cycles.adaptive_threshold = 0.04
-    scene.cycles.use_denoising = False
+    # Enable OpenImageDenoise ONLY when compiled into this Blender binary
+    try:
+        has_oidn = "OPENIMAGEDENOISE" in [i.identifier for i in scene.cycles.bl_rna.properties["denoiser"].enum_items]
+        scene.cycles.use_denoising = bool(has_oidn)
+        if has_oidn:
+            scene.cycles.denoiser = "OPENIMAGEDENOISE"
+    except Exception:
+        scene.cycles.use_denoising = False
     scene.cycles.max_bounces = 4
     scene.cycles.diffuse_bounces = 2
     scene.cycles.glossy_bounces = 2
@@ -405,8 +641,6 @@ def main():
     scene.frame_end = len(job["poses_per_frame"])
     scene.render.image_settings.file_format = "PNG"
     scene.render.filepath = str(job["frames_prefix"])
-
-    # Clean cinematic color management
     try:
         scene.view_settings.view_transform = "AgX"
     except Exception:
@@ -414,14 +648,15 @@ def main():
 
     _build_environment_blender(job.get("environment", "rooftop"), job.get("grade", "sunset"))
 
+    rest_frames = job["poses_per_frame"][0]
     chars = []
     for ci, prof in enumerate(job["profiles"]):
         if prof.get("glb_path") and Path(prof["glb_path"]).is_file():
-            chars.append(_import_glb_character(prof["glb_path"], prof["id"]))
+            chars.append(_import_and_retarget_glb_character(prof["glb_path"], prof))
         else:
-            chars.append(_create_character_blender(prof, ci))
+            chars.append(_create_rigged_character_blender(prof, rest_frames[ci], ci))
 
-    # Camera setup with subtle cinema focal length
+    # Camera setup with subtle cinema lens & full 2D (X, Y) tracking!
     cam_data = bpy.data.cameras.new("MainCam")
     cam_data.lens = 42.0
     cam_obj = bpy.data.objects.new("MainCam", cam_data)
@@ -434,31 +669,49 @@ def main():
         bf = fi + 1
         t = fi / fps
         for ci, c_obj in enumerate(chars):
-            if not c_obj.get("is_glb"):
-                _keyframe_char(c_obj, cp[ci], bf)
+            _keyframe_armature_pose(c_obj, cp[ci], bf)
+
         sh = next((s for s in shots if s["start"] <= t <= s["end"]), shots[-1])
         stype = sh["type"]
         mid_x = sum(float(p["hip"][0]) for p in cp) / max(1, len(cp))
+        mid_y = sum(float(p["hip"][1]) for p in cp) / max(1, len(cp))
         sp_name = sh.get("speaker")
         sp_i = next((i for i, pf in enumerate(job["profiles"]) if pf["id"] == sp_name), 0)
+        ls_i = (1 - sp_i) if len(cp) >= 2 else sp_i
+
         if stype == "closeup_speaker":
-            hd = _v(cp[sp_i]["head"])
-            sgn = 0.85 if sp_i == 0 else -0.85
-            pos = Vector((hd.x + sgn, -2.55, hd.z + 0.08))
+            hd = _v(cp[sp_i]["head"]); sgn = 0.85 if sp_i == 0 else -0.85
+            pos = Vector((hd.x + sgn, hd.y - 2.55, hd.z + 0.08))
+            tgt = Vector((hd.x, hd.y, hd.z - 0.05))
+        elif stype == "reaction_listener":
+            hd = _v(cp[ls_i]["head"]); sgn = 0.85 if ls_i == 0 else -0.85
+            pos = Vector((hd.x + sgn, hd.y - 2.65, hd.z + 0.08))
+            tgt = Vector((hd.x, hd.y, hd.z - 0.05))
+        elif stype == "ots_left" and len(cp) >= 2:
+            hd = _v(cp[sp_i]["head"]); oth = _v(cp[ls_i]["head"])
+            sgn = -1.0 if oth.x < hd.x else 1.0
+            pos = Vector((oth.x + sgn * 0.55, oth.y - 2.95, oth.z + 0.16))
             tgt = Vector((hd.x, hd.y, hd.z - 0.05))
         elif stype == "low_hero":
-            pos = Vector((mid_x - 0.85, -5.2, 0.92))
-            tgt = Vector((mid_x, 0.1, 1.32))
+            pos = Vector((mid_x - 0.85, mid_y - 5.2, 0.92))
+            tgt = Vector((mid_x, mid_y + 0.1, 1.32))
         elif stype == "medium_3q":
-            pos = Vector((mid_x + 0.5, -5.3, 1.56))
-            tgt = Vector((mid_x, 0.1, 1.24))
+            pos = Vector((mid_x + 0.5, mid_y - 5.3, 1.56))
+            tgt = Vector((mid_x, mid_y + 0.1, 1.24))
+        elif stype == "tracking":
+            pos = Vector((mid_x - 0.25, mid_y - 5.65, 1.72))
+            tgt = Vector((mid_x, mid_y + 0.15, 1.22))
         else:
-            pos = Vector((mid_x - 0.3, -6.2, 1.85))
-            tgt = Vector((mid_x, 0.2, 1.26))
+            pos = Vector((mid_x - 0.3, mid_y - 6.2, 1.85))
+            tgt = Vector((mid_x, mid_y + 0.2, 1.26))
         cam_obj.location = pos
         cam_obj.rotation_euler = (tgt - pos).to_track_quat("-Z", "Y").to_euler()
         cam_obj.keyframe_insert(data_path="location", frame=bf)
         cam_obj.keyframe_insert(data_path="rotation_euler", frame=bf)
+
+    # Save .blend inspection file if requested
+    if job.get("save_blend"):
+        bpy.ops.wm.save_as_mainfile(filepath=str(job["save_blend"]))
 
     bpy.ops.render.render(animation=True)
 

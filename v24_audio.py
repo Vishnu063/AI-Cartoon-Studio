@@ -33,6 +33,8 @@ VOICE_CAST_V24: Dict[str, dict] = {
     "dad":      {"kokoro": "am_michael", "speed": 0.96, "pitch": 38, "espeed": 146, "af": "highpass=f=75,lowpass=f=11500,acompressor=threshold=-18dB:ratio=2.5:attack=6:release=70,volume=1.32"},
     "moretti":  {"kokoro": "bm_george",  "speed": 0.92, "pitch": 32, "espeed": 140, "af": "highpass=f=65,lowpass=f=11000,equalizer=f=200:t=q:w=1.0:g=2.5,acompressor=threshold=-18dB:ratio=2.5:attack=6:release=75,volume=1.34"},
     "officer":  {"kokoro": "am_eric",    "speed": 0.98, "pitch": 44, "espeed": 150, "af": "highpass=f=85,lowpass=f=11800,acompressor=threshold=-18dB:ratio=2.5:attack=6:release=60,volume=1.28"},
+    "kairo":    {"kokoro": "am_liam",    "speed": 1.02, "pitch": 55, "espeed": 160, "af": "highpass=f=85,lowpass=f=12500,acompressor=threshold=-18dB:ratio=2.5:attack=6:release=60,volume=1.30"},
+    "nyx":      {"kokoro": "am_fenrir",  "speed": 0.93, "pitch": 30, "espeed": 140, "af": "highpass=f=60,lowpass=f=10800,equalizer=f=170:t=q:w=1.0:g=3,aecho=0.8:0.85:36|74:0.16|0.08,acompressor=threshold=-18dB:ratio=2.5:attack=6:release=80,volume=1.36"},
     "narrator": {"kokoro": "bm_george",  "speed": 0.97, "pitch": 42, "espeed": 148, "af": "highpass=f=75,lowpass=f=12000,equalizer=f=180:t=q:w=1.0:g=2.0,acompressor=threshold=-18dB:ratio=2.5:attack=6:release=70,volume=1.30"},
 }
 
