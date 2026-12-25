@@ -1,3 +1,51 @@
+# AI Cartoon Studio V29.3 — Professional Cinematic Visual Perfection
+
+V29.3 builds directly on V29.2 (`a0d7775`) on branch `v29.3-visual-perfection`, cutting real native `1920×1080` railway-yard CPU render time from **`78.88s → 30.34s/frame` (`2.60×` faster vs. V29.1, `1.59×` vs. V29.2)** while **improving visual texture detail** and fixing the V29.2 running-shot head-clipping defect.
+
+### Key V29.3 Upgrades
+
+1. **Cached Seamless PNG Tile Textures (`v29_3_textures.py`):**
+   - Replaces heavy live 6-octave 3D `ShaderNodeTexNoise` + `Bump` graphs inside Mesa `llvmpipe` with reusable cached `256×256` seamless PNGs (`gravel`, `wood_tie`, `rust_orange`, `rust_teal`, `concrete`, `asphalt`, `terrazzo`, `fabric_white`).
+2. **Fabric-Preserving Directional 3-Tone Cel Shading (`v29_3_blender_worker.py`):**
+   - Multiplies the baked diagonal twill fabric weave directly with `Diffuse BSDF → ShaderToRGB → ColorRamp(CONSTANT)` so characters keep tactile illustrated texture inside crisp cel light/shadow bands and backface-culled ink outlines.
+3. **BBox-Aware Anti-Clipping Camera (`_frame_camera_bbox_safe`):**
+   - Dynamically pulls back camera distance & widens lens (`32 mm` on `low_angle_track`) so Max's head and shoes stay cleanly framed during running/sprinting shots (verified side-by-side in `v29_2_vs_v29_3_head_fix.png`).
+4. **Hardened Production Engine (`v29_3_engine.py`):**
+   - Exact debris dimensions (`dims`) matching collision bounds 1:1.
+   - Automatic `eevee → cycles` fallback if software GL/X11 fails.
+   - Corrupt JSON cache metadata recovery (`JSONDecodeError`/`KeyError`/`ValueError`/`TypeError` → clean rebuild).
+   - Movement-aware `moving_duplicate_frames` tracking (ignores intentional idle stillness).
+
+### Run & Test
+
+```bash
+# Full regression suite (V21 rig test + 80/80 unit tests across V22–V29.3)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 test_v28 test_v29 test_v29_1 test_v29_2 test_v29_3 -v
+
+# Render Benchmarks A, B, C (CPU-only EEVEE Next + baked textures, resumable cache)
+python3 v29_3_engine.py --story v29_2_bench_a_movement_10s.json --quality production --out-dir v29_3_outputs
+python3 v29_3_engine.py --story v29_2_bench_b_action_10s.json --quality production --out-dir v29_3_outputs
+python3 v29_3_engine.py --story v29_bench_railway_15s.json --quality production --out-dir v29_3_outputs
+```
+
+### Measured Full-Scene CPU Benchmark (`1920×1080`, 4-core Xeon CPU, no GPU)
+
+| Version / Engine | Scene (`railway_yard`, 4f) | Avg Time / Frame | Speedup vs V29.1 | Visual Upgrade |
+|---|---|---:|---:|---|
+| V29 Cycles CPU (`s=8` OIDN) | Railway yard | `63.46s` | `1.24×` | PBR + ink outline |
+| V29.1 Cycles CPU (`s=8` OIDN) | Railway yard | `78.88s` | `1.00×` (baseline) | Facing-based cel + outline |
+| V29.2 EEVEE Next (`llvmpipe`, `s=4`) | Railway yard | `48.20s` | `1.64×` | Live Noise + `ShaderToRGB` cel |
+| **V29.3 EEVEE Next (`llvmpipe`, `s=2` + baked PNGs)** | **Railway yard** | **`30.34s`** | **`2.60×`** | **Textured cel + baked env PNGs + bbox camera** |
+
+### Honest Remaining Limitations
+
+- **15s/frame target not yet reached on 4-core CPU:** Real full-scene `1920×1080` dropped sharply from `78.88s → 48.20s → 30.34s/f` (`2.60×` speedup), still above the `15s/f` initial target. Reaching `5–10s/f` on complex scenes requires either a GPU or baking static background passes into depth-composited 2D layers.
+- **Full 300/450-frame `1080p30` MP4s:** At `30.34s/f`, a complete 300-frame 10s export takes `~2.53h` on this 4-core VM; visual verification used native `1920×1080` before/after comparison proofs (`v29_2_vs_v29_3_head_fix.png`, `v29_3_railway_storyboard.png`), and resumable frame-cached exports run via `v29_3_engine.py`.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `test_v22`–`test_v29_3` → **80/80 OK (`21.461s`)**.
+
+---
+
 # AI Cartoon Studio V29.2 — Professional Cinematic Animation Perfection
 
 V29.2 builds directly on V29.1 (`a3fb014`) on branch `v29.2-cinematic-perfection`, introducing a **CPU-only `BLENDER_EEVEE_NEXT` rasterization backend** (via `xvfb-run` + Mesa `llvmpipe`, zero GPU required) with **TRUE directional `ShaderNodeShaderToRGB` 3-tone cel shading**, native backface-culled ink outlines, shifted railway gantries, and reusable cross-environment debris physics.
