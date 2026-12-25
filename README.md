@@ -64,7 +64,7 @@ python3 v26_engine.py --story my_scene.json --quality production --samples 8 --o
 
 V25 upgrades V24 with a **real 18-bone hierarchical Blender 4.0.2 `ARMATURE` + deformable skinned Cycles CPU backend**, fixes **continuous 2D heading/turn/bone-length motion defects**, enforces **single-pass Kokoro ONNX + Rhubarb Lip Sync**, and adds **source-hash & voice-model-aware content-addressed cache invalidation**.
 
-### Fixed Defects (Verified by 34/34 Automated Tests in `tests/test_v25.py`)
+### Fixed Defects
 
 1. **Continuous 2D (X & Y) movement & turn persistence** → `v25_motion.compute_segment_states()` and `_solve_segment_pose_2d()` center local locomotion before rotating around Z and translating to world `(x, y)`. A `walk → turn 90° → walk` sequence now moves cleanly along `+Y` with zero teleport jump.
 2. **Custom turn angles rotate every joint** → `_rotate_pose_around_root()` rotates head, torso, arms, legs, and `foot_dirs` consistently across arbitrary turn angles (`45°`, `90°`, `135°`, `180°`).
@@ -91,7 +91,7 @@ python3 v25_engine.py --renderer blender --quality production --samples 8 --out-
 # Fast VTK CPU draft/production mode
 python3 v25_engine.py --renderer vtk --quality production --out-dir v25_outputs
 
-# Full regression suite (V21 rig test + 34/34 unit tests across V22–V25)
+# Full regression suite (V21 rig test + V22–V25 unit tests)
 python3 v21_motion.py --test
 PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 -v
 ```
@@ -119,6 +119,14 @@ PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 -v
 | Stance foot slide — `strafe_left` | `5.51 cm/f` | **`0.002 cm/f`** | **2,755× lower** |
 | Stance foot slide — `strafe_right` | `5.51 cm/f` | **`0.002 cm/f`** | **2,755× lower** |
 | Stance foot slide — `run` | `9.01 cm/f` | **`0.004 cm/f`** | **2,252× lower** |
+
+### V25 camera and turn-contact fixes
+
+- Build a static world-space BVH of visible environment meshes before placing the characters. Test each camera sightline, move the camera in front of obstructions with clearance, compensate focal length for the shorter distance, and try alternate azimuths in tight spaces.
+- Turn in place using alternating lifted steps and fixed support-foot anchors, with reach-aware two-bone IK. Complete each locomotion segment with both feet grounded rather than stopping mid-swing.
+- Independent CPU verification: all 14 V25 tests passed, including wall obstruction, unobstructed camera identity, turn contact over ±90°/±180° and intermediate angles, and complete gait endpoints. The V21 rig test passed; 36/38 earlier/current unit tests passed together. The two audio-dependent tests failed in the review environment because speech synthesis and Rhubarb were unavailable.
+- The school-wall close-up that previously rendered almost black (mean RGB 0.4/255) rendered successfully after the correction (mean RGB 150.6/255). Four 640×360 Cycles test frames decoded and were checked. Standalone turns of 1–3 seconds at 30 fps had maximum grounded ankle displacement of 0.005 cm/frame or less under the 5 mm contact-height threshold tested.
+- These tests cover static set geometry and sampled turn sequences. Dynamic occluders and the complete 20-second Full HD production video still need visual validation.
 
 ### Honest Limitations
 
@@ -239,6 +247,20 @@ Measured on headless Linux CPU (no dedicated GPU):
 - Geometry is stylized procedural VTK shading (zero GPU/Blender runtime requirement), not film-grade sculpted meshes or cloth simulation.
 - High (`1920×1080`) renders take noticeably longer on CPU laptops; use `draft` for fast iteration.
 - Unrecognized prompt clauses are reported in `warnings` rather than silently ignored.
+
+## Legacy V22 — standalone Blender CPU preview
+
+Render [two example shots](v22.json) with Blender 4.3 (including NumPy) and FFmpeg with libx264 on PATH. Run in the repository root. On macOS replace `blender` with `/Applications/Blender.app/Contents/MacOS/Blender` if needed.
+
+```sh
+blender -b --python-exit-code 1 -P v22_blender.py -- v22.json preview.mp4 --percent 25 --fps 12 --samples 4
+```
+
+Edit the JSON array to sequence independent shots. Each uses a V21 prompt (see below), a rig (max or nova), camera (track, push or orbit), sky (day or dusk) and optional seconds to stretch the action. Each shot resets the character on the rooftop. This CLI uses procedural joints, with no VTK dependency, imported skeletons or lip sync. The browser studio and its Kokoro controls remain unchanged.
+
+Omit `--portrait` for landscape. Use `--percent 100` for 1280×720 or 720×1280. Defaults are 50%, 24 fps and 8 Cycles samples. Raise samples for less grain. Allow temporary disk space for the full PNG sequence. Choose a fresh MP4 name each run.
+
+Add `--audio narration.wav` to mux an existing Kokoro export. Match shot lengths to the narration first. Short tracks are padded with silence and longer tracks cut at the end of the video. Without this option output is silent.
 
 ## AI Cartoon Studio V21 — CPU motion benchmark
 

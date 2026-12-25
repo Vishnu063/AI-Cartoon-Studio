@@ -78,6 +78,71 @@ class V25RegressionTests(unittest.TestCase):
                     prev_g[i] = g
             self.assertLess(max_stance_slide_cm, 0.20, f"{act} stance foot slid {max_stance_slide_cm:.3f} cm/frame")
 
+    def test_turns_keep_supporting_foot_planted(self):
+        p = get_profile("max")
+        ankle_z = profile_bone_lengths(p)["ankle_height"]
+        for deg in (45, 90, 135, 180, -90, -180):
+            for duration in (1, 2, 3):
+                st = compute_segment_states([{"action": "turn_around", "start": 0,
+                    "end": duration, "angle": math.radians(deg)}], 0, 0, 0)
+                poses = [evaluate_actor_timeline_v25(p, st, fi / 30, "neutral", "X", False, 0)
+                         for fi in range(duration * 30 + 1)]
+                ankles = np.array([[leg[2] for leg in pose["legs"]] for pose in poses])
+                grounded = np.abs(ankles[:, :, 2] - ankle_z) < 0.005
+                self.assertTrue(np.all(np.any(grounded, axis=1)), "Turn must have a support foot")
+                self.assertTrue(np.all(grounded[-1]), "Turn should finish with both feet down")
+                sliding = np.linalg.norm(np.diff(ankles[:, :, :2], axis=0), axis=-1)
+                self.assertLess(float(np.max(sliding[grounded[:-1] & grounded[1:]])), 0.002,
+                                f"Planted foot slid during {deg}-degree turn")
+                self.assertAlmostEqual(poses[-1]["yaw"], math.radians(deg), places=6)
+
+    def test_locomotion_finishes_with_both_feet_grounded(self):
+        p = get_profile("max")
+        for act in ("walk", "walk_back", "run", "strafe_left", "strafe_right"):
+            for duration in (0.7, 1.3, 2.0, 3.1):
+                st = compute_segment_states([{"action": act, "start": 0, "end": duration}], 0, 0, 0)
+                pose = evaluate_actor_timeline_v25(p, st, duration, "neutral", "X", False, 0)
+                ankles = np.array([leg[2] for leg in pose["legs"]])
+                np.testing.assert_allclose(ankles[:, 2], profile_bone_lengths(p)["ankle_height"], atol=0.001)
+                np.testing.assert_allclose(ankles[:, :2].mean(axis=0), pose["root"][:2], atol=0.001)
+
+    def test_camera_avoids_school_wall(self):
+        blender = find_blender()
+        if not blender:
+            self.skipTest("Blender is required for camera geometry tests")
+        worker_dir = Path(__file__).resolve().parent.parent
+        py = f"""
+import bpy, sys, math
+sys.path.insert(0, {str(worker_dir)!r})
+import v25_blender_worker as w
+bpy.ops.wm.read_factory_settings(use_empty=True)
+w._build_environment_blender('school', 'daylight')
+tree = w.build_environment_collision_tree()
+# Reproduce the formerly black close-up after walking toward the back wall.
+pose = {{'hip': [1.56, 0.78, 1.0], 'head': [1.56, 0.807, 1.9],
+         'yaw': math.pi / 2, 'head_yaw': math.pi / 2}}
+pos, tgt = w.compute_camera_pose('front_closeup', [pose], 0, 0)
+delta = pos - tgt
+assert tree.ray_cast(tgt, delta.normalized(), delta.length)[0] is not None
+safe, scale = w.avoid_camera_obstruction(pos, tgt, tree)
+delta = safe - tgt
+assert safe.y < 2.7, safe
+assert tree.ray_cast(tgt, delta.normalized(), delta.length)[0] is None
+assert 0.0 < scale < 1.0
+# An unobstructed shot should remain unchanged.
+pose['head_yaw'] = -math.pi / 2
+pos, tgt = w.compute_camera_pose('front_closeup', [pose], 0, 0)
+safe, scale = w.avoid_camera_obstruction(pos, tgt, tree)
+assert (safe-pos).length < 1e-6 and abs(scale-1) < 1e-6
+print('CAMERA_COLLISION_OK')
+"""
+        import os
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+        res = subprocess.run([blender, "--background", "--python-exit-code", "1", "--python-expr", py],
+                             capture_output=True, text=True, timeout=60, env=env)
+        self.assertEqual(res.returncode, 0, msg=res.stdout + res.stderr)
+        self.assertIn("CAMERA_COLLISION_OK", res.stdout)
+
     def test_custom_turn_angles_rotate_every_joint_and_foot_dir(self):
         p = get_profile("max")
         for ang in (math.pi / 4.0, math.pi / 2.0, 3.0 * math.pi / 4.0, math.pi):
@@ -258,3 +323,4 @@ print(f'BLENDER_EVAL_OK hand={{max_hand_cm:.3f}}cm foot={{max_foot_cm:.3f}}cm gl
 
 if __name__ == "__main__":
     unittest.main()
+
