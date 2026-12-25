@@ -43,19 +43,19 @@ def main():
     scene.cycles.glossy_bounces = 2
     scene.render.use_motion_blur = bool(job.get("motion_blur", False))
     scene.render.motion_blur_shutter = 0.25
+    # Cycles exposes this enum dynamically. Assigning it directly is more
+    # reliable than reading static RNA enum_items, which can be empty.
     try:
-        denoisers = [it.identifier for it in bpy.types.CyclesRenderSettings.bl_rna.properties["denoiser"].enum_items]
-        has_oidn = "OPENIMAGEDENOISE" in denoisers
-        scene.cycles.use_denoising = has_oidn
-        if has_oidn:
-            scene.cycles.denoiser = "OPENIMAGEDENOISE"
-    except Exception:
-        # Blender 4.2+ uses scene.cycles.denoiser directly
-        try:
-            scene.cycles.use_denoising = True
-            scene.cycles.denoiser = "OPENIMAGEDENOISE"
-        except Exception:
-            scene.cycles.use_denoising = False
+        scene.cycles.denoiser = "OPENIMAGEDENOISE"
+        scene.cycles.use_denoising = True
+        denoiser = "OPENIMAGEDENOISE"
+    except (TypeError, ValueError, RuntimeError):
+        scene.cycles.use_denoising = False
+        denoiser = "unavailable"
+        print("WARNING: Intel OIDN is unavailable in this Blender build; output may be grainy.", file=sys.stderr)
+    Path(job["frames_prefix"]).parent.joinpath("render_info.json").write_text(
+        json.dumps({"denoiser": denoiser}), encoding="utf-8"
+    )
 
     scene.render.resolution_x = int(job["width"])
     scene.render.resolution_y = int(job["height"])
