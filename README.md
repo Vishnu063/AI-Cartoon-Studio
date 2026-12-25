@@ -39,11 +39,32 @@ python3 v27_engine.py --story my_scene.json --quality production --samples 8 --o
 - Wired `main`'s **Blender `BVHTree` geometry ray-casting collision avoidance** (re-validated *after* exponential damping) plus **animated `lens` & `dof.focus_distance` keyframes** into `v27_blender_worker.py`.
 - Verified **Benchmark A** (`v27_bench_a_movement.mp4`, `640×360 @ 24 FPS`, 240 frames, `192.95s`, `681.7 MB` RSS, `2.17 MB`, `7` narration-driven shots, `avg_shot_sec=1.43s`, **`0` black frames**, **`0.0 mm` bone-length error**, Kokoro `am_adam` + kinetic captions).
 
+### Ultra-Clear Rendering & Continuous Trajectory Refinements (`v27_trajectory.py` + Blender 4.2.3 LTS OIDN)
+
+1. **Official Blender 4.2.3 LTS + Intel OpenImageDenoise (`OPENIMAGEDENOISE`):** Installed at `~/.local/bin/blender` (auto-preferred by `v25_engine.find_blender()`). Eliminates all Cycles grain without blurring edges; `samples=16` matches `s=32` visually at `1.7×` lower CPU cost (`s=16` recommended).
+2. **Cycles clarity settings (`v27_blender_worker.py`):** `use_persistent_data=True`, firefly clamping (`10.0` / `5.0`), `adaptive_threshold=0.025`, `AgX - Medium High Contrast`, moderate `f/8.0` DoF, and H.264 `-crf 17 -preset medium` encoding (`v27_engine.py`).
+3. **Continuous 120 Hz trajectory & persistent foot-contact (`v27_trajectory.py`):** Integrates acceleration-limited `v(t)` (`max_accel = 4.2 m/s²`), cumulative arc-length `s(t)`, continuous gait phase `phi(t)`, and world-space locked stance anchors across `idle → walk → run → walk → idle`.
+
+| Metric | Previous V27 | **Refined V27 (`v27_trajectory.py`)** | Target |
+|---|---:|---:|---|
+| Peak acceleration (`idle→walk→run→walk→idle`) | `89.74 m/s²` | **`4.20 m/s²`** | `2–5 m/s²` |
+| Peak speed (`run`) | `5.17 m/s` (spike) | **`3.10 m/s`** | `2.5–4.0 m/s` |
+| Stance foot slide (incl. transitions) | `0.95–1.21 cm/frame` | **`0.0035 cm/frame`** (`0.0000` strictly locked) | `< 0.1 cm/frame` |
+| Bone-length error | `0.0 mm` | **`0.0 mm`** | `< 1.0 mm` |
+
+| Native `1920×1080` Render (4-core Xeon CPU) | Blender / Denoiser | Samples | Time | PNG Size | Visual Clarity |
+|---|---|---:|---:|---:|---|
+| `hd_before_no_oidn_s4.png` | Ubuntu 4.0.2 (no OIDN) | 4 | 13.73s | 3.62 MB | Heavy salt-and-pepper grain |
+| **`hd_after_oidn_s16.png`** | **4.2.3 LTS + Intel OIDN** | **16** | **56.18s** | **2.18 MB** | **Crystal clear, zero grain (sweet spot)** |
+| `hd_after_oidn_s32.png` | 4.2.3 LTS + Intel OIDN | 32 | 95.38s | 2.18 MB | Identical clarity, 1.7× slower |
+| `hd_street_daylight.png` | 4.2.3 LTS + Intel OIDN | 16 | 35.03s | 2.08 MB | Crisp sky, clean shadows |
+| `hd_rooftop_two_chars.png` | 4.2.3 LTS + Intel OIDN | 16 | 87.19s | 2.23 MB | Clean window reflections, soft shadows |
+| `hd_school_indoor.png` | 4.2.3 LTS + Intel OIDN | 16 | 98.25s | 2.17 MB | Spotless lockers & terrazzo floor |
+
 ### Honest Limitations
 
-- **Full 40s / 1080p30 Cycles CPU runtime:** On this 4-core CPU-only VM (no GPU, Ubuntu `blender 4.0.2` has `DENOISERS: []` / no OIDN and no bundled `numpy` for `io_scene_gltf2`), `1920×1080` takes `15.78s/frame` (~5+ hours for 1,200 frames). Benchmarks here were rendered at `640×360 @ 24 FPS`.
-- **Segment-boundary slide & accel spike:** While individual `walk`/`fast_walk`/`run`/`walk_back`/`strafe`/`turn_around` segments hold `< 0.2 cm/frame` stance foot slide, the rapid `walk (1.35 m/s) → run (3.10 m/s)` boundary in Benchmark A measured `1.21 cm/frame` max stance slide and `70.5 m/s²` peak acceleration because speed steps discontinuously when neither segment ramps across the shared boundary.
-- **Realistic spacing with realistic speed:** Because Max now walks at `1.35 m/s` and runs at `3.10 m/s`, fight/chase choreographies should place opponents further apart so a `run` segment doesn't overshoot the defender's mark.
+- **Full 40s `1920×1080@30` (1,200f) Cycles CPU runtime:** With Intel OIDN at the sweet-spot `s=16`, a single Full HD frame takes `35–98s` on 4 CPU cores without a GPU (~15–30 hours for 1,200 frames sequentially). Full HD clarity was verified on native `1920×1080` stills across 4 scenes; full 40s `1080p30` video export remains pending GPU or multi-machine CPU rendering.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 -v` → **54/54 OK**.
 
 ---
 

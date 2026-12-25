@@ -164,6 +164,26 @@ print('V27_BVH_OK', round(safe_pos.y, 3), round(lens_scale, 3))
         self.assertEqual(res.returncode, 0, msg=f"BVH test failed:\n{res.stdout}\n{res.stderr}")
         self.assertIn("V27_BVH_OK", res.stdout)
 
+    def test_continuous_trajectory_accel_and_zero_slide(self):
+        """Timeline-wide 120 Hz trajectory must hold peak accel <= 4.5 m/s^2 & slide < 0.05 cm/f."""
+        from v27_trajectory import build_continuous_trajectory_v27, sample_trajectory_pose_v27
+
+        p = get_profile("max")
+        tl = [
+            {"action": "idle_calm", "start": 0.0, "end": 0.8},
+            {"action": "walk", "start": 0.8, "end": 2.4},
+            {"action": "run", "start": 2.4, "end": 4.0},
+            {"action": "walk", "start": 4.0, "end": 5.6},
+            {"action": "idle_calm", "start": 5.6, "end": 7.0},
+        ]
+        traj = build_continuous_trajectory_v27(tl, 7.0, 0.0, 0.0, 0.0, p.scale, max_accel=4.2)
+        poses = [sample_trajectory_pose_v27(traj, p, fi / 30.0) for fi in range(7 * 30)]
+        m = measure_temporal_smoothness(poses, 30.0, p)
+        self.assertLessEqual(traj["max_accel_measured"], 4.5)
+        self.assertLess(m["max_accel_mps2"], 4.5)
+        self.assertLess(m["max_stance_slide_cm"], 0.05)
+        self.assertLess(m["max_bone_err_mm"], 0.5)
+
 
 if __name__ == "__main__":
     unittest.main()

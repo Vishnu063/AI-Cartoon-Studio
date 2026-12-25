@@ -32,14 +32,17 @@ def main():
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = int(job.get("samples", 4))
+    scene.cycles.samples = int(job.get("samples", 16))
     scene.cycles.use_adaptive_sampling = True
-    scene.cycles.adaptive_threshold = 0.05
+    scene.cycles.adaptive_threshold = float(job.get("adaptive_threshold", 0.025))
+    scene.cycles.sample_clamp_direct = 10.0
+    scene.cycles.sample_clamp_indirect = 5.0
+    scene.render.use_persistent_data = True
     scene.cycles.max_bounces = 4
     scene.cycles.diffuse_bounces = 2
     scene.cycles.glossy_bounces = 2
     scene.render.use_motion_blur = bool(job.get("motion_blur", False))
-    scene.render.motion_blur_shutter = 0.30
+    scene.render.motion_blur_shutter = 0.25
     try:
         denoisers = [it.identifier for it in bpy.types.CyclesRenderSettings.bl_rna.properties["denoiser"].enum_items]
         has_oidn = "OPENIMAGEDENOISE" in denoisers
@@ -47,7 +50,12 @@ def main():
         if has_oidn:
             scene.cycles.denoiser = "OPENIMAGEDENOISE"
     except Exception:
-        scene.cycles.use_denoising = False
+        # Blender 4.2+ uses scene.cycles.denoiser directly
+        try:
+            scene.cycles.use_denoising = True
+            scene.cycles.denoiser = "OPENIMAGEDENOISE"
+        except Exception:
+            scene.cycles.use_denoising = False
 
     scene.render.resolution_x = int(job["width"])
     scene.render.resolution_y = int(job["height"])
@@ -59,8 +67,12 @@ def main():
     scene.render.filepath = str(job["frames_prefix"])
     try:
         scene.view_settings.view_transform = "AgX"
+        scene.view_settings.look = "AgX - Medium High Contrast"
     except Exception:
-        scene.view_settings.view_transform = "Filmic"
+        try:
+            scene.view_settings.view_transform = "Filmic"
+        except Exception:
+            pass
 
     env_name = job.get("environment", "rooftop")
     v26._build_environment_v26(env_name, job.get("grade", "sunset"))
@@ -78,7 +90,7 @@ def main():
     cam_data.lens = 40.0
     cam_data.clip_start = 0.08
     cam_data.dof.use_dof = bool(job.get("use_dof", True))
-    cam_data.dof.aperture_fstop = 4.5
+    cam_data.dof.aperture_fstop = float(job.get("fstop", 8.0))
     cam_obj = bpy.data.objects.new("MainCam", cam_data)
     bpy.context.collection.objects.link(cam_obj)
     scene.camera = cam_obj

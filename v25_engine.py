@@ -52,6 +52,9 @@ _REPO_ROOT = Path(__file__).resolve().parent
 
 
 def find_blender() -> Optional[str]:
+    local_b = Path.home() / ".local" / "bin" / "blender"
+    if local_b.is_file():
+        return str(local_b)
     return shutil.which("blender")
 
 
