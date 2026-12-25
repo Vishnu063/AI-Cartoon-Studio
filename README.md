@@ -1,3 +1,23 @@
+# AI Cartoon Studio V26 — Premium Cinematic Quality & Natural Animation
+
+V26 builds directly on V25 (`0b7e73c`) with **layered animation & additive organic secondary motion** (`v26_motion.py`), **textured PBR materials & higher-res smoothstep-weighted character meshes** (`v26_blender_worker.py`), **3-point cinematic lighting**, **subject-locked Depth of Field**, **smooth damped camera trajectories** (`dolly_in`, `orbit_slow`, `high_angle`, `extreme_closeup`), and **source-hash caching** (`v26_engine.py`). All V25 functionality and fixes (`0.001 cm` Blender bone accuracy, `0.002–0.032 cm/frame` foot locking, gaze-aware camera) are preserved.
+
+### Key V26 Upgrades
+
+- **Layered Motion (`v26_motion.py`):** additive breathing/head sway (bone-length preserving, zero added foot sliding), upper/lower body layering (`walk` legs + `talk`/`point`/`guard` arms), subframe `120 Hz` curve evaluation, and `measure_temporal_smoothness()`.
+- **Upgraded Characters (`v26_blender_worker.py`):** `rings=16, segs=26` smoothstep-weighted capped skinned tubes, procedural Noise fabric micro-bump & roughness, hoodie hem rib, sleeve cuffs, drawstring metal aglets, and rounded sneaker toe caps.
+- **Detailed Environments & Lighting:** procedural concrete/asphalt/terrazzo/wood textures, rooftop parapet coping cap/HVAC/antenna/beacon, school lockers w/ metal handles & ceiling light strips, street lamp glows, bedroom bed/blanket/window glow, 3-point key/fill/rim lighting, AgX color management, and subject-locked Depth of Field.
+- **Verification:** `python3 v21_motion.py --test` → **PASS** · `PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 -v` → **40/40 OK**.
+- **Rendered Samples:** `v26_max_cinema_10s.mp4` (`640×360 @ 24 FPS`, exact `240` frames, `5.55 MB`, 5 shots: `wide_est`, `dolly_in`, `medium_3q`, `low_hero`, `orbit_slow`, Kokoro + Rhubarb + kinetic captions), plus side-by-side `v25_vs_v26_comparison.png` and 4-environment `v26_showcase_sheet.png`.
+- **Honest CPU Limitations:** Ubuntu 24.04's packaged `blender 4.0.2` lacks OIDN (`DENOISERS: []`, uses FFmpeg `hqdn3d`) and bundled `numpy` (needed for `io_scene_gltf2`; native `.blend` retargeting works out of the box). On 4 CPU cores without GPU/OIDN, `1920×1080 @ 30 FPS` (600 frames) takes **~2.5 hours** sequentially, so this VM rendered `640×360 @ 24 FPS` proof footage while `--quality production` targets multi-core/GPU workstations.
+
+```bash
+python3 v26_engine.py --story my_scene.json --quality draft --samples 4 --out-dir v26_outputs
+python3 v26_engine.py --story my_scene.json --quality production --samples 8 --out-dir v26_outputs
+```
+
+---
+
 # AI Cartoon Studio V25 — Cinematic Animation Quality & Blender Skeletal Backend
 
 V25 upgrades V24 with a **real 18-bone hierarchical Blender 4.0.2 `ARMATURE` + deformable skinned Cycles CPU backend**, fixes **continuous 2D heading/turn/bone-length motion defects**, enforces **single-pass Kokoro ONNX + Rhubarb Lip Sync**, and adds **source-hash & voice-model-aware content-addressed cache invalidation**.
