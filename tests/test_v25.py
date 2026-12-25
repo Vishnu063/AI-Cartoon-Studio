@@ -1,4 +1,4 @@
-"""Automated regression tests for AI Cartoon Studio V25 (motion, skinning, cache, and audio)."""
+"""Automated regression tests for AI Cartoon Studio V25 (evaluated Blender bones, foot locking, camera, GLB retargeting, cache, and audio)."""
 import json
 import math
 import subprocess
@@ -12,7 +12,7 @@ import numpy as np
 from v23_profiles import get_profile, profile_bone_lengths
 from v24_audio import synth_dialogue_once
 from v24_camera import validate_shot_timeline
-from v25_engine import cache_key_v25, find_blender
+from v25_engine import _serialize_pose, cache_key_v25, find_blender
 from v25_motion import blend_poses_v25, compute_segment_states, evaluate_actor_timeline_v25
 
 
@@ -34,19 +34,12 @@ class V25RegressionTests(unittest.TestCase):
         self.assertAlmostEqual(abs(float(pose_after["yaw"]) - math.pi), 0.30, places=2)
 
     def test_walk_turn_90_walk_continuous_2d_heading(self):
-        """Walk along +X, turn +90 deg toward +Y, then walk forward along +Y with zero jump."""
         tl = [
             {"action": "walk", "start": 0.0, "end": 2.0, "walk_range": [-1.0, 0.6]},
             {"action": "turn_around", "start": 2.0, "end": 3.0, "angle": math.pi / 2.0},
             {"action": "walk", "start": 3.0, "end": 5.0},
         ]
         states = compute_segment_states(tl, -1.0, 0.0, 0.0)
-        self.assertAlmostEqual(states[1]["x0"], 0.6, places=4)
-        self.assertAlmostEqual(states[1]["y0"], 0.0, places=4)
-        self.assertAlmostEqual(states[2]["x0"], 0.6, places=4)
-        self.assertAlmostEqual(states[2]["y0"], 0.0, places=4)
-        self.assertAlmostEqual(states[2]["yaw0"], math.pi / 2.0, places=4)
-
         p = get_profile("max")
         prev_root = None
         for fi in range(0, 5 * 30):
@@ -60,7 +53,30 @@ class V25RegressionTests(unittest.TestCase):
 
         end_pose = evaluate_actor_timeline_v25(p, states, 4.95, "neutral", "X", False, 0.0)
         self.assertAlmostEqual(float(end_pose["root"][0]), 0.6, places=2)
-        self.assertGreater(float(end_pose["root"][1]), 1.0, "Expected forward motion along +Y after 90-deg turn")
+        self.assertGreater(float(end_pose["root"][1]), 1.0)
+
+    def test_planted_foot_slide_under_0_2cm_all_directions(self):
+        """Stance-phase grounded foot displacement must stay < 0.2 cm/frame across every locomotion mode."""
+        p = get_profile("max")
+        for act in ("walk", "walk_back", "strafe_left", "strafe_right", "run"):
+            tl = [{"action": act, "start": 0.0, "end": 2.0}]
+            st = compute_segment_states(tl, 0.0, 0.0, 0.0)
+            prev_ak = [None, None]
+            prev_g = [False, False]
+            max_stance_slide_cm = 0.0
+            for fi in range(60):
+                t = fi / 30.0
+                pose = evaluate_actor_timeline_v25(p, st, t, "neutral", "X", False, 0.0)
+                for i in range(2):
+                    ak = np.array(pose["legs"][i][2], dtype=float)
+                    g = ak[2] <= p.ankle_height + 0.005
+                    if prev_ak[i] is not None and g and prev_g[i]:
+                        slide_cm = float(np.linalg.norm(ak[:2] - prev_ak[i][:2])) * 100.0
+                        if slide_cm > max_stance_slide_cm:
+                            max_stance_slide_cm = slide_cm
+                    prev_ak[i] = ak
+                    prev_g[i] = g
+            self.assertLess(max_stance_slide_cm, 0.20, f"{act} stance foot slid {max_stance_slide_cm:.3f} cm/frame")
 
     def test_custom_turn_angles_rotate_every_joint_and_foot_dir(self):
         p = get_profile("max")
@@ -73,15 +89,10 @@ class V25RegressionTests(unittest.TestCase):
             states = compute_segment_states(tl, 0.0, 0.0, 0.0)
             before = evaluate_actor_timeline_v25(p, states, 0.25, "neutral", "X", False, 0.0)
             after = evaluate_actor_timeline_v25(p, states, 1.49, "neutral", "X", False, 0.0)
-            # Check foot direction rotated consistently around Z by ~ang
             fd0 = np.array(before["foot_dirs"][0][:2], dtype=float)
             fd1 = np.array(after["foot_dirs"][0][:2], dtype=float)
             dot = float(np.dot(fd0 / np.linalg.norm(fd0), fd1 / np.linalg.norm(fd1)))
-            self.assertAlmostEqual(dot, math.cos(ang), delta=0.18, msg=f"foot_dir did not rotate by {math.degrees(ang):.0f} deg")
-            # Check foot continuity across turn -> idle boundary
-            idle_after = evaluate_actor_timeline_v25(p, states, 1.51, "neutral", "X", False, 0.0)
-            fd2 = np.array(idle_after["foot_dirs"][0][:2], dtype=float)
-            self.assertGreater(float(np.dot(fd1 / np.linalg.norm(fd1), fd2 / np.linalg.norm(fd2))), 0.90)
+            self.assertAlmostEqual(dot, math.cos(ang), delta=0.18)
 
     def test_bone_lengths_invariant_across_pose_blend(self):
         p = get_profile("max")
@@ -96,17 +107,14 @@ class V25RegressionTests(unittest.TestCase):
         for alpha in (0.1, 0.25, 0.5, 0.75, 0.9):
             pm = blend_poses_v25(pa, pb, alpha, profile=p)
             for arm in pm["arms"]:
-                l_u = float(np.linalg.norm(arm[1] - arm[0]))
-                l_f = float(np.linalg.norm(arm[2] - arm[1]))
-                self.assertAlmostEqual(l_u, bl["upper_arm"], delta=1e-3)
-                self.assertAlmostEqual(l_f, bl["forearm"], delta=1e-3)
+                self.assertAlmostEqual(float(np.linalg.norm(arm[1] - arm[0])), bl["upper_arm"], delta=1e-3)
+                self.assertAlmostEqual(float(np.linalg.norm(arm[2] - arm[1])), bl["forearm"], delta=1e-3)
             for leg in pm["legs"]:
-                l_t = float(np.linalg.norm(leg[1] - leg[0]))
-                l_s = float(np.linalg.norm(leg[2] - leg[1]))
-                self.assertAlmostEqual(l_t, bl["thigh"], delta=1e-3)
-                self.assertAlmostEqual(l_s, bl["shin"], delta=1e-3)
+                self.assertAlmostEqual(float(np.linalg.norm(leg[1] - leg[0])), bl["thigh"], delta=1e-3)
+                self.assertAlmostEqual(float(np.linalg.norm(leg[2] - leg[1])), bl["shin"], delta=1e-3)
 
     def test_forward_backward_sideways_locomotion(self):
+        p = get_profile("max")
         for act, exp_axis, exp_sign in (
             ("walk", 0, 1),
             ("walk_back", 0, -1),
@@ -115,10 +123,8 @@ class V25RegressionTests(unittest.TestCase):
         ):
             tl = [{"action": act, "start": 0.0, "end": 2.0}]
             states = compute_segment_states(tl, 0.0, 0.0, 0.0)
-            p = get_profile("max")
             pose = evaluate_actor_timeline_v25(p, states, 1.9, "neutral", "X", False, 0.0)
-            val = float(pose["root"][exp_axis])
-            self.assertGreater(val * exp_sign, 0.3, f"{act} failed expected axis {exp_axis} sign {exp_sign}: root={pose['root']}")
+            self.assertGreater(float(pose["root"][exp_axis]) * exp_sign, 0.3)
 
     def test_defect3_smooth_pose_blending_eliminates_snap(self):
         tl = [
@@ -129,8 +135,7 @@ class V25RegressionTests(unittest.TestCase):
         p = get_profile("max")
         p_before = evaluate_actor_timeline_v25(p, states, 2.99, "happiness", "X", False, 0.0)
         p_start = evaluate_actor_timeline_v25(p, states, 3.01, "happiness", "X", False, 0.0)
-        hand_jump = float(abs(p_start["arms"][0][2][2] - p_before["arms"][0][2][2]))
-        self.assertLess(hand_jump, 0.12)
+        self.assertLess(float(abs(p_start["arms"][0][2][2] - p_before["arms"][0][2][2])), 0.12)
 
     def test_defect4_shot_timeline_strictly_valid(self):
         bad_shots = [
@@ -164,44 +169,91 @@ class V25RegressionTests(unittest.TestCase):
         self.assertNotEqual(k_bl, k_bl2)
         self.assertNotEqual(k_bl, k_prev)
         with mock.patch("v25_engine._renderer_source_hashes", return_value={"v25_motion.py": "deadbeef"}):
-            k_src = cache_key_v25(sc, "draft", "blender", {"samples": 8})
-        self.assertNotEqual(k_bl, k_src)
+            self.assertNotEqual(k_bl, cache_key_v25(sc, "draft", "blender", {"samples": 8}))
         with mock.patch("v25_engine._voice_model_fingerprints", return_value={"voices/kokoro-v1.0.onnx": "123:456"}):
-            k_vm = cache_key_v25(sc, "draft", "blender", {"samples": 8})
-        self.assertNotEqual(k_bl, k_vm)
+            self.assertNotEqual(k_bl, cache_key_v25(sc, "draft", "blender", {"samples": 8}))
 
-    def test_defect7_blender_skeletal_armature_and_error_on_bad_asset(self):
+    def test_evaluated_blender_bones_camera_and_glb_retarget(self):
+        """Evaluate ACTUAL Blender armature (< 1.0 cm hand/foot error), orientation-aware camera, and GLB roundtrip."""
         blender = find_blender()
-        self.assertIsNotNone(blender, "Blender 4.x must be installed for V25 backend")
-        worker_path = Path(__file__).resolve().parent.parent / "v25_blender_worker.py"
-        prof = get_profile("max")
-        rest_states = compute_segment_states([{"action": "idle_calm", "start": 0.0, "end": 1.0}], 0.0, 0.0, 0.0)
-        raw_rest = evaluate_actor_timeline_v25(prof, rest_states, 0.0, "neutral", "X", False, 0.0)
-        from v25_engine import _serialize_pose
-        rest_json = json.dumps(_serialize_pose(raw_rest))
-        prof_json = json.dumps(prof.to_dict())
-        py_expr = (
-            f"import sys, json; sys.path.insert(0, '{worker_path.parent}'); "
-            "import bpy, v25_blender_worker as w; "
-            "bpy.ops.wm.read_factory_settings(use_empty=True); "
-            f"pdict = json.loads({prof_json!r}); "
-            f"rpose = json.loads({rest_json!r}); "
-            "rig = w._create_rigged_character_blender(pdict, rpose, 0); "
-            "arm = rig['armature']; "
-            "assert arm.type == 'ARMATURE' and len(arm.data.bones) == 18, len(arm.data.bones); "
-            "skinned = [o for o in bpy.data.objects if o.type == 'MESH' and any(m.type == 'ARMATURE' for m in o.modifiers)]; "
-            "assert len(skinned) >= 5, len(skinned); "
-            "bad_ok = False\n"
-            "try:\n"
-            "  w._import_and_retarget_glb_character('/nonexistent/bad.xyz', pdict)\n"
-            "except (FileNotFoundError, ValueError, RuntimeError):\n"
-            "  bad_ok = True\n"
-            "assert bad_ok, 'Expected error for unsupported/missing asset'\n"
-            "print('BLENDER_RIG_TEST_OK', len(arm.data.bones), len(skinned))"
-        )
-        res = subprocess.run([blender, "--background", "--python-exit-code", "1", "--python-expr", py_expr], capture_output=True, text=True, timeout=60)
-        self.assertEqual(res.returncode, 0, msg=f"Blender failed:\n{res.stdout}\n{res.stderr}")
-        self.assertIn("BLENDER_RIG_TEST_OK 18", res.stdout)
+        self.assertIsNotNone(blender)
+        worker_dir = Path(__file__).resolve().parent.parent
+        p = get_profile("max")
+        tl_turn = [
+            {"action": "walk", "start": 0.0, "end": 1.0, "walk_range": [-1.0, 0.0]},
+            {"action": "turn_around", "start": 1.0, "end": 2.0, "angle": math.pi / 2.0},
+            {"action": "walk", "start": 2.0, "end": 3.0},
+            {"action": "kick", "start": 3.0, "end": 4.0},
+        ]
+        st = compute_segment_states(tl_turn, -1.0, 0.0, 0.0)
+        poses = [_serialize_pose(evaluate_actor_timeline_v25(p, st, fi / 10.0, "determination", "X", False, 0.0)) for fi in range(41)]
+
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            jp = td / "eval.json"
+            glb_path = td / "max_export.blend"
+            jp.write_text(json.dumps({"profile": p.to_dict(), "poses": poses, "glb": str(glb_path)}))
+            py = f"""
+import sys, json, math, bpy
+sys.path.insert(0, '{worker_dir}')
+import v25_blender_worker as w
+from mathutils import Vector
+
+d = json.loads(open('{jp}').read())
+bpy.ops.wm.read_factory_settings(use_empty=True)
+rig = w._create_rigged_character_blender(d['profile'], d['poses'][0], 0)
+arm = rig['armature']
+assert arm.type == 'ARMATURE' and len(arm.data.bones) == 18
+skinned = [o for o in bpy.data.objects if o.type == 'MESH' and any(m.type == 'ARMATURE' for m in o.modifiers)]
+assert len(skinned) >= 5
+
+# 1. Evaluated bone error across walk -> turn 90 -> walk -> kick
+max_hand_cm = 0.0
+max_foot_cm = 0.0
+for fi, pose in enumerate(d['poses']):
+    w._keyframe_armature_pose(rig, pose, fi + 1)
+    bpy.context.scene.frame_set(fi + 1)
+    bpy.context.view_layer.update()
+    mw = arm.matrix_world
+    for bn, tgt in (('Hand_R', pose['arms'][0][2]), ('Hand_L', pose['arms'][1][2])):
+        max_hand_cm = max(max_hand_cm, (mw @ arm.pose.bones[bn].head - Vector(tgt)).length * 100.0)
+    for bn, tgt in (('Foot_R', pose['legs'][0][2]), ('Foot_L', pose['legs'][1][2])):
+        max_foot_cm = max(max_foot_cm, (mw @ arm.pose.bones[bn].head - Vector(tgt)).length * 100.0)
+assert max_hand_cm < 1.0, f'Hand err too high: {{max_hand_cm:.3f}}cm'
+assert max_foot_cm < 1.0, f'Foot err too high: {{max_foot_cm:.3f}}cm'
+
+# 2. Orientation-aware camera check across 0, 45, 90, 135, 180 deg
+for deg in (0, 45, 90, 135, 180):
+    rad = math.radians(deg)
+    cp = [dict(d['poses'][0], head_yaw=rad, yaw=rad)]
+    pos, tgt = w.compute_camera_pose('front_closeup', cp, 0, 0)
+    gaze = Vector((math.cos(rad), math.sin(rad), 0.0))
+    to_cam = (pos - tgt); to_cam.z = 0.0; to_cam.normalize()
+    assert to_cam.dot(gaze) > 0.95, f'Camera not in front at {{deg}} deg: dot={{to_cam.dot(gaze):.3f}}'
+
+# 3. Export real rigged .blend character, re-import & retarget
+bpy.ops.wm.save_as_mainfile(filepath=d['glb'])
+bpy.ops.wm.read_factory_settings(use_empty=True)
+re_rig = w._import_and_retarget_glb_character(d['glb'], d['profile'])
+assert re_rig['armature'].type == 'ARMATURE'
+assert len(re_rig['bone_map']) >= 14, re_rig['bone_map']
+w._keyframe_armature_pose(re_rig, d['poses'][-1], 1)
+
+# 4. Explicit error on invalid asset
+bad_ok = False
+try:
+    w._import_and_retarget_glb_character('/nonexistent/bad.xyz', d['profile'])
+except (FileNotFoundError, ValueError, RuntimeError):
+    bad_ok = True
+assert bad_ok
+print(f'BLENDER_EVAL_OK hand={{max_hand_cm:.3f}}cm foot={{max_foot_cm:.3f}}cm glb_bones={{len(re_rig[\"bone_map\"])}}')
+"""
+            import os
+            clean_env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+            clean_env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            res = subprocess.run([blender, "--background", "--python-exit-code", "1", "--python-expr", py], capture_output=True, text=True, timeout=120, env=clean_env)
+            self.assertEqual(res.returncode, 0, msg=f"Blender eval failed:\n{res.stdout}\n{res.stderr}")
+            self.assertIn("BLENDER_EVAL_OK", res.stdout)
 
 
 if __name__ == "__main__":

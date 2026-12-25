@@ -349,7 +349,7 @@ def _create_rigged_character_blender(prof: dict, rest_pose: dict, idx: int):
         "armature": arm_obj,
         "rest_dirs": rest_dirs,
         "rest_root": root.copy(),
-        "rest_yaw": float(rest_pose.get("yaw", 0.0)),
+        "rest_yaw": 0.0,
         "bone_map": {k: k for k in rest_dirs},
         "scale": s,
         "mouth_out": mouth_out,
@@ -415,15 +415,43 @@ def _import_and_retarget_glb_character(glb_path: str, prof: dict):
     }
 
 
-def _aim_pose_bone_world(arm_obj, bname: str, target_dir: Vector, frame_i: int):
-    """Rotate a POSE bone cleanly in armature space so its axis aligns with target_dir."""
+def _set_pose_bone_head_armature(arm_obj, bname: str, target_world_head: Vector, frame_i: int):
+    """Translate a disconnected POSE bone cleanly so its evaluated world head matches target_world_head."""
+    pb = arm_obj.pose.bones.get(bname)
+    if pb is None or pb.bone.use_connect:
+        return
+    target_arm = arm_obj.matrix_world.inverted() @ target_world_head
+    cur_arm = pb.head.copy()
+    delta_arm = target_arm - cur_arm
+    # Convert delta in armature space into bone rest-local delta
+    if pb.parent is not None:
+        m_parent_pose = pb.parent.matrix.to_3x3()
+        m_parent_rest = pb.parent.bone.matrix_local.to_3x3()
+        m_rest = pb.bone.matrix_local.to_3x3()
+        m_basis = m_parent_pose @ m_parent_rest.inverted() @ m_rest
+    else:
+        m_basis = pb.bone.matrix_local.to_3x3()
+    pb.location = pb.location + m_basis.inverted() @ delta_arm
+    pb.keyframe_insert(data_path="location", frame=frame_i)
+    bpy.context.view_layer.update()
+
+
+def _aim_pose_bone_world(arm_obj, bname: str, target_dir: Vector, frame_i: int, yaw_twist: float = None, rest_yaw: float = 0.0):
+    """Rotate a POSE bone cleanly in armature space so its axis aligns with target_dir (and optional yaw twist)."""
     pb = arm_obj.pose.bones.get(bname)
     if pb is None or target_dir.length < 1e-5:
         return
     td = target_dir.normalized()
     bone_rest_dir = (pb.bone.tail_local - pb.bone.head_local).normalized()
-    q_delta = bone_rest_dir.rotation_difference(td)
     r_rest = pb.bone.matrix_local.to_quaternion()
+    if yaw_twist is not None:
+        # Apply horizontal yaw twist around world Z first, then tilt rest axis to exact target_dir
+        q_yaw = Euler((0.0, 0.0, yaw_twist - rest_yaw), "XYZ").to_quaternion()
+        yawed_dir = (q_yaw @ bone_rest_dir).normalized()
+        q_tilt = yawed_dir.rotation_difference(td)
+        q_delta = q_tilt @ q_yaw
+    else:
+        q_delta = bone_rest_dir.rotation_difference(td)
     q_arm = q_delta @ r_rest
     pb.rotation_mode = "QUATERNION"
     if pb.parent is not None:
@@ -437,10 +465,12 @@ def _aim_pose_bone_world(arm_obj, bname: str, target_dir: Vector, frame_i: int):
 
 
 def _keyframe_armature_pose(char: dict, pose: dict, frame_i: int):
-    """Drive the real Blender ARMATURE bones + facial shapes on frame_i (skeletal animation!)."""
+    """Drive the real Blender ARMATURE bones + facial shapes on frame_i with < 0.2 cm joint accuracy."""
     arm_obj = char["armature"]
     bmap = char["bone_map"]
     s = char["scale"]
+    is_glb = bool(char.get("is_glb", False))
+    rest_yaw = float(char.get("rest_yaw", 0.0))
 
     hip = _v(pose["hip"]); spine = _v(pose["spine"]); chest = _v(pose["chest"])
     neck = _v(pose["neck"]); head = _v(pose["head"])
@@ -448,6 +478,10 @@ def _keyframe_armature_pose(char: dict, pose: dict, frame_i: int):
     sh_l, el_l, ha_l = [_v(p) for p in pose["arms"][1]]
     hp_r, kn_r, ak_r = [_v(p) for p in pose["legs"][0]]
     hp_l, kn_l, ak_l = [_v(p) for p in pose["legs"][1]]
+    yaw_body = float(pose["yaw"])
+    yaw_chest = float(pose["chest_yaw"])
+    yaw_head = float(pose["head_yaw"])
+    hpitch = float(pose["head_pitch"])
 
     # Drive world-space root displacement directly on the Armature object so X/Y/Z always match!
     rest_root = char.get("rest_root", Vector((0.0, 0.0, 0.0)))
@@ -459,34 +493,25 @@ def _keyframe_armature_pose(char: dict, pose: dict, frame_i: int):
     arm_obj.keyframe_insert(data_path="location", frame=frame_i)
     bpy.context.view_layer.update()
 
-    # Hierarchical skeletal rotations in strict parent -> child order
-    targets = [
-        ("Pelvis",     spine - hip),
-        ("Spine",      chest - spine),
-        ("Chest",      neck - chest),
-        ("Neck",       head - neck),
-        ("UpperArm_R", el_r - sh_r),
-        ("Forearm_R",  ha_r - el_r),
-        ("UpperArm_L", el_l - sh_l),
-        ("Forearm_L",  ha_l - el_l),
-        ("Thigh_R",    kn_r - hp_r),
-        ("Shin_R",     ak_r - kn_r),
-        ("Thigh_L",    kn_l - hp_l),
-        ("Shin_L",     ak_l - kn_l),
-    ]
-    for canon, vec in targets:
-        if canon in bmap:
-            _aim_pose_bone_world(arm_obj, bmap[canon], vec, frame_i)
+    # Pelvis: exact world head position (captures vertical bob + sway!) + full yaw+tilt frame
+    if "Pelvis" in bmap and bmap["Pelvis"] in arm_obj.pose.bones:
+        if not is_glb:
+            _set_pose_bone_head_armature(arm_obj, bmap["Pelvis"], hip, frame_i)
+        _aim_pose_bone_world(arm_obj, bmap["Pelvis"], spine - hip, frame_i, yaw_twist=yaw_body, rest_yaw=rest_yaw)
+
+    if "Spine" in bmap:
+        _aim_pose_bone_world(arm_obj, bmap["Spine"], chest - spine, frame_i, yaw_twist=(yaw_body + yaw_chest) * 0.5, rest_yaw=rest_yaw)
+    if "Chest" in bmap:
+        _aim_pose_bone_world(arm_obj, bmap["Chest"], neck - chest, frame_i, yaw_twist=yaw_chest, rest_yaw=rest_yaw)
+    if "Neck" in bmap:
+        _aim_pose_bone_world(arm_obj, bmap["Neck"], head - neck, frame_i, yaw_twist=(yaw_chest + yaw_head) * 0.5, rest_yaw=rest_yaw)
 
     # Rotate Head explicitly in rest-relative armature space to preserve exact world heading (yaw/pitch)
-    yaw_h = float(pose["head_yaw"])
-    rest_yaw = float(char.get("rest_yaw", 0.0))
-    hpitch = float(pose["head_pitch"])
     if "Head" in bmap and bmap["Head"] in arm_obj.pose.bones:
         pb_h = arm_obj.pose.bones[bmap["Head"]]
         pb_h.rotation_mode = "QUATERNION"
         r_rest = pb_h.bone.matrix_local.to_quaternion()
-        q_delta = Euler((0.0, -hpitch * 0.65, yaw_h - rest_yaw), "XYZ").to_quaternion()
+        q_delta = Euler((0.0, -hpitch * 0.65, yaw_head - rest_yaw), "XYZ").to_quaternion()
         q_arm = q_delta @ r_rest
         if pb_h.parent is not None:
             r_parent_rest = pb_h.parent.bone.matrix_local.to_quaternion()
@@ -497,9 +522,31 @@ def _keyframe_armature_pose(char: dict, pose: dict, frame_i: int):
         pb_h.keyframe_insert(data_path="rotation_quaternion", frame=frame_i)
         bpy.context.view_layer.update()
 
-    for i, bn in enumerate(("Foot_R", "Foot_L")):
-        if bn in bmap and bmap[bn] in arm_obj.pose.bones:
-            _aim_pose_bone_world(arm_obj, bmap[bn], _v(pose["foot_dirs"][i]), frame_i)
+    # Arms: place disconnected shoulder heads EXACTLY on (sh_r, sh_l) for built-in rig, then aim bones!
+    for canon_u, canon_f, sh, el, ha in (
+        ("UpperArm_R", "Forearm_R", sh_r, el_r, ha_r),
+        ("UpperArm_L", "Forearm_L", sh_l, el_l, ha_l),
+    ):
+        if canon_u in bmap:
+            if not is_glb:
+                _set_pose_bone_head_armature(arm_obj, bmap[canon_u], sh, frame_i)
+            _aim_pose_bone_world(arm_obj, bmap[canon_u], el - sh, frame_i)
+        if canon_f in bmap:
+            _aim_pose_bone_world(arm_obj, bmap[canon_f], ha - el, frame_i)
+
+    # Legs: place disconnected hip sockets EXACTLY on (hp_r, hp_l) for built-in rig, then aim bones!
+    for canon_t, canon_s, canon_ft, hp, kn, ak, fdir in (
+        ("Thigh_R", "Shin_R", "Foot_R", hp_r, kn_r, ak_r, _v(pose["foot_dirs"][0])),
+        ("Thigh_L", "Shin_L", "Foot_L", hp_l, kn_l, ak_l, _v(pose["foot_dirs"][1])),
+    ):
+        if canon_t in bmap:
+            if not is_glb:
+                _set_pose_bone_head_armature(arm_obj, bmap[canon_t], hp, frame_i)
+            _aim_pose_bone_world(arm_obj, bmap[canon_t], kn - hp, frame_i)
+        if canon_s in bmap:
+            _aim_pose_bone_world(arm_obj, bmap[canon_s], ak - kn, frame_i)
+        if canon_ft in bmap:
+            _aim_pose_bone_world(arm_obj, bmap[canon_ft], fdir, frame_i)
 
     # Keyframe Rhubarb lip-sync mouth shapes & natural eye blink
     if char.get("mouth_out") is not None:
@@ -606,6 +653,70 @@ def _build_environment_blender(env_name: str, lighting: str):
                     _add_box(f"SWin_{i}_{zz}", (0.32, 0.04, 0.42), _mat(f"SWinM_{i}_{zz}", wc, emission=2.8), (i * 1.85, 8.38, zz))
 
 
+def compute_camera_pose(stype: str, cp: list, sp_i: int, ls_i: int):
+    """Compute camera (pos, tgt) from evaluated character world-space position and gaze orientation."""
+    mid_x = sum(float(p["hip"][0]) for p in cp) / max(1, len(cp))
+    mid_y = sum(float(p["hip"][1]) for p in cp) / max(1, len(cp))
+    mid_z = sum(float(p["hip"][2]) for p in cp) / max(1, len(cp))
+
+    def _gaze_vectors(pose_dict):
+        hy = float(pose_dict.get("head_yaw", pose_dict.get("yaw", 0.0)))
+        fwd = Vector((math.cos(hy), math.sin(hy), 0.0))
+        right = Vector((math.sin(hy), -math.cos(hy), 0.0))
+        return fwd, right
+
+    if stype == "front_closeup":
+        hd = _v(cp[sp_i]["head"])
+        fwd, right = _gaze_vectors(cp[sp_i])
+        pos = hd + fwd * 2.05 + right * 0.12 + Vector((0.0, 0.0, 0.04))
+        tgt = hd + Vector((0.0, 0.0, -0.04))
+    elif stype == "closeup_speaker":
+        hd = _v(cp[sp_i]["head"])
+        fwd, right = _gaze_vectors(cp[sp_i])
+        sgn = 1.0 if sp_i == 0 else -1.0
+        pos = hd + fwd * 1.95 + right * (0.92 * sgn) + Vector((0.0, 0.0, 0.08))
+        tgt = hd + Vector((0.0, 0.0, -0.04))
+    elif stype == "reaction_listener":
+        hd = _v(cp[ls_i]["head"])
+        fwd, right = _gaze_vectors(cp[ls_i])
+        sgn = 1.0 if ls_i == 0 else -1.0
+        pos = hd + fwd * 2.05 + right * (0.95 * sgn) + Vector((0.0, 0.0, 0.08))
+        tgt = hd + Vector((0.0, 0.0, -0.04))
+    elif stype == "side_profile":
+        hd = _v(cp[sp_i]["head"])
+        fwd, right = _gaze_vectors(cp[sp_i])
+        pos = hd + right * 3.15 + fwd * 0.15 + Vector((0.0, 0.0, -0.10))
+        tgt = hd + Vector((0.0, 0.0, -0.18))
+    elif stype == "ots_left" and len(cp) >= 2:
+        hd = _v(cp[sp_i]["head"])
+        oth = _v(cp[ls_i]["head"])
+        to_sp = hd - oth
+        to_sp_xy = Vector((to_sp.x, to_sp.y, 0.0))
+        if to_sp_xy.length < 1e-4:
+            to_sp_xy = Vector((1.0, 0.0, 0.0))
+        to_sp_xy.normalize()
+        side = Vector((-to_sp_xy.y, to_sp_xy.x, 0.0))
+        pos = oth - to_sp_xy * 1.45 + side * 0.65 + Vector((0.0, 0.0, 0.18))
+        tgt = hd + Vector((0.0, 0.0, -0.05))
+    elif stype == "low_hero":
+        fwd, right = _gaze_vectors(cp[sp_i])
+        pos = Vector((mid_x, mid_y, 0.72)) + fwd * 3.8 + right * 2.2
+        tgt = Vector((mid_x, mid_y, max(1.15, mid_z + 0.35)))
+    elif stype == "medium_3q":
+        fwd, right = _gaze_vectors(cp[sp_i])
+        pos = Vector((mid_x, mid_y, 1.56)) + right * 4.4 + fwd * 1.9
+        tgt = Vector((mid_x, mid_y, max(1.05, mid_z + 0.24)))
+    elif stype == "tracking":
+        fwd, right = _gaze_vectors(cp[sp_i])
+        pos = Vector((mid_x, mid_y, 1.68)) + right * 5.0 + fwd * 1.2
+        tgt = Vector((mid_x, mid_y, max(1.05, mid_z + 0.22)))
+    else:
+        pos = Vector((mid_x - 0.3, mid_y - 6.2, 1.85))
+        tgt = Vector((mid_x, mid_y + 0.2, 1.26))
+    pos.z = max(0.45, pos.z)
+    return pos, tgt
+
+
 def main():
     argv = sys.argv
     if "--" not in argv:
@@ -679,31 +790,7 @@ def main():
         sp_i = next((i for i, pf in enumerate(job["profiles"]) if pf["id"] == sp_name), 0)
         ls_i = (1 - sp_i) if len(cp) >= 2 else sp_i
 
-        if stype == "closeup_speaker":
-            hd = _v(cp[sp_i]["head"]); sgn = 0.85 if sp_i == 0 else -0.85
-            pos = Vector((hd.x + sgn, hd.y - 2.55, hd.z + 0.08))
-            tgt = Vector((hd.x, hd.y, hd.z - 0.05))
-        elif stype == "reaction_listener":
-            hd = _v(cp[ls_i]["head"]); sgn = 0.85 if ls_i == 0 else -0.85
-            pos = Vector((hd.x + sgn, hd.y - 2.65, hd.z + 0.08))
-            tgt = Vector((hd.x, hd.y, hd.z - 0.05))
-        elif stype == "ots_left" and len(cp) >= 2:
-            hd = _v(cp[sp_i]["head"]); oth = _v(cp[ls_i]["head"])
-            sgn = -1.0 if oth.x < hd.x else 1.0
-            pos = Vector((oth.x + sgn * 0.55, oth.y - 2.95, oth.z + 0.16))
-            tgt = Vector((hd.x, hd.y, hd.z - 0.05))
-        elif stype == "low_hero":
-            pos = Vector((mid_x - 0.85, mid_y - 5.2, 0.92))
-            tgt = Vector((mid_x, mid_y + 0.1, 1.32))
-        elif stype == "medium_3q":
-            pos = Vector((mid_x + 0.5, mid_y - 5.3, 1.56))
-            tgt = Vector((mid_x, mid_y + 0.1, 1.24))
-        elif stype == "tracking":
-            pos = Vector((mid_x - 0.25, mid_y - 5.65, 1.72))
-            tgt = Vector((mid_x, mid_y + 0.15, 1.22))
-        else:
-            pos = Vector((mid_x - 0.3, mid_y - 6.2, 1.85))
-            tgt = Vector((mid_x, mid_y + 0.2, 1.26))
+        pos, tgt = compute_camera_pose(stype, cp, sp_i, ls_i)
         cam_obj.location = pos
         cam_obj.rotation_euler = (tgt - pos).to_track_quat("-Z", "Y").to_euler()
         cam_obj.keyframe_insert(data_path="location", frame=bf)

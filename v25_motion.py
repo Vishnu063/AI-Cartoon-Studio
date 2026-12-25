@@ -208,6 +208,206 @@ def compute_segment_states(
     return states
 
 
+def _solve_grounded_locomotion_2d(
+    profile: CharacterProfile,
+    st: dict,
+    t: float,
+    u: float,
+    expression: str,
+    mouth_shape: str,
+    is_speaking: bool,
+    phase_offset: float,
+    knock_offset_x: float = 0.0,
+    knock_offset_y: float = 0.0,
+) -> dict:
+    """Direction-specific locomotion with EXACT world-space foot locking (zero planted-foot slide)."""
+    act = st["action"]
+    prog = smooth(clamp(u, 0.0, 1.0))
+    x0, y0, x1, y1 = st["x0"], st["y0"], st["x1"], st["y1"]
+    dist = math.hypot(x1 - x0, y1 - y0)
+    yaw_base = st["yaw0"]
+    s = profile.scale
+    w = profile.width
+    bl = profile_bone_lengths(profile)
+    ankle_z = bl["ankle_height"]
+
+    # True movement direction vs body facing direction
+    if dist > 1e-5:
+        move_dir = V((x1 - x0) / dist, (y1 - y0) / dist, 0.0)
+    else:
+        move_dir = V(math.cos(yaw_base), math.sin(yaw_base), 0.0)
+    fwd_b = V(math.cos(yaw_base), math.sin(yaw_base), 0.0)
+    side_b = V(-fwd_b[1], fwd_b[0], 0.0)
+
+    p_start = V(x0 + knock_offset_x, y0 + knock_offset_y, 0.0)
+    root_xy = p_start + move_dir * (prog * dist)
+
+    # Direction-specific stride parameters
+    is_run = (act == "run")
+    is_back = (act == "walk_back")
+    is_strafe = act in ("strafe_left", "strafe_right")
+    if is_run:
+        step_len = 0.62 * s
+        lift_h = 0.22 * s
+        fwd_lean = 0.20
+        lat_lean = 0.0
+        arm_amp = 0.28 * s
+        stance_w = 0.132 * s * w
+    elif is_back:
+        step_len = 0.34 * s
+        lift_h = 0.09 * s
+        fwd_lean = -0.05
+        lat_lean = 0.0
+        arm_amp = 0.11 * s
+        stance_w = 0.138 * s * w
+    elif is_strafe:
+        step_len = 0.32 * s
+        lift_h = 0.11 * s
+        fwd_lean = 0.04
+        lat_lean = (0.06 if act == "strafe_left" else -0.06)
+        arm_amp = 0.08 * s
+        stance_w = 0.165 * s * w
+    else:
+        step_len = 0.42 * s
+        lift_h = 0.13 * s
+        fwd_lean = 0.07
+        lat_lean = 0.0
+        arm_amp = 0.18 * s
+        stance_w = 0.132 * s * w
+
+    # Discrete step-anchored foot positions (planted foot NEVER moves while in stance!)
+    s_pos = prog * dist
+    if dist < 1e-4:
+        step_idx = 0
+        step_u = 0.0
+        stance_i = 0
+        ankles = [
+            p_start + side_b * (-stance_w) + Z * ankle_z,
+            p_start + side_b * stance_w + Z * ankle_z,
+        ]
+        foot_planted_event = False
+        swing_sin = 0.0
+    else:
+        step_idx = int(math.floor(s_pos / max(step_len, 1e-4)))
+        step_u = clamp((s_pos - step_idx * step_len) / max(step_len, 1e-4), 0.0, 1.0)
+        stance_i = step_idx % 2
+        swing_i = 1 - stance_i
+        sg_st = -1.0 if stance_i == 0 else 1.0
+        sg_sw = -sg_st
+
+        s_anchor_st = clamp((step_idx + 0.5) * step_len, 0.0, dist)
+        s_anchor_prev = clamp((step_idx - 0.5) * step_len, 0.0, dist)
+        s_anchor_next = clamp((step_idx + 1.5) * step_len, 0.0, dist)
+
+        ak_stance = p_start + move_dir * s_anchor_st + side_b * (sg_st * stance_w) + Z * ankle_z
+        sw_from = p_start + move_dir * s_anchor_prev + side_b * (sg_sw * stance_w)
+        sw_to = p_start + move_dir * s_anchor_next + side_b * (sg_sw * stance_w)
+        sw_prog = smooth(step_u)
+        swing_sin = math.sin(math.pi * step_u)
+        # Keep stance foot strictly grounded; swing foot arcs cleanly above ground
+        ak_swing = lerp(sw_from, sw_to, sw_prog) + Z * (ankle_z + lift_h * swing_sin)
+
+        ankles = [None, None]
+        ankles[stance_i] = ak_stance
+        ankles[swing_i] = ak_swing
+        foot_planted_event = (step_u < 0.10 or step_u > 0.90)
+
+    # Subtle natural weight transfer & bobbing (clamped so legs never over-stretch!)
+    sg_st = -1.0 if stance_i == 0 else 1.0
+    bob = -0.025 * s * (1.0 - swing_sin) + (0.045 * s * swing_sin if is_run else 0.012 * s * swing_sin)
+    hip_z_base = ankle_z + bl["thigh"] + bl["shin"] - 0.042 * s + bob
+    sway = sg_st * (0.028 * s if not is_strafe else 0.018 * s) * math.sin(math.pi * (step_u if dist > 1e-4 else 0.5))
+    hip = root_xy + side_b * sway + Z * hip_z_base
+
+    # Ensure hip is strictly within leg reach of BOTH ankles (preserves exact bone lengths!)
+    max_reach = (bl["thigh"] + bl["shin"]) * 0.975
+    for i, sg in enumerate((-1.0, 1.0)):
+        hp_i = hip + side_b * (sg * 0.132 * s * w)
+        d_vec = hp_i - ankles[i]
+        horiz = math.hypot(d_vec[0], d_vec[1])
+        if math.hypot(horiz, d_vec[2]) > max_reach:
+            dz_allow = math.sqrt(max(0.04, max_reach * max_reach - min(horiz, max_reach * 0.96) ** 2))
+            target_z = ankles[i][2] + dz_allow
+            if hip[2] > target_z:
+                hip = V(hip[0], hip[1], target_z)
+
+    # Coordinated torso twist & lean
+    twist = (0.09 if not is_strafe else 0.04) * sg_st * math.cos(math.pi * (step_u if dist > 1e-4 else 0.5))
+    chest_yaw = yaw_base - twist
+    head_yaw = yaw_base + 0.08 * math.sin(t * 0.9 + phase_offset)
+    f_c = V(math.cos(chest_yaw), math.sin(chest_yaw), 0.0)
+    side_c = V(-f_c[1], f_c[0], 0.0)
+
+    lean_vec = fwd_b * fwd_lean + side_b * lat_lean
+    spine = hip + unit(Z + lean_vec * 0.45) * bl["pelvis_to_spine"]
+    chest = spine + unit(Z + lean_vec * 0.85) * bl["spine_to_chest"]
+    neck = chest + unit(Z + lean_vec * 0.55) * bl["chest_to_neck"]
+    head = neck + Z * bl["neck_to_head"]
+
+    # Solve exact 2-bone IK for both legs (planted foot locked to world coordinate!)
+    legs = []
+    for i, sg in enumerate((-1.0, 1.0)):
+        hp_i = hip + side_b * (sg * 0.132 * s * w)
+        kn_i, ak_i = solve_ik2(hp_i, ankles[i], bl["thigh"], bl["shin"], fwd_b)
+        legs.append((hp_i, kn_i, ak_i))
+
+    # Direction-specific natural arm swing
+    arms = []
+    for i, sg in enumerate((-1.0, 1.0)):
+        sh_i = chest + side_c * (sg * 0.24 * s * w) + Z * (0.10 * s)
+        # Opposite arm swings forward with swinging leg
+        phase_sg = (1.0 if i == stance_i else -1.0) * math.cos(math.pi * (step_u if dist > 1e-4 else 0.5))
+        if is_strafe:
+            ha_tgt = sh_i + side_c * (sg * 0.20 * s) + f_c * (0.14 * s) - Z * (0.34 * s)
+        elif is_run:
+            ha_tgt = sh_i + f_c * (0.20 * s + phase_sg * arm_amp) + side_c * (sg * 0.10 * s) - Z * (0.22 * s - 0.08 * s * max(0.0, phase_sg))
+        elif is_back:
+            ha_tgt = sh_i + f_c * (0.12 * s - phase_sg * arm_amp) + side_c * (sg * 0.12 * s) - Z * (0.34 * s)
+        else:
+            ha_tgt = sh_i + f_c * (0.10 * s + phase_sg * arm_amp) + side_c * (sg * 0.09 * s) - Z * (0.39 * s)
+        pole = unit(-f_c * 0.68 + side_c * (sg * 0.68) - Z * 0.25)
+        el_i, ha_i = solve_ik2(sh_i, ha_tgt, bl["upper_arm"], bl["forearm"], pole)
+        arms.append((sh_i, el_i, ha_i))
+
+    # Slight heel-to-toe pitch on swing foot; planted foot stays flat!
+    foot_dirs = []
+    for i, sg in enumerate((-1.0, 1.0)):
+        if is_strafe:
+            fd = unit(fwd_b + side_b * (sg * 0.18))
+        elif dist > 1e-4 and i != stance_i:
+            pitch_z = 0.14 * math.cos(math.pi * step_u)
+            fd = unit(fwd_b + Z * pitch_z)
+        else:
+            fd = unit(fwd_b)
+        foot_dirs.append(fd)
+
+    blink = 1.0 if ((t + phase_offset) % 3.6) < 0.13 else 0.0
+    return {
+        "root": root_xy,
+        "hip": hip,
+        "spine": spine,
+        "chest": chest,
+        "neck": neck,
+        "head": head,
+        "yaw": yaw_base,
+        "chest_yaw": chest_yaw,
+        "head_yaw": head_yaw,
+        "head_pitch": 0.02 if not is_back else -0.04,
+        "arms": arms,
+        "legs": legs,
+        "foot_dirs": foot_dirs,
+        "blink": blink,
+        "mouth_shape": mouth_shape if is_speaking else "X",
+        "expression": expression,
+        "action": act,
+        "vx": st["vx"],
+        "vy": st["vy"],
+        "foot_planted_event": foot_planted_event,
+        "strike_active": False,
+        "is_blocking": False,
+    }
+
+
 def _solve_segment_pose_2d(
     profile: CharacterProfile,
     st: dict,
@@ -225,33 +425,13 @@ def _solve_segment_pose_2d(
     act = st["action"]
     prog = smooth(u)
     x0, y0, x1, y1 = st["x0"], st["y0"], st["x1"], st["y1"]
-    dist = math.hypot(x1 - x0, y1 - y0)
     yaw_base = st["yaw0"]
 
     if act in ("walk", "approach", "run", "walk_back", "strafe_left", "strafe_right"):
-        # Solve cleanly in local forward frame [0 -> dist], then rotate & translate to exact world (x, y, yaw_base)!
-        local_act = "run" if act == "run" else "walk"
-        local_pose = solve_actor_pose_v24(
-            profile, t, 0.0, 0.0, 0.0, local_act, u,
-            expression, mouth_shape, is_speaking, phase_offset, impact, (0.0, dist),
+        return _solve_grounded_locomotion_2d(
+            profile, st, t, u, expression, mouth_shape, is_speaking,
+            phase_offset, knock_offset_x, knock_offset_y,
         )
-        # Center local pose at origin, rotate entire body around Z to exact yaw_base, then place at world XY
-        r_loc = V(local_pose["root"][0], local_pose["root"][1], 0.0)
-        centered = dict(local_pose)
-        for k in ("root", "hip", "spine", "chest", "neck", "head"):
-            centered[k] = local_pose[k] - r_loc
-        centered["arms"] = [tuple(j - r_loc for j in arm) for arm in local_pose["arms"]]
-        centered["legs"] = [tuple(j - r_loc for j in leg) for leg in local_pose["legs"]]
-        rot_pose = _rotate_pose_around_root(centered, yaw_base)
-        shift = V(lerp(x0, x1, prog) + knock_offset_x, lerp(y0, y1, prog) + knock_offset_y, 0.0)
-        for k in ("root", "hip", "spine", "chest", "neck", "head"):
-            rot_pose[k] = rot_pose[k] + shift
-        rot_pose["arms"] = [tuple(j + shift for j in arm) for arm in rot_pose["arms"]]
-        rot_pose["legs"] = [tuple(j + shift for j in leg) for leg in rot_pose["legs"]]
-        rot_pose["vx"] = st["vx"]
-        rot_pose["vy"] = st["vy"]
-        rot_pose["action"] = act
-        return rot_pose
 
     if act == "turn_around":
         # Smooth continuous rotation from yaw0 -> yaw1 rotating EVERY body joint consistently!

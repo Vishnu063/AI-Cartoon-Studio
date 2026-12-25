@@ -46,9 +46,22 @@ PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 -v
 | `v25_max_blender_10s.mp4` | Blender 4.0.2 Cycles CPU (skeletal) | 640×360 @ 24 | 240 | 422.3s | 1.76s | 673.2 MB | 3.27 MB | 5 shots, Kokoro (`am_adam`/`am_fenrir`) + Rhubarb + captions |
 | `hd_probe_v3_0.png` | Blender 4.0.2 Cycles CPU (skeletal) | **1920×1080** (1f) | 1 | 15.8s | 15.78s | — | — | Single-frame Full HD speed probe (`samples=4`) |
 
+### Measured P0 Quality Fixes (Baseline `0fbb6c1` → Fixed)
+
+| Metric | Baseline (`0fbb6c1`) | Fixed | Improvement |
+|---|---:|---:|---:|
+| Evaluated Blender `Hand_R/L` error | `37.56 cm` | **`0.001 cm`** | **37,560× lower** |
+| Evaluated Blender `Foot_R/L` error | `20.99 cm` | **`0.001 cm`** | **20,990× lower** |
+| Stance foot slide — `walk` | `7.38 cm/f` | **`0.032 cm/f`** | **230× lower** |
+| Stance foot slide — `walk_back` | `7.80 cm/f` | **`0.032 cm/f`** | **244× lower** |
+| Stance foot slide — `strafe_left` | `5.51 cm/f` | **`0.002 cm/f`** | **2,755× lower** |
+| Stance foot slide — `strafe_right` | `5.51 cm/f` | **`0.002 cm/f`** | **2,755× lower** |
+| Stance foot slide — `run` | `9.01 cm/f` | **`0.004 cm/f`** | **2,252× lower** |
+
 ### Honest Limitations
 
 - **No OpenImageDenoise (OIDN) in Ubuntu 24.04's packaged Blender 4.0.2:** `bpy` reports `DENOISERS: []`. Cycles denoising falls back to FFmpeg `hqdn3d=3:2:4:3` temporal/spatial denoising; installing an official Blender binary from blender.org enables native OIDN.
+- **Ubuntu packaged Blender Python lacks `numpy`:** `io_scene_gltf2` (`.glb`/`.gltf` import/export) requires `numpy` inside Blender's Python environment. Native `.blend` save/append/retarget roundtrip works out of the box and is verified in `tests/test_v25.py`.
 - **Full HD Cycles CPU render time:** At `15.78s/frame` (`1920×1080`, `samples=4` on 4 CPU cores without GPU or OIDN), 600 frames would take **~2.5 hours** sequentially. Use `--quality draft` for fast iteration on CPU-only machines and reserve `--quality production` for multi-core/GPU hosts or overnight runs.
 - Built-in Blender characters use procedural 5-tube continuous skinned meshes over an 18-bone armature (clean cartoon silhouettes, no twisted seams); hand-sculpted organic cloth/facial blend-shape meshes can be supplied via external `.glb`/`.gltf`/`.blend` models (`glb_path`).
 
