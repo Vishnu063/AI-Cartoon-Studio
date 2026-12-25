@@ -194,17 +194,52 @@ def _fix_hoodie_pelvis_clearance_v29_3(char_info: dict, scale: float):
             continue
         nm = obj.name
         if nm.endswith("_PelvisCap"):
-            obj.scale.x *= 0.88
-            obj.scale.y *= 0.90
-            obj.scale.z *= 0.68
-            obj.location.z -= 0.028 * scale
+            obj.scale.x *= 0.85
+            obj.scale.y *= 0.88
+            obj.scale.z *= 0.65
+            obj.location.z -= 0.032 * scale
         elif nm.endswith("_HipCapR") or nm.endswith("_HipCapL"):
-            obj.scale.z *= 0.90
-            obj.location.z -= 0.012 * scale
+            obj.scale.x *= 0.86
+            obj.scale.y *= 0.86
+            obj.scale.z *= 0.84
+            obj.location.z -= 0.022 * scale
+        elif nm.endswith("_TorsoMesh"):
+            # Flare bottom hoodie hem slightly outward so it drapes cleanly over both thighs
+            zs = [v.co.z for v in obj.data.vertices]
+            if zs:
+                z_min = min(zs)
+                band = 0.22 * scale
+                cx = sum(v.co.x for v in obj.data.vertices) / len(obj.data.vertices)
+                cy = sum(v.co.y for v in obj.data.vertices) / len(obj.data.vertices)
+                for v in obj.data.vertices:
+                    dz = v.co.z - z_min
+                    if dz < band:
+                        t = 1.0 - (dz / band)
+                        f = 1.0 + 0.13 * t * t
+                        v.co.x = cx + (v.co.x - cx) * f
+                        v.co.y = cy + (v.co.y - cy) * f
+                obj.data.update()
+        elif nm.endswith("_LegRMesh") or nm.endswith("_LegLMesh"):
+            # Taper upper thigh cap slightly inward & down so it never pokes through the hoodie hem
+            zs = [v.co.z for v in obj.data.vertices]
+            if zs:
+                z_max = max(zs)
+                band = 0.22 * scale
+                top_vs = [v for v in obj.data.vertices if (z_max - v.co.z) < band]
+                if top_vs:
+                    cx = sum(v.co.x for v in top_vs) / len(top_vs)
+                    cy = sum(v.co.y for v in top_vs) / len(top_vs)
+                    for v in top_vs:
+                        t = 1.0 - ((z_max - v.co.z) / band)
+                        f = 1.0 - 0.18 * t * t
+                        v.co.x = cx + (v.co.x - cx) * f
+                        v.co.y = cy + (v.co.y - cy) * f
+                        v.co.z -= 0.025 * scale * t
+                    obj.data.update()
         elif nm.endswith("_HemRib"):
-            obj.scale.x *= 1.10
-            obj.scale.y *= 1.07
-            obj.scale.z *= 1.32
+            obj.scale.x *= 1.13
+            obj.scale.y *= 1.09
+            obj.scale.z *= 1.36
             # Convert rigid Spine bone parenting to smooth 2-bone Armature skinning (Pelvis + Spine)
             mw = obj.matrix_world.copy()
             obj.parent = arm
@@ -222,6 +257,119 @@ def _fix_hoodie_pelvis_clearance_v29_3(char_info: dict, scale: float):
             all_v = list(range(len(obj.data.vertices)))
             gv_p.add(all_v, 0.65, "REPLACE")
             gv_s.add(all_v, 0.35, "REPLACE")
+
+
+def _upgrade_vfx_organic_v29_3(vfx_rig: dict):
+    """Replace smooth dust spheres and flat white shockwave bands with organic wispy clouds & layered plasma."""
+    if not vfx_rig:
+        return
+    # 1. Soft translucent feathered dust cloud shader
+    d_mat = bpy.data.materials.new("V29_3_DustCloudMat")
+    d_mat.use_nodes = True
+    nt = d_mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    mix_sh = nt.nodes.new("ShaderNodeMixShader")
+    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+    diff = nt.nodes.new("ShaderNodeBsdfDiffuse")
+    diff.inputs["Color"].default_value = (0.48, 0.38, 0.30, 1.0)
+    lw = nt.nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.42
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.08
+    ramp.color_ramp.elements[0].color = (0.48, 0.48, 0.48, 1.0)
+    ramp.color_ramp.elements[1].position = 0.78
+    ramp.color_ramp.elements[1].color = (0.0, 0.0, 0.0, 1.0)
+    nt.links.new(lw.outputs["Facing"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], mix_sh.inputs["Fac"])
+    nt.links.new(transp.outputs["BSDF"], mix_sh.inputs[1])
+    nt.links.new(diff.outputs["BSDF"], mix_sh.inputs[2])
+    nt.links.new(mix_sh.outputs["Shader"], out.inputs["Surface"])
+
+    # Displace dust puff vertices into irregular billowy cloud lobes
+    for idx, (dp, ang) in enumerate(vfx_rig.get("dust", ())):
+        dp.data.materials.clear()
+        dp.data.materials.append(d_mat)
+        for v in dp.data.vertices:
+            x, y, z = v.co.x, v.co.y, v.co.z
+            n = 0.24 * math.sin(x * 7.2 + idx * 1.7) * math.cos(y * 6.5 - idx)
+            n += 0.16 * math.sin(z * 8.4 + x * 4.1 + idx * 2.3)
+            v.co.x *= 1.18 + n
+            v.co.y *= 1.12 - n * 0.6
+            v.co.z *= 0.62 + max(-0.18, n * 0.8)
+        dp.data.update()
+
+    # 2. Layered feathered cyan-blue plasma energy core
+    core = vfx_rig.get("core")
+    if core is not None:
+        cmat = vfx_rig["core_mat"]
+        c_nt = cmat.node_tree
+        bsdf = c_nt.nodes.get("Principled BSDF")
+        out_c = c_nt.nodes.get("Material Output")
+        if bsdf and out_c:
+            transp_c = c_nt.nodes.new("ShaderNodeBsdfTransparent")
+            lw_c = c_nt.nodes.new("ShaderNodeLayerWeight")
+            lw_c.inputs["Blend"].default_value = 0.45
+            ramp_c = c_nt.nodes.new("ShaderNodeValToRGB")
+            ramp_c.color_ramp.elements[0].position = 0.05
+            ramp_c.color_ramp.elements[0].color = (0.95, 0.95, 0.95, 1.0)
+            ramp_c.color_ramp.elements[1].position = 0.88
+            ramp_c.color_ramp.elements[1].color = (0.12, 0.12, 0.12, 1.0)
+            mix_c = c_nt.nodes.new("ShaderNodeMixShader")
+            c_nt.links.new(lw_c.outputs["Facing"], ramp_c.inputs["Fac"])
+            c_nt.links.new(ramp_c.outputs["Color"], mix_c.inputs["Fac"])
+            c_nt.links.new(transp_c.outputs["BSDF"], mix_c.inputs[1])
+            c_nt.links.new(bsdf.outputs["BSDF"], mix_c.inputs[2])
+            c_nt.links.new(mix_c.outputs["Shader"], out_c.inputs["Surface"])
+
+    # 3. Irregular wavy shockwave plasma ring with softer cyan-white glow
+    shock = vfx_rig.get("shock")
+    if shock is not None:
+        for v in shock.data.vertices:
+            a = math.atan2(v.co.y, v.co.x)
+            wave = 1.0 + 0.075 * math.sin(a * 7.0) + 0.045 * math.cos(a * 13.0)
+            v.co.x *= wave
+            v.co.y *= wave
+            v.co.z *= 0.85 + 0.35 * math.sin(a * 5.0)
+        shock.data.update()
+        smix = vfx_rig.get("shock_mix")
+        smat = vfx_rig.get("shock_mat")
+        if smat and smat.use_nodes:
+            for n in smat.node_tree.nodes:
+                if n.type == "EMISSION":
+                    n.inputs["Color"].default_value = (0.34, 0.82, 1.0, 1.0)
+                    n.inputs["Strength"].default_value = 3.2
+
+
+def _upgrade_railway_buildings_v29_3():
+    """Add architectural detail (rooftop parapets, structural pilasters, glowing windows) to IndBld_* silhouettes."""
+    m_trim = v28._mat_pbr("V29_3_BldTrim", (0.20, 0.17, 0.18), roughness=0.88, bump_strength=0.0)
+    m_win_warm = v28._mat_pbr("V29_3_WinWarm", (1.0, 0.72, 0.36), roughness=0.25, emission=2.2, bump_strength=0.0)
+    m_win_cool = v28._mat_pbr("V29_3_WinCool", (0.44, 0.64, 0.86), roughness=0.25, emission=1.1, bump_strength=0.0)
+    blds = [o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith("IndBld_")]
+    for bi, b in enumerate(blds):
+        loc = b.location
+        dims = b.dimensions
+        bw, bd, bh = float(dims.x), float(dims.y), float(dims.z)
+        if bw < 0.4 or bh < 0.8:
+            continue
+        # Rooftop parapet cornice
+        v25._add_box(f"{b.name}_Parapet", (bw + 0.18, bd + 0.18, 0.18), m_trim, (loc.x, loc.y, loc.z + bh * 0.5 + 0.06))
+        # Vertical structural pilasters on front (-Y) facade
+        front_y = loc.y - bd * 0.5 - 0.03
+        for px in (-bw * 0.42, bw * 0.42):
+            v25._add_box(f"{b.name}_Pil_{px:.1f}", (0.14, 0.10, bh), m_trim, (loc.x + px, front_y, loc.z))
+        # Warm/cool lit window grid on front facade
+        rows = max(2, min(4, int(bh / 1.15)))
+        cols = 3
+        for r in range(rows):
+            wz = (loc.z - bh * 0.30) + r * (bh * 0.62 / max(1, rows - 1))
+            for c in range(cols):
+                if (bi * 7 + r * 3 + c) % 4 == 0:
+                    continue  # dark unlit window variation
+                wx = loc.x + (c - 1) * (bw * 0.25)
+                wm = m_win_warm if (bi + r + c) % 3 != 0 else m_win_cool
+                v25._add_box(f"{b.name}_Win_{r}_{c}", (bw * 0.14, 0.04, 0.32), wm, (wx, front_y - 0.01, wz))
 
 
 def _pose_world_bbox_points(actor_pose: dict, scale: float) -> list:
@@ -382,6 +530,7 @@ def main():
     if env_name == "railway_yard":
         debris_objs = v29._build_railway_yard_v29(job.get("grade", "sunset"))
         v292._reposition_railway_gantries()
+        _upgrade_railway_buildings_v29_3()
     else:
         v28._build_environment_v28(env_name, job.get("grade", "sunset"))
 
@@ -402,6 +551,7 @@ def main():
             vfx_rig["shock"].data.materials.append(sw_mat)
             vfx_rig["shock_mat"] = sw_mat
             vfx_rig["shock_mix"] = sw_mix
+        _upgrade_vfx_organic_v29_3(vfx_rig)
         if vfx_data.get("debris"):
             debris_objs.update(_spawn_exact_debris(vfx_data["debris"][0]))
 

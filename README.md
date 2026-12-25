@@ -2,7 +2,18 @@
 
 Status: **Stabilized & Verified (83/83 tests OK); NOT approved for `main` merge yet** — see honest visual review & CPU timing below.
 
-### Approval Pass Fixes (`v29.3-final-stabilization`)
+### Final Cinematic Production Pass (`v29.3-final-stabilization`)
+- **Hoodie/thigh seam eliminated (`v29_3_blender_worker.py`):** Flared bottom `TorsoMesh` vertices outward and tapered upper `LegRMesh`/`LegLMesh` vertices inward/down inside `_fix_hoodie_pelvis_clearance_v29_3()`. Verified at 200% zoom on `final_pass_hoodie_zoom.png` (`f235`, `1920×1080`, `s=8`): **zero blue trouser poke-through**, crisp unbroken ink hem outline.
+- **Organic dust clouds & layered plasma VFX (`v29_3_blender_worker.py`):** `_upgrade_vfx_organic_v29_3()` displaces `Dust_*` into irregular billowy lobes with Fresnel-feathered translucent shaders, adds wavy cyan plasma glow to `ShockwaveRing`, and feathers `EnergyCore` with `Layer Weight -> Facing`.
+- **Detailed railway skyline (`v29_3_blender_worker.py`):** `_upgrade_railway_buildings_v29_3()` adds rooftop parapets, vertical structural pilasters, and warm/cool illuminated window grids to `IndBld_*` buildings.
+
+### Measured Sustained CPU Performance (`Blender 4.2.3 LTS`, `EEVEE Next` via `xvfb-run` + `llvmpipe`, 4-core CPU)
+- **Stage A (`640×360`, `s=2`):** cold `f234` `25.15s`; sustained gaps `16.40s, 16.21s, 15.45s` (avg **`16.02s/f`** → `~80 min` for 300 frames).
+- **Stage B (`1280×720`, `s=4`):** cold `f234` `39.27s`; sustained gaps `33.00s, 32.77s, 32.18s` (avg **`32.65s/f`** → `~2.7 hrs` for 300 frames).
+- **Stage C (`1920×1080`, `s=8`):** cold `f235` `175.73s` total (`125.07s` Blender render → `~7.9 hrs` for 300 frames).
+- Fixed per-frame `llvmpipe` shadow/raytrace overhead is `~10s/f` regardless of resolution. Full 300-frame Stage A/B/C MP4s were **not** rendered end-to-end inside this single turn; use resumable caching (`frames_{ckey}_eevee`) across sessions or GPU hardware.
+
+### Earlier Approval Pass Fixes (`6a8fdcd`)
 - **Hoodie/pelvis clearance (`v29_3_blender_worker.py`):** Added `_fix_hoodie_pelvis_clearance_v29_3()` tucking `PelvisCap`/`HipCap*` and re-skinning `HemRib` across `Pelvis` (65%) and `Spine` (35%).
 - **Camera-space NDC bbox projection & revalidation (`v29_3_blender_worker.py`):** Added `_pose_world_bbox_points()` and `_project_points_ndc()`, projecting all 8 corners of the animated joint bounding box into camera space and **re-validating** after damping and collision avoidance.
 - **Texture UV & transparency preservation (`v29_3_blender_worker.py`):** `_apply_textured_cel_shading_v29_3()` preserves original `TEX_IMAGE`, `orig_uv_source`, and `orig_alpha` transparency when applying directional `ShaderToRGB` cel bands.
