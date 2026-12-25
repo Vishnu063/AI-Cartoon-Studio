@@ -1,0 +1,30 @@
+{
+  "id": "v29_2_bench_a_movement_10s",
+  "environment": "street",
+  "grade": "daylight",
+  "mood": "epic",
+  "duration": 10.0,
+  "cast": [
+    {
+      "name": "max",
+      "x": -3.2,
+      "y": 0.0,
+      "yaw": 0.0,
+      "expression": "determination",
+      "timeline": [
+        {"action": "idle", "start": 0.0, "end": 0.8},
+        {"action": "walk", "start": 0.8, "end": 2.8},
+        {"action": "turn_around", "start": 2.8, "end": 3.5, "angle": 3.14159},
+        {"action": "run", "start": 3.5, "end": 6.4},
+        {"action": "turn_around", "start": 6.4, "end": 7.1, "angle": 3.14159},
+        {"action": "walk", "start": 7.1, "end": 8.8},
+        {"action": "idle", "start": 8.8, "end": 10.0}
+      ]
+    }
+  ],
+  "shots": [
+    {"start": 0.0, "end": 3.4, "type": "wide_est", "speaker": "max"},
+    {"start": 3.4, "end": 7.0, "type": "low_angle_track", "speaker": "max"},
+    {"start": 7.0, "end": 10.0, "type": "medium_3q", "speaker": "max"}
+  ]
+}
