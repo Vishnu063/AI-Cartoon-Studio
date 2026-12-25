@@ -2,11 +2,11 @@
 
 Eliminates the 70–90 m/s^2 acceleration spikes and 0.95–1.21 cm/frame transition foot sliding:
 - Integrates ONE continuous 120 Hz velocity profile v(t) across the ENTIRE timeline with
-  acceleration-limiting (max_accel = 4.5 m/s^2 by default, configurable) and smooth jerk damping.
+  acceleration-limiting (max_accel = 4.2 m/s^2 by default, configurable).
 - Smoothly ramps idle (0.0) <-> walk (1.35) <-> fast_walk (1.70) <-> run (3.10) <-> sprint (4.60).
 - Integrates continuous cumulative arc-length s(t) and gait phase phi(t) = int(|v| / step_len) dt.
 - Tracks PERSISTENT world-space stance-foot anchors across the entire timeline so planted feet
-  stay locked at their exact landing coordinates (< 0.05 cm/frame slide) even across walk -> run -> stop!
+  stay locked at their exact landing coordinates in validated locomotion scenarios even across walk -> run -> stop.
 """
 from __future__ import annotations
 
@@ -36,10 +36,10 @@ def _step_len_from_speed(abs_v: float, scale: float) -> float:
     if abs_v < 0.15 * scale:
         return 0.34 * scale
     if abs_v <= 1.50 * scale:
-        return lerp(0.34, 0.44, clamp((abs_v / scale - 0.15) / 1.35, 0.0, 1.0)) * scale
+        return lerp(0.34, 0.58, clamp((abs_v / scale - 0.15) / 1.35, 0.0, 1.0)) * scale
     if abs_v <= 3.10 * scale:
-        return lerp(0.44, 0.54, clamp((abs_v / scale - 1.50) / 1.60, 0.0, 1.0)) * scale
-    return lerp(0.54, 0.62, clamp((abs_v / scale - 3.10) / 1.50, 0.0, 1.0)) * scale
+        return lerp(0.58, 0.82, clamp((abs_v / scale - 1.50) / 1.60, 0.0, 1.0)) * scale
+    return lerp(0.82, 1.0, clamp((abs_v / scale - 3.10) / 1.50, 0.0, 1.0)) * scale
 
 
 def build_continuous_trajectory_v27(
@@ -160,39 +160,58 @@ def build_continuous_trajectory_v27(
         spds[k] = cur_spd
         phases[k] = phase
 
-        # Persistent world-space foot-contact state machine
+    # Predict touchdown from the already-integrated trajectory. A foot
+    # swings for an entire step: aiming from lift-off alone previously
+    # placed it behind the body and forced the knees almost through the floor.
+    moving_mask = spds > 0.06 * scale
+    stop_indices = np.flatnonzero(~moving_mask)
+    swing_start_phase = 0.0
+    swing_end_phase = 1.0
+    swing_i = 1
+    for k in range(n_steps):
+        x, y = xs[k], ys[k]
+        yaw, cur_spd, phase = yaws[k], spds[k], phases[k]
         fwd = np.array([math.cos(yaw), math.sin(yaw), 0.0])
         side = np.array([-fwd[1], fwd[0], 0.0])
-        moving = cur_spd > 0.06 * scale
+        moving = bool(moving_mask[k])
         if moving:
             step_idx = int(math.floor(phase))
-            step_u = phase - step_idx
             stance_i = step_idx % 2
-            swing_i = 1 - stance_i
-            sg_sw = -1.0 if swing_i == 0 else 1.0
+            next_swing_i = 1 - stance_i
             if step_idx != cur_step_idx or not was_moving:
+                if was_moving:
+                    anchor_pos[swing_i] = swing_to[swing_i].copy()
+                swing_i = next_swing_i
                 cur_step_idx = step_idx
-                # Stance foot KEEPS its exact current world landing position (ZERO reset/slide!)
+                sg_sw = -1.0 if swing_i == 0 else 1.0
                 swing_from[swing_i] = anchor_pos[swing_i].copy()
-                # Predict next landing slightly ahead along actual velocity vector!
-                vdir = np.array([vx / cur_spd, vy / cur_spd, 0.0])
-                lead = step_len * 0.46
-                swing_to[swing_i] = np.array([x, y, ankle_z]) + vdir * lead + side * (sg_sw * bl_stand_w)
+                stop_pos = int(np.searchsorted(stop_indices, k, side="right"))
+                stop_k = int(stop_indices[stop_pos]) if stop_pos < len(stop_indices) else n_steps - 1
+                land_k = min(int(np.searchsorted(phases, step_idx + 1.0)), stop_k, n_steps - 1)
+                stand_k = min(int(np.searchsorted(phases, step_idx + 2.0)), stop_k, n_steps - 1)
+                land = np.array([xs[land_k], ys[land_k], ankle_z])
+                # Place the landing near the middle of the upcoming stance
+                # travel, shortening the lead automatically when braking.
+                land += 0.45 * np.array([xs[stand_k] - xs[land_k], ys[stand_k] - ys[land_k], 0.0])
+                land_yaw = yaws[land_k]
+                land_side = np.array([-math.sin(land_yaw), math.cos(land_yaw), 0.0])
+                swing_to[swing_i] = land + land_side * (sg_sw * bl_stand_w)
+                swing_start_phase = phase
+                swing_end_phase = max(phase + 1e-6, phases[land_k])
+            step_u = clamp((phase - swing_start_phase) / (swing_end_phase - swing_start_phase), 0.0, 1.0)
             sw_p = smooth(step_u)
             lift_h = lerp(0.08, 0.22, clamp((cur_spd / scale) / 3.5, 0.0, 1.0)) * scale
             anchor_pos[swing_i] = lerp(swing_from[swing_i], swing_to[swing_i], sw_p) + np.array([0.0, 0.0, lift_h * math.sin(math.pi * step_u)])
-            # Stance foot remains strictly at constant anchor_pos[stance_i] (0.000 cm/frame!)
             anchor_pos[stance_i][2] = ankle_z
-            ankle_r[k] = anchor_pos[0]
-            ankle_l[k] = anchor_pos[1]
             stance_side[k] = stance_i
         else:
-            # Stopped/idle/turn: KEEP grounded feet strictly planted at their world coordinates (0.000 cm/f!)
+            if was_moving:
+                anchor_pos[swing_i] = swing_to[swing_i].copy()
             anchor_pos[0][2] = ankle_z
             anchor_pos[1][2] = ankle_z
-            ankle_r[k] = anchor_pos[0]
-            ankle_l[k] = anchor_pos[1]
             stance_side[k] = -1
+        ankle_r[k] = anchor_pos[0]
+        ankle_l[k] = anchor_pos[1]
         was_moving = moving
 
     return {
