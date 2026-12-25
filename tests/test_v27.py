@@ -206,6 +206,40 @@ print('V27_BVH_OK', round(safe_pos.y, 3), round(lens_scale, 3))
         self.assertLess(m["max_stance_slide_cm"], 0.05, f"Production engine slide: {m['max_stance_slide_cm']}")
         self.assertLess(m["max_bone_err_mm"], 0.5)
 
+    def test_production_mixed_actions_keep_continuous_root(self):
+        """Specialized action transitions cannot reset the integrated root."""
+        from v27_engine import _solve_scene_motion_v27
+        for actions in (
+            ("walk", "run", "talk", "walk", "idle"),
+            ("walk", "turn_around", "walk", "idle"),
+            ("walk", "punch", "idle"),
+            ("walk", "kick", "idle"),
+            ("walk", "jump", "idle"),
+        ):
+            with self.subTest(actions=actions):
+                tl = [{"action": a, "start": i * 1.4, "end": (i + 1) * 1.4}
+                      for i, a in enumerate(actions)]
+                scene = {"cast": [{"name": "max", "timeline": tl}]}
+                profiles, poses, _, _ = _solve_scene_motion_v27(scene, 42 * len(actions), 30, [], {})
+                m = measure_temporal_smoothness([p[0] for p in poses], 30, profiles[0])
+                self.assertLessEqual(m["max_speed_mps"], 3.2)
+                self.assertLessEqual(m["max_accel_mps2"], 4.5)
+                self.assertLess(m["max_bone_err_mm"], 0.5)
+                if "talk" in actions or "punch" in actions:
+                    self.assertLess(m["max_stance_slide_cm"], 0.05)
+
+    def test_recovery_rejects_wrong_dimensions_and_format(self):
+        import tempfile
+        from pathlib import Path
+        from PIL import Image
+        from v27_engine import detect_frame_recovery_status
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            Image.new("RGB", (64, 36)).save(d / "frame_0001.png")
+            Image.new("RGB", (32, 18)).save(d / "frame_0002.png")
+            Image.new("RGB", (64, 36)).save(d / "frame_0003.png", format="JPEG")
+            self.assertEqual(detect_frame_recovery_status(d, 3, (64, 36)), ([1], [2, 3]))
+
     def test_quality_defaults_consistent(self):
         from v27_engine import QUALITY_DEFAULTS_V27
 
