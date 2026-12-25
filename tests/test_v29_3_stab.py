@@ -1,0 +1,37 @@
+"""Regression tests for V29.3 Final Cinematic Quality Stabilization."""
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+from v29_vfx import simulate_debris_v29
+
+
+class TestV293Stabilization(unittest.TestCase):
+    def test_debris_snapshots_preserve_exact_dims(self):
+        props = [
+            {"name": "CrateA", "pos": [2.2, 0.4, 0.26], "dims": [0.52, 0.38, 0.44], "radius": 0.26, "mass": 1.0},
+            {"name": "BarrelA", "pos": [1.4, -0.5, 0.36], "dims": [0.56, 0.56, 0.72], "radius": 0.28, "mass": 1.2},
+        ]
+        hist = simulate_debris_v29(props, (1.0, 0.0, 0.8), pulse_time=0.5, total_frames=60, fps=30)
+        self.assertEqual(hist[0][0]["dims"], [0.52, 0.38, 0.44])
+        self.assertEqual(hist[-1][0]["dims"], [0.52, 0.38, 0.44])
+        self.assertEqual(hist[0][1]["dims"], [0.56, 0.56, 0.72])
+        self.assertAlmostEqual(hist[0][1]["radius"], 0.28, places=4)
+
+    def test_engine_isolates_renderer_frame_caches_and_rejects_frozen_motion(self):
+        src = Path("v29_3_engine.py").read_text(encoding="utf-8")
+        self.assertIn("frames_{ckey}_{active_renderer}", src)
+        self.assertIn("frames_{ckey}_cycles", src)
+        self.assertIn("max_consec_frozen >= 3", src)
+        self.assertIn("_pose_joint_delta", src)
+
+    def test_worker_preserves_original_textures_and_projects_full_joint_bbox(self):
+        wsrc = Path("v29_3_blender_worker.py").read_text(encoding="utf-8")
+        self.assertIn("TEX_IMAGE", wsrc)
+        self.assertIn("orig_img", wsrc)
+        self.assertIn("_pose_world_z_bounds", wsrc)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -101,6 +101,12 @@ def _apply_textured_cel_shading_v29_3(char_info: dict, fabric_tex_path: str = ""
             if bsdf is None:
                 continue
             base_c = tuple(bsdf.inputs["Base Color"].default_value)
+            # Preserve any existing original character texture image (e.g. GLB/glTF UV map!)
+            orig_img = None
+            for n in nt.nodes:
+                if n.type == "TEX_IMAGE" and n.image is not None:
+                    orig_img = n.image
+                    break
             for n in list(nt.nodes):
                 nt.nodes.remove(n)
             out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -119,7 +125,18 @@ def _apply_textured_cel_shading_v29_3(char_info: dict, fabric_tex_path: str = ""
             nt.links.new(diff.outputs["BSDF"], s2r.inputs["Shader"])
             nt.links.new(s2r.outputs["Color"], ramp.inputs["Fac"])
 
-            if fabric_tex_path and Path(fabric_tex_path).is_file():
+            if orig_img is not None:
+                # Multiply original UV-mapped texture with directional cel lighting band
+                tex = nt.nodes.new("ShaderNodeTexImage")
+                tex.image = orig_img
+                mul = nt.nodes.new("ShaderNodeMix")
+                mul.data_type = "RGBA"
+                mul.blend_type = "MULTIPLY"
+                mul.inputs["Factor"].default_value = 0.85
+                nt.links.new(ramp.outputs["Color"], mul.inputs["A"])
+                nt.links.new(tex.outputs["Color"], mul.inputs["B"])
+                nt.links.new(mul.outputs["Result"], out.inputs["Surface"])
+            elif fabric_tex_path and Path(fabric_tex_path).is_file():
                 tc = nt.nodes.new("ShaderNodeTexCoord")
                 tex = nt.nodes.new("ShaderNodeTexImage")
                 tex.image = _load_image_cached(fabric_tex_path)
@@ -127,7 +144,7 @@ def _apply_textured_cel_shading_v29_3(char_info: dict, fabric_tex_path: str = ""
                 mul = nt.nodes.new("ShaderNodeMix")
                 mul.data_type = "RGBA"
                 mul.blend_type = "MULTIPLY"
-                mul.inputs["Factor"].default_value = 0.45
+                mul.inputs["Factor"].default_value = 0.42
                 nt.links.new(tc.outputs["Object"], tex.inputs["Vector"])
                 nt.links.new(ramp.outputs["Color"], mul.inputs["A"])
                 nt.links.new(tex.outputs["Color"], mul.inputs["B"])
@@ -140,23 +157,37 @@ def _apply_textured_cel_shading_v29_3(char_info: dict, fabric_tex_path: str = ""
             v29._apply_ink_outline(obj, thickness=th, ink_mat=ink_mat)
 
 
+def _pose_world_z_bounds(actor_pose: dict, scale: float) -> tuple:
+    """Actual animated vertical bounding box (z_min, z_max) across all skeleton joints."""
+    zs = []
+    for k in ("root", "hip", "spine", "chest", "neck", "head"):
+        if k in actor_pose:
+            zs.append(float(actor_pose[k][2]))
+    for limb_k in ("arms", "legs"):
+        for limb in actor_pose.get(limb_k, ()):
+            for joint in limb:
+                zs.append(float(joint[2]))
+    if not zs:
+        return 0.0, 1.8 * scale
+    z_min = max(0.0, min(zs) - 0.12 * scale)
+    z_max = max(zs) + 0.42 * scale
+    return z_min, max(z_min + 0.8 * scale, z_max)
+
+
 def _frame_camera_bbox_safe(pos: Vector, tgt: Vector, actor_pose: dict, scale: float, stype: str, base_lens: float = 36.0) -> tuple:
-    """Pull camera back / widen lens so head & feet never clip on running or tracking shots."""
+    """Pull camera back / widen lens using the ACTUAL animated skeleton bounding box."""
     if stype in ("extreme_closeup", "reaction_closeup"):
         return pos, tgt, base_lens
-    hd_top = float(actor_pose["head"][2]) + 0.44 * scale
-    ft_bot = 0.0
-    char_h = max(1.0, hd_top - ft_bot)
-    # Center target vertically around torso/chest for balanced headroom
-    mid_z = ft_bot + char_h * 0.56
-    new_tgt = Vector((tgt.x, tgt.y, max(tgt.z, mid_z) if stype in ("low_angle_track", "wide_est", "escape_wide") else tgt.z))
+    ft_bot, hd_top = _pose_world_z_bounds(actor_pose, scale)
+    char_h = max(0.8, hd_top - ft_bot)
+    mid_z = 0.5 * (ft_bot + hd_top)
+    new_tgt = Vector((tgt.x, tgt.y, mid_z if stype in ("low_angle_track", "wide_est", "escape_wide") else tgt.z))
     vec = pos - new_tgt
-    dist = vec.length
-    # Vertical FOV at sensor_height=20.25mm (36mm wide 16:9): need half_h / dist <= 0.72 * tan(vfov/2)
-    req_dist = (char_h * 0.58) / (0.68 * (10.125 / max(18.0, base_lens)))
+    dist = max(0.5, vec.length)
+    # 16:9 sensor height 20.25mm / width 36mm: keep full bbox inside ~72% vertical safe frame
+    req_dist = (char_h * 0.56) / (0.68 * (10.125 / max(18.0, base_lens)))
     if stype in ("low_angle_track", "wide_est", "escape_wide") and dist < req_dist:
-        dir_u = vec.normalized()
-        pos = new_tgt + dir_u * req_dist
+        pos = new_tgt + vec.normalized() * req_dist
         pos.z = max(0.75, pos.z)
     lens = min(base_lens, 32.0) if stype == "low_angle_track" else base_lens
     return pos, new_tgt, lens

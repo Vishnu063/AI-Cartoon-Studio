@@ -194,6 +194,8 @@ def simulate_debris_v29(
                 "name": s["name"],
                 "pos": [round(v, 4) for v in s["pos"]],
                 "rot": [round(v, 4) for v in s["rot"]],
+                "dims": [round(v, 4) for v in s["dims"]],
+                "radius": round(float(s["radius"]), 4),
             })
         history.append(snap)
     return history

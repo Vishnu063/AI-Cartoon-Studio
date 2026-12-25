@@ -41,8 +41,8 @@ _REPO_ROOT = Path(__file__).resolve().parent
 
 QUALITY_DEFAULTS_V29_3: Dict[str, dict] = {
     "draft":      {"width": 640,  "height": 360,  "fps": 24, "samples": 2, "adaptive_threshold": 0.06},
-    "preview":    {"width": 1280, "height": 720,  "fps": 30, "samples": 2, "adaptive_threshold": 0.04},
-    "production": {"width": 1920, "height": 1080, "fps": 30, "samples": 2, "adaptive_threshold": 0.03},
+    "preview":    {"width": 1280, "height": 720,  "fps": 30, "samples": 4, "adaptive_threshold": 0.04},
+    "production": {"width": 1920, "height": 1080, "fps": 30, "samples": 8, "adaptive_threshold": 0.03},
 }
 
 
@@ -117,7 +117,8 @@ def render_scene_v29_3(
     tex_cache_dir = (cache_dir / "textures") if cache_dir else (_REPO_ROOT / ".v29_3_textures")
     textures = ensure_texture_cache_v29_3(tex_cache_dir)
 
-    persistent_frames = (cache_dir / f"frames_{ckey}") if (cache_dir and resume_frames) else None
+    active_renderer = renderer
+    persistent_frames = (cache_dir / f"frames_{ckey}_{active_renderer}") if (cache_dir and resume_frames) else None
     if persistent_frames:
         persistent_frames.mkdir(parents=True, exist_ok=True)
 
@@ -134,7 +135,7 @@ def render_scene_v29_3(
         shots = scene.get("shots") or compile_narration_shots_v27(duration, dialogue, [p.id for p in profiles], collisions)
         audio_out = mix_scene_audio_from_bundle(bundle, scene, td, collisions=collisions, footsteps=footsteps, mood=mood)
 
-        frames_dir = persistent_frames if persistent_frames else (td / "bframes")
+        frames_dir = persistent_frames if persistent_frames else (td / f"bframes_{active_renderer}")
         frames_dir.mkdir(parents=True, exist_ok=True)
         if force_rebuild and persistent_frames:
             for old_f in frames_dir.glob("frame_*.png"):
@@ -143,7 +144,7 @@ def render_scene_v29_3(
         valid_before, missing_before = detect_frame_recovery_status(frames_dir, total_frames, (width, height))
         if missing_before:
             job = {
-                "renderer": renderer, "width": width, "height": height, "fps": fps,
+                "renderer": active_renderer, "width": width, "height": height, "fps": fps,
                 "samples": eff_samples, "adaptive_threshold": qd["adaptive_threshold"],
                 "cel_outlines": cel_outlines, "environment": env_name, "grade": grade,
                 "textures": textures, "frames_prefix": str(frames_dir / "frame_"),
@@ -154,14 +155,21 @@ def render_scene_v29_3(
             }
             job_json = td / "blender_job.json"
             job_json.write_text(json.dumps(job), encoding="utf-8")
-            cmd = build_blender_cmd_v29_2(_REPO_ROOT / "v29_3_blender_worker.py", job_json, renderer=renderer, width=width, height=height)
+            cmd = build_blender_cmd_v29_2(_REPO_ROOT / "v29_3_blender_worker.py", job_json, renderer=active_renderer, width=width, height=height)
             try:
                 subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
             except (subprocess.CalledProcessError, FileNotFoundError):
-                if renderer == "eevee":
+                if active_renderer == "eevee":
+                    # Never mix EEVEE & Cycles frames: switch to isolated Cycles-only directory & render ALL frames!
                     fallback_used = True
+                    active_renderer = "cycles"
+                    frames_dir = (cache_dir / f"frames_{ckey}_cycles") if (cache_dir and resume_frames) else (td / "bframes_cycles")
+                    frames_dir.mkdir(parents=True, exist_ok=True)
+                    valid_before, missing_before = detect_frame_recovery_status(frames_dir, total_frames, (width, height))
                     job["renderer"] = "cycles"
                     job["samples"] = max(4, eff_samples)
+                    job["frames_prefix"] = str(frames_dir / "frame_")
+                    job["render_frames"] = missing_before
                     job_json.write_text(json.dumps(job), encoding="utf-8")
                     fb_cmd = build_blender_cmd_v29_2(_REPO_ROOT / "v29_3_blender_worker.py", job_json, renderer="cycles", width=width, height=height)
                     subprocess.run(fb_cmd, check=True, stdout=subprocess.DEVNULL)
@@ -178,9 +186,22 @@ def render_scene_v29_3(
         pulse_time = float(vfx_data["pulse_time"]) if vfx_data else 9999.0
         black_frames = 0
         moving_duplicate_frames = 0
+        consec_frozen = 0
+        max_consec_frozen = 0
         luma_diffs = []
         prev_mean = None
         prev_thumb = None
+
+        def _pose_joint_delta(p_prev: dict, p_cur: dict) -> float:
+            d = 0.0
+            for k in ("root", "head"):
+                if k in p_prev and k in p_cur:
+                    d = max(d, float(np.linalg.norm(p_cur[k] - p_prev[k])))
+            for lk in ("arms", "legs"):
+                for l0, l1 in zip(p_prev.get(lk, ()), p_cur.get(lk, ())):
+                    for j0, j1 in zip(l0, l1):
+                        d = max(d, float(np.linalg.norm(j1 - j0)))
+            return d
 
         ff_cmd = [
             "ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
@@ -195,6 +216,9 @@ def render_scene_v29_3(
                 t = fi / float(fps)
                 rgb = np.asarray(Image.open(fp).convert("RGB"), dtype=np.uint8)
                 sp = float(np.hypot(poses_all[fi][0].get("vx", 0.0), poses_all[fi][0].get("vy", 0.0)))
+                j_delta = max(_pose_joint_delta(poses_all[fi - 1][ci], poses_all[fi][ci]) for ci in range(len(poses_all[fi]))) if fi > 0 else 0.0
+                vfx_active = bool(vfx_data and pulse_time <= t <= pulse_time + 2.4)
+                is_active = (sp > 0.25) or (j_delta > 0.015) or vfx_active
                 if vfx_data:
                     sl = max(0.0, min(0.30, (sp - 2.3) / 3.2)) if t > pulse_time + 1.5 else 0.0
                     rgb = composite_hybrid_vfx_v29(rgb, t, pulse_time=pulse_time, speed_lines_strength=sl)
@@ -202,8 +226,12 @@ def render_scene_v29_3(
                 if cur_mean < 4.0:
                     black_frames += 1
                 thumb = rgb[::16, ::16, :].astype(np.float32)
-                if prev_thumb is not None and sp > 0.25 and float(np.mean(np.abs(thumb - prev_thumb))) < 0.02:
+                if prev_thumb is not None and is_active and float(np.mean(np.abs(thumb - prev_thumb))) < 0.02:
                     moving_duplicate_frames += 1
+                    consec_frozen += 1
+                    max_consec_frozen = max(max_consec_frozen, consec_frozen)
+                else:
+                    consec_frozen = 0
                 prev_thumb = thumb
                 if prev_mean is not None:
                     luma_diffs.append(abs(cur_mean - prev_mean))
@@ -219,6 +247,8 @@ def render_scene_v29_3(
             raise subprocess.CalledProcessError(rc, ff_cmd)
         if black_frames > 0:
             raise RuntimeError(f"Export rejected: detected {black_frames} unexpected black frame(s)")
+        if max_consec_frozen >= 3:
+            raise RuntimeError(f"Export rejected: detected {max_consec_frozen} consecutive frozen frames during active motion")
 
         validate_exported_mp4_v29(out_mp4, width, height, fps, total_frames, require_audio=True)
         smooth_metrics = measure_temporal_smoothness([cp[0] for cp in poses_all], fps, profiles[0])

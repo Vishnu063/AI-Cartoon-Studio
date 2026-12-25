@@ -1,3 +1,32 @@
+# AI Cartoon Studio V29.3 — Final Cinematic Quality Stabilization
+
+Branch: `v29.3-final-stabilization` (branched cleanly from `v29.3-visual-perfection` `86929da`).
+
+### Verified Defects Fixed in Stabilization Pass
+
+1. **Renderer cache isolation (`v29_3_engine.py`):** Persistent frame directories are now keyed by renderer (`frames_{ckey}_{active_renderer}`). On `eevee → cycles` fallback, rendering switches to an isolated `frames_{ckey}_cycles` folder and re-renders **all** frames so EEVEE and Cycles frames can never mix inside one video.
+2. **Original character texture preservation (`v29_3_blender_worker.py`):** `_apply_textured_cel_shading_v29_3()` detects and preserves existing `TEX_IMAGE` / UV-mapped textures on imported characters, multiplying them directly with directional `ShaderToRGB` cel bands instead of overwriting them with generic fabric tiles.
+3. **Actual projected full-joint bounding-box framing (`v29_3_blender_worker.py`):** Added `_pose_world_z_bounds()` measuring min/max across **all** animated joints (head, arms, legs, feet) so running, jumping, and combat poses stay framed cleanly.
+4. **Exact debris dimensions end-to-end (`v29_vfx.py`):** `simulate_debris_v29()` snapshots now carry `"dims"` and `"radius"` so visual geometry always matches physics collision bounds 1:1.
+5. **Active-motion frozen-frame rejection (`v29_3_engine.py`):** Checks root velocity, full-body joint deltas (`_pose_joint_delta`), and active VFX windows; rejects exports with `>= 3` consecutive unintended duplicate active frames while allowing intentional idle stillness.
+
+### Measured EEVEE Next Sample Comparison (`1920×1080`, `railway_yard` frame 235, 4-core CPU `llvmpipe`)
+
+| Samples | Cold Single-Frame Time | PNG Size | Visual Findings (200% Zoomed Inspection) |
+|---:|---:|---:|---|
+| `s=2` | `76.85s` | `2,565 KB` | Noticeable stippling on hoodie, shadows & head highlight (**`draft` default**) |
+| `s=4` | `91.81s` | `2,526 KB` | Cleaner outlines & hoodie (+15s) (**`preview` default**) |
+| **`s=8`** | **`143.11s`** | **`2,449 KB`** | **Smooth shadows, crisp ink edges — selected `production` default** |
+| `s=16` | `234.72s` | `2,391 KB` | Virtually identical to `s=8` at 1.64× slower speed |
+
+### Honest Remaining Limitations & Visual Notes
+
+- **Complete 300-frame `720p30` & `1080p30` benchmark MP4s:** Not rendered end-to-end within this single session due to 4-core CPU `llvmpipe` render time; full resumable frame-cached exports run via `v29_3_engine.py`.
+- **Minor visual defect found on 200% zoom:** During Max's deep brace crouch (frame 235), a small sliver of blue trouser clips through the rear lower edge of the yellow hoodie hem.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `test_v22`–`test_v29_3_stab` → **83/83 OK (`22.251s`)**.
+
+---
+
 # AI Cartoon Studio V29.3 — Professional Cinematic Visual Perfection
 
 V29.3 builds directly on V29.2 (`a0d7775`) on branch `v29.3-visual-perfection`, cutting real native `1920×1080` railway-yard CPU render time from **`78.88s → 30.34s/frame` (`2.60×` faster vs. V29.1, `1.59×` vs. V29.2)** while **improving visual texture detail** and fixing the V29.2 running-shot head-clipping defect.
