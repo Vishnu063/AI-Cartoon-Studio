@@ -1,0 +1,63 @@
+{
+  "id": "v27_motion_quality_5s",
+  "duration": 5.0,
+  "environment": "school",
+  "grade": "daylight",
+  "mood": "warm",
+  "cast": [
+    {
+      "name": "max",
+      "x": -3.0,
+      "y": 0.0,
+      "yaw": 0.0,
+      "expression": "determination",
+      "timeline": [
+        {
+          "action": "idle_calm",
+          "start": 0,
+          "end": 0.4
+        },
+        {
+          "action": "walk",
+          "start": 0.4,
+          "end": 1.65
+        },
+        {
+          "action": "run",
+          "start": 1.65,
+          "end": 3.0
+        },
+        {
+          "action": "walk",
+          "start": 3.0,
+          "end": 4.0
+        },
+        {
+          "action": "idle_calm",
+          "start": 4.0,
+          "end": 5.0
+        }
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "start": 0,
+      "end": 1.5,
+      "type": "medium_3q",
+      "speaker": "max"
+    },
+    {
+      "start": 1.5,
+      "end": 3.6,
+      "type": "tracking",
+      "speaker": "max"
+    },
+    {
+      "start": 3.6,
+      "end": 5.0,
+      "type": "medium_3q",
+      "speaker": "max"
+    }
+  ]
+}
