@@ -23,16 +23,16 @@ V27 builds directly on V26 (`fe35752`) and V25 (`0b7e73c`) to fix the **4 verifi
 ### Run & Test
 
 ```bash
-# Full regression suite (V21 rig test + 58/58 unit tests across V22–V27, incl. production integration & recovery)
+# Full regression suite (V21 rig test + 60 unit tests across V22–V27; install the audio dependencies for all tests)
 python3 v21_motion.py --test
 PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 -v
 
-# Render with V27.1 engine (continuous 120 Hz trajectory + Blender 4.2.3 LTS OIDN + frame recovery)
+# Render with V27.2 engine (continuous 120 Hz trajectory + Blender 4.2.3 LTS OIDN + frame recovery)
 python3 v27_engine.py --story my_scene.json --quality draft --out-dir v27_outputs
 python3 v27_engine.py --story my_scene.json --quality preview --out-dir v27_outputs
 python3 v27_engine.py --story my_scene.json --quality production --out-dir v27_outputs
 # Optional: override samples (--samples 8 w/ OIDN gives 33.2% faster 1080p renders at near-identical clarity)
-python3 v27_engine.py --story my_scene.json --quality production --samples 8 --out-dir v27_outputs
+python3 v27_engine.py --story my_scene.json --quality production --samples 8 --adaptive-threshold 0.05 --out-dir v27_outputs
 # Disable frame-level PNG resume if desired
 python3 v27_engine.py --story my_scene.json --quality production --no-resume --out-dir v27_outputs
 ```
@@ -43,7 +43,23 @@ python3 v27_engine.py --story my_scene.json --quality production --no-resume --o
 |---|---|---:|---:|---:|---|
 | `draft` | `640×360` | `24` | `4` | `0.05` | Fast motion debugging |
 | `preview` | `1280×720` | `30` | `12` | `0.03` | Balanced CPU + Intel OIDN |
-| `production` | `1920×1080` | `30` | `16` | `0.025` | Native Full HD + Intel OIDN (override w/ `--samples 8` for 33.2% speedup) |
+| `production` | `1920×1080` | `30` | `16` | `0.025` | Native Full HD + Intel OIDN when supported (benchmark override: `--samples 8 --adaptive-threshold 0.05`) |
+
+### V27.2 Mixed-action continuity & export verification
+
+- All action poses use the integrated trajectory's world-space root. Talk, guard, punch and similar upper-body actions preserve the trajectory's planted lower body. Full-body poses are re-anchored and cross-faded at both segment boundaries.
+- Actual production solver regression: walk → run → talk → walk → idle now peaks at 3.10 m/s, 4.20 m/s² and 0.0184 cm/frame grounded-foot slide (previously 17.29 m/s, 518.74 m/s² and 24.51 cm/frame in the same mixed-action test).
+- Turning, kicking and jumping still have measurable grounded-foot displacement during full-body transitions; V27.2 fixes root discontinuities but does not claim perfect foot contact for those actions.
+- PNG recovery rejects corrupted, wrong-format and wrong-size frames. FFmpeg failure or incorrect decoded MP4 resolution, frame rate or frame count now fails export rather than reporting success.
+- OIDN is enabled by direct capability assignment. Builds without it report a warning and use a gentle FFmpeg denoise fallback; this is not equivalent to Intel OIDN. Output metadata reports the denoising path and adaptive threshold.
+- On the review environment (Blender 4.3.2 without OIDN), 58 of 60 regression tests passed; the two failures require unavailable Kokoro/Rhubarb/audio dependencies. All V27 tests passed. Native 1080p frames were rendered but a complete 5-second Cycles export was not verified there.
+- Reproducible original 5-second motion/clarity benchmark (16:9, native 1080p, 30 fps):
+
+```bash
+python3 v27_engine.py --story v27_motion_quality_5s.json --quality production --out-dir v27_outputs
+```
+
+Expect a long CPU render; frame recovery resumes completed PNGs for an unchanged cache key. Judge the rendered video, not just numerical metrics, before publishing.
 
 ### Merged `origin/main` Fixes Integrated
 
