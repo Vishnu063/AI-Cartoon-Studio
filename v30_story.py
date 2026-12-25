@@ -154,11 +154,20 @@ def compile_story_to_scene(
     sfx_cues: List[dict] = []
     pulse_time: Optional[float] = None
 
-    for idx, sent in enumerate(sentences):
-        act = _detect_action(sent)
+    # Preserve the last explicitly identified actor across unnamed beats.
+    sp_name = cast_names[0]
+    for sent in sentences:
+        action_text = re.sub(r'"[^"]*"', "", sent)
+        mentions = []
+        for name in cast_names:
+            match = re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", action_text, re.IGNORECASE)
+            if match:
+                mentions.append((match.start(), name))
+        if mentions:
+            sp_name = min(mentions)[1]
+        sp_idx = cast_names.index(sp_name)
+        act = _detect_action(action_text)
         emo = _detect_emotion(sent)
-        sp_idx = idx % len(cast_names)
-        sp_name = cast_names[sp_idx]
         # Extract quoted dialogue if present, otherwise treat as narration
         q_match = re.search(r'"([^"]+)"', sent)
         spoken = q_match.group(1) if q_match else sent
