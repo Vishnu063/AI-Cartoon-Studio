@@ -14,16 +14,55 @@ import numpy as np
 from v23_episode import lerp, smooth
 
 
+def validate_shot_timeline(raw_shots: List[dict], duration: float) -> List[dict]:
+    """Ensure camera shots are valid, strictly ordered (start < end), non-overlapping, and cover [0, duration]."""
+    dur = max(0.5, float(duration))
+    cleaned: List[dict] = []
+    for sh in raw_shots or []:
+        if not isinstance(sh, dict):
+            continue
+        s0 = max(0.0, min(dur, float(sh.get("start", 0.0))))
+        s1 = max(0.0, min(dur, float(sh.get("end", 0.0))))
+        if s1 - s0 < 0.08:
+            continue
+        ns = dict(sh)
+        ns["start"] = round(s0, 3)
+        ns["end"] = round(s1, 3)
+        ns["type"] = str(ns.get("type", "wide_est"))
+        cleaned.append(ns)
+    if not cleaned:
+        return [{"start": 0.0, "end": round(dur, 3), "type": "wide_est"}]
+    cleaned.sort(key=lambda s: (s["start"], s["end"]))
+    out: List[dict] = []
+    cursor = 0.0
+    for sh in cleaned:
+        s0 = max(cursor, sh["start"])
+        s1 = sh["end"]
+        if s1 - s0 < 0.08:
+            continue
+        if s0 > cursor + 0.05:
+            out.append({"start": round(cursor, 3), "end": round(s0, 3), "type": "medium_3q"})
+        ns = dict(sh)
+        ns["start"] = round(s0, 3)
+        ns["end"] = round(s1, 3)
+        out.append(ns)
+        cursor = s1
+    if not out:
+        return [{"start": 0.0, "end": round(dur, 3), "type": "wide_est"}]
+    out[0]["start"] = 0.0
+    out[-1]["end"] = round(dur, 3)
+    return out
+
+
 def build_shot_timeline(scene: dict, duration: float, dialogue: List[dict], collisions: List[dict]) -> List[dict]:
-    """Generate a story-driven sequence of variable-length shots (2-5s) for one scene."""
+    """Generate a validated story-driven sequence of variable-length shots (2-5s) for one scene."""
     if scene.get("shots"):
-        return list(scene["shots"])
+        return validate_shot_timeline(list(scene["shots"]), duration)
 
     mode = str(scene.get("camera_style", scene.get("camera", "auto")))
     shots: List[dict] = []
 
     if mode == "combat" or scene.get("combo"):
-        # Fast dynamic action pacing (2-3.5s beats)
         cuts = [
             (0.0, 1.8, "wide_est"),
             (1.8, 4.4, "medium_3q"),
@@ -34,7 +73,7 @@ def build_shot_timeline(scene: dict, duration: float, dialogue: List[dict], coll
         for s0, s1, kind in cuts:
             if s0 < duration:
                 shots.append({"start": s0, "end": min(duration, s1), "type": kind})
-        return shots
+        return validate_shot_timeline(shots, duration)
 
     if dialogue and mode in ("dialogue", "auto"):
         cur = 0.0
@@ -45,23 +84,22 @@ def build_shot_timeline(scene: dict, duration: float, dialogue: List[dict], coll
             en = min(duration, float(ev["start"]) + float(ev.get("actual_duration", 2.0)) + 0.25)
             if st - cur > 0.3:
                 shots.append({"start": cur, "end": st, "type": "medium_3q"})
-            # Add a subtle listener reaction cut on longer lines (> 2.4s)
             if en - st > 2.4 and len(scene.get("cast", [])) >= 2:
                 mid = st + (en - st) * 0.68
                 shots.append({"start": st, "end": mid, "type": "closeup_speaker", "speaker": ev["speaker"]})
                 shots.append({"start": mid, "end": en, "type": "reaction_listener", "speaker": ev["speaker"]})
-            else:
+            elif en - st > 0.12:
                 shots.append({"start": st, "end": en, "type": "ots_left" if i % 2 == 0 else "closeup_speaker", "speaker": ev["speaker"]})
-            cur = en
+            cur = max(cur, en)
         if cur < duration:
             shots.append({"start": cur, "end": duration, "type": "wide_est"})
-        return shots
+        return validate_shot_timeline(shots, duration)
 
     if mode == "low_hero":
         shots.append({"start": 0.0, "end": min(duration, 4.0), "type": "low_hero"})
         if duration > 4.0:
             shots.append({"start": 4.0, "end": duration, "type": "medium_3q"})
-        return shots
+        return validate_shot_timeline(shots, duration)
 
     if mode == "dance":
         cuts = [
@@ -73,10 +111,9 @@ def build_shot_timeline(scene: dict, duration: float, dialogue: List[dict], coll
         for s0, s1, kind in cuts:
             if s0 < duration:
                 shots.append({"start": s0, "end": min(duration, s1), "type": kind})
-        return shots
+        return validate_shot_timeline(shots, duration)
 
-    shots.append({"start": 0.0, "end": duration, "type": "tracking"})
-    return shots
+    return validate_shot_timeline([{"start": 0.0, "end": duration, "type": "tracking"}], duration)
 
 
 def apply_v24_camera(cam, shots: List[dict], t: float, cp: List[dict], profiles: list, active_col: Optional[Tuple[float, dict]]):

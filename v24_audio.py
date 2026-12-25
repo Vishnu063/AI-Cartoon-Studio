@@ -146,19 +146,11 @@ def extract_mouth_cues_v24(
     return codes, "rms-fallback"
 
 
-def build_scene_sound_bundle(
-    scene: dict,
-    fps: int,
-    tmp_dir: Path,
-    collisions: Optional[List[dict]] = None,
-    footsteps: Optional[List[float]] = None,
-    mood: str = "mystery",
-) -> dict:
-    """Execute strict V24 pipeline: Kokoro -> exact duration -> Rhubarb cues -> mastered stereo WAV."""
+def synth_dialogue_once(scene: dict, fps: int, tmp_dir: Path) -> dict:
+    """Pass A: Synthesize Kokoro dialogue audio ONCE, measure exact duration, and extract Rhubarb cues ONCE."""
     dialogue = [dict(ev) for ev in scene.get("dialogue", [])]
     min_dur = float(scene.get("duration", 10.0))
 
-    # 1. Synthesize each line and compute actual non-overlapping timeline
     voice_items: List[Tuple[float, np.ndarray, str, dict]] = []
     voice_engines: List[str] = []
     cursor = 0.0
@@ -176,7 +168,6 @@ def build_scene_sound_bundle(
     duration = max(min_dur, round(cursor + 0.75, 2)) if dialogue else min_dur
     total_frames = int(round(duration * fps))
 
-    # 2. Extract exact Rhubarb mouth shapes mapped to the final scene duration
     mouth_tracks: Dict[str, List[str]] = {}
     lipsync_engines: List[str] = []
     dialogue_spans: List[Tuple[float, float]] = []
@@ -192,7 +183,32 @@ def build_scene_sound_bundle(
                     existing[fi] = line_track[fi]
             mouth_tracks[sp] = existing
 
-    # 3. Synthesize stereo scene bed + ambience + SFX + smooth dialogue ducking
+    return {
+        "duration": duration,
+        "total_frames": total_frames,
+        "dialogue": dialogue,
+        "mouth_tracks": mouth_tracks,
+        "dialogue_spans": dialogue_spans,
+        "voice_items": voice_items,
+        "voice_engines": sorted(set(voice_engines)),
+        "lipsync_engines": sorted(set(lipsync_engines)),
+        "synth_calls": len(dialogue),
+    }
+
+
+def mix_scene_audio_from_bundle(
+    bundle: dict,
+    scene: dict,
+    tmp_dir: Path,
+    collisions: Optional[List[dict]] = None,
+    footsteps: Optional[List[float]] = None,
+    mood: str = "mystery",
+) -> dict:
+    """Pass B: Mix stereo music, ambience, footsteps, and impact SFX with ALREADY synthesized dialogue (zero re-synthesis!)."""
+    duration = float(bundle["duration"])
+    voice_items = bundle["voice_items"]
+    dialogue_spans = bundle["dialogue_spans"]
+
     n = int(round(duration * SR))
     t = np.arange(n, dtype=np.float32) / float(SR)
     L = np.zeros(n, dtype=np.float32)
@@ -207,8 +223,7 @@ def build_scene_sound_bundle(
     }
     chords = chord_bank.get(mood, chord_bank["mystery"])
     bar_len = 5.0
-    n_bars = max(1, int(np.ceil(duration / bar_len)))
-    for b in range(n_bars):
+    for b in range(max(1, int(np.ceil(duration / bar_len)))):
         ch = chords[b % len(chords)]
         i0, i1 = int(b * bar_len * SR), min(n, int((b + 1) * bar_len * SR))
         if i1 <= i0:
@@ -218,7 +233,6 @@ def build_scene_sound_bundle(
         L[i0:i1] += sum(np.sin(2 * np.pi * f * bt) for f in ch) * 0.045 * env
         R[i0:i1] += sum(np.sin(2 * np.pi * f * 1.003 * bt) for f in ch) * 0.045 * env
 
-    # Subtle rhythmic pulse for action/dance
     if mood in ("action", "dance", "mystery"):
         bpm = 126.0 if mood == "dance" else 120.0 if mood == "action" else 84.0
         step = 60.0 / bpm
@@ -235,7 +249,6 @@ def build_scene_sound_bundle(
                 L[p0 : p0 + ml] += k
                 R[p0 : p0 + ml] += k
 
-    # Scene ambience (clock ticks for clocktower, gentle rain hiss for noir/train_platform)
     env_name = str(scene.get("environment", "rooftop"))
     rng = np.random.default_rng(17)
     if env_name == "clocktower":
@@ -246,12 +259,11 @@ def build_scene_sound_bundle(
                 fq = 1650.0 if int(tt) % 2 == 0 else 1260.0
                 tk = np.sin(2 * np.pi * fq * pt) * np.exp(-pt * 90.0) * 0.055
                 L[i0 : i0 + ml] += tk * 0.6; R[i0 : i0 + ml] += tk * 0.4
-    elif env_name in ("train_platform", "street"):
-        noise = rng.normal(0, 0.012, n).astype(np.float32)
-        sm = np.convolve(noise, np.ones(12, dtype=np.float32) / 12.0, mode="same")
+    elif env_name in ("train_platform", "street", "forest"):
+        noise = rng.normal(0, 0.011, n).astype(np.float32)
+        sm = np.convolve(noise, np.ones(14, dtype=np.float32) / 14.0, mode="same")
         L += sm; R += sm * 0.9
 
-    # Footstep foley ticks
     for ft in (footsteps or []):
         i0 = int(ft * SR); ml = min(int(0.06 * SR), n - i0)
         if 0 <= i0 and ml > 0:
@@ -259,7 +271,6 @@ def build_scene_sound_bundle(
             st_s = (np.sin(2 * np.pi * 110.0 * pt) * 0.09 + rng.normal(0, 0.04, ml).astype(np.float32)) * np.exp(-pt * 45.0)
             L[i0 : i0 + ml] += st_s; R[i0 : i0 + ml] += st_s
 
-    # Combat impact SFX synced to exact detected collision frames
     for col in (collisions or []):
         i0 = int(float(col["time"]) * SR); ml = min(int(0.50 * SR), n - i0)
         if 0 <= i0 and ml > 0:
@@ -271,7 +282,6 @@ def build_scene_sound_bundle(
                 sig = (np.sin(2 * np.pi * np.cumsum(fs) / SR) * 0.56 + rng.normal(0, 0.18, ml).astype(np.float32) * np.exp(-pt * 18.0)) * np.exp(-pt * 7.5)
             L[i0 : i0 + ml] += sig; R[i0 : i0 + ml] += sig
 
-    # Smooth dialogue ducking
     duck = np.ones(n, dtype=np.float32)
     for d0, d1 in dialogue_spans:
         duck[max(0, int((d0 - 0.16) * SR)) : min(n, int((d1 + 0.20) * SR))] = 0.26
@@ -279,7 +289,6 @@ def build_scene_sound_bundle(
     duck_s = np.convolve(duck, np.ones(win, dtype=np.float32) / win, mode="same")
     L *= duck_s; R *= duck_s
 
-    # Overlay final Kokoro dialogue audio
     for actual_start, arr, _, _ in voice_items:
         i0 = int(actual_start * SR)
         i1 = min(n, i0 + len(arr))
@@ -298,13 +307,19 @@ def build_scene_sound_bundle(
          "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", str(SR), "-ac", "2", str(norm_wav)],
         check=True,
     )
-    return {
-        "wav_path": norm_wav,
-        "duration": duration,
-        "total_frames": total_frames,
-        "dialogue": dialogue,
-        "mouth_tracks": mouth_tracks,
-        "dialogue_spans": dialogue_spans,
-        "voice_engines": sorted(set(voice_engines)),
-        "lipsync_engines": sorted(set(lipsync_engines)),
-    }
+    out = dict(bundle)
+    out["wav_path"] = norm_wav
+    return out
+
+
+def build_scene_sound_bundle(
+    scene: dict,
+    fps: int,
+    tmp_dir: Path,
+    collisions: Optional[List[dict]] = None,
+    footsteps: Optional[List[float]] = None,
+    mood: str = "mystery",
+) -> dict:
+    """Backward-compatible helper delegating to Pass A + Pass B."""
+    b = synth_dialogue_once(scene, fps, tmp_dir)
+    return mix_scene_audio_from_bundle(b, scene, tmp_dir, collisions=collisions, footsteps=footsteps, mood=mood)
