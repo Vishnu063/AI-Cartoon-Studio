@@ -151,7 +151,15 @@ def main():
     if job.get("save_blend"):
         bpy.ops.wm.save_as_mainfile(filepath=str(job["save_blend"]))
 
-    bpy.ops.render.render(animation=True)
+    render_frames = job.get("render_frames")
+    if render_frames and len(render_frames) < len(job["poses_per_frame"]):
+        base_prefix = str(job["frames_prefix"])
+        for bf in render_frames:
+            scene.frame_set(int(bf))
+            scene.render.filepath = f"{base_prefix}{int(bf):04d}.png"
+            bpy.ops.render.render(write_still=True)
+    else:
+        bpy.ops.render.render(animation=True)
 
 
 if __name__ == "__main__":

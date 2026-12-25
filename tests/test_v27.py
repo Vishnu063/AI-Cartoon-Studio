@@ -184,6 +184,61 @@ print('V27_BVH_OK', round(safe_pos.y, 3), round(lens_scale, 3))
         self.assertLess(m["max_stance_slide_cm"], 0.05)
         self.assertLess(m["max_bone_err_mm"], 0.5)
 
+    def test_production_engine_uses_continuous_trajectory(self):
+        """Prove v27_engine._solve_scene_motion_v27 actually uses v27_trajectory (accel <= 4.5, slide < 0.05)."""
+        from v27_engine import _solve_scene_motion_v27
+
+        scene = {
+            "cast": [{
+                "name": "max", "x": 0.0, "y": 0.0, "yaw": 0.0,
+                "timeline": [
+                    {"action": "idle_calm", "start": 0.0, "end": 0.8},
+                    {"action": "walk", "start": 0.8, "end": 2.4},
+                    {"action": "run", "start": 2.4, "end": 4.0},
+                    {"action": "walk", "start": 4.0, "end": 5.6},
+                    {"action": "idle_calm", "start": 5.6, "end": 7.0},
+                ],
+            }],
+        }
+        profiles, poses_all, _, _ = _solve_scene_motion_v27(scene, 7 * 30, 30, [], {})
+        m = measure_temporal_smoothness([cp[0] for cp in poses_all], 30.0, profiles[0])
+        self.assertLess(m["max_accel_mps2"], 4.5, f"Production engine accel spike: {m['max_accel_mps2']}")
+        self.assertLess(m["max_stance_slide_cm"], 0.05, f"Production engine slide: {m['max_stance_slide_cm']}")
+        self.assertLess(m["max_bone_err_mm"], 0.5)
+
+    def test_quality_defaults_consistent(self):
+        from v27_engine import QUALITY_DEFAULTS_V27
+
+        self.assertEqual((QUALITY_DEFAULTS_V27["draft"]["width"], QUALITY_DEFAULTS_V27["draft"]["height"], QUALITY_DEFAULTS_V27["draft"]["fps"], QUALITY_DEFAULTS_V27["draft"]["samples"]), (640, 360, 24, 4))
+        self.assertEqual((QUALITY_DEFAULTS_V27["preview"]["width"], QUALITY_DEFAULTS_V27["preview"]["height"], QUALITY_DEFAULTS_V27["preview"]["fps"], QUALITY_DEFAULTS_V27["preview"]["samples"]), (1280, 720, 30, 12))
+        self.assertEqual((QUALITY_DEFAULTS_V27["production"]["width"], QUALITY_DEFAULTS_V27["production"]["height"], QUALITY_DEFAULTS_V27["production"]["fps"], QUALITY_DEFAULTS_V27["production"]["samples"]), (1920, 1080, 30, 16))
+
+    def test_frame_level_recovery_detects_missing_and_corrupt(self):
+        import tempfile
+        from pathlib import Path
+        from PIL import Image
+        from v27_engine import detect_frame_recovery_status
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            for bf in (1, 4):
+                Image.new("RGB", (64, 36), (120, 140, 180)).save(d / f"frame_{bf:04d}.png")
+            # Frame 1 & 4 valid (force > 1KB by using noise)
+            arr = np.random.randint(0, 255, (64, 64, 3), dtype=np.uint8)
+            for bf in (1, 4):
+                Image.fromarray(arr).save(d / f"frame_{bf:04d}.png")
+            # Frame 2 corrupted, frame 3 missing
+            (d / "frame_0002.png").write_bytes(b"NOT_A_PNG_CORRUPT")
+            valid, missing = detect_frame_recovery_status(d, 4)
+            self.assertEqual(valid, [1, 4])
+            self.assertEqual(missing, [2, 3])
+
+    def test_v27_cache_invalidates_on_trajectory_source_change(self):
+        sc = {"id": "s27", "environment": "rooftop"}
+        k1 = cache_key_v27(sc, "production", {"samples": 16})
+        with mock.patch("v27_engine._source_hashes_v27", return_value={"v27_trajectory.py": "12345678"}):
+            self.assertNotEqual(k1, cache_key_v27(sc, "production", {"samples": 16}))
+
 
 if __name__ == "__main__":
     unittest.main()

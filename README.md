@@ -23,14 +23,27 @@ V27 builds directly on V26 (`fe35752`) and V25 (`0b7e73c`) to fix the **4 verifi
 ### Run & Test
 
 ```bash
-# Full regression suite (V21 rig test + 53/53 unit tests across V22–V27, incl. merged main tests)
+# Full regression suite (V21 rig test + 58/58 unit tests across V22–V27, incl. production integration & recovery)
 python3 v21_motion.py --test
 PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 -v
 
-# Render with V27 engine (Blender Cycles CPU + BVHTree collision + animated DoF + planted turns)
-python3 v27_engine.py --story my_scene.json --quality draft --samples 3 --out-dir v27_outputs
+# Render with V27.1 engine (continuous 120 Hz trajectory + Blender 4.2.3 LTS OIDN + frame recovery)
+python3 v27_engine.py --story my_scene.json --quality draft --out-dir v27_outputs
+python3 v27_engine.py --story my_scene.json --quality preview --out-dir v27_outputs
+python3 v27_engine.py --story my_scene.json --quality production --out-dir v27_outputs
+# Optional: override samples (--samples 8 w/ OIDN gives 33.2% faster 1080p renders at near-identical clarity)
 python3 v27_engine.py --story my_scene.json --quality production --samples 8 --out-dir v27_outputs
+# Disable frame-level PNG resume if desired
+python3 v27_engine.py --story my_scene.json --quality production --no-resume --out-dir v27_outputs
 ```
+
+### Quality-Dependent Production Defaults (`QUALITY_DEFAULTS_V27`)
+
+| Preset | Resolution | FPS | Samples | Adaptive Threshold | Notes |
+|---|---|---:|---:|---:|---|
+| `draft` | `640×360` | `24` | `4` | `0.05` | Fast motion debugging |
+| `preview` | `1280×720` | `30` | `12` | `0.03` | Balanced CPU + Intel OIDN |
+| `production` | `1920×1080` | `30` | `16` | `0.025` | Native Full HD + Intel OIDN (override w/ `--samples 8` for 33.2% speedup) |
 
 ### Merged `origin/main` Fixes Integrated
 
@@ -39,32 +52,34 @@ python3 v27_engine.py --story my_scene.json --quality production --samples 8 --o
 - Wired `main`'s **Blender `BVHTree` geometry ray-casting collision avoidance** (re-validated *after* exponential damping) plus **animated `lens` & `dof.focus_distance` keyframes** into `v27_blender_worker.py`.
 - Verified **Benchmark A** (`v27_bench_a_movement.mp4`, `640×360 @ 24 FPS`, 240 frames, `192.95s`, `681.7 MB` RSS, `2.17 MB`, `7` narration-driven shots, `avg_shot_sec=1.43s`, **`0` black frames**, **`0.0 mm` bone-length error**, Kokoro `am_adam` + kinetic captions).
 
-### Ultra-Clear Rendering & Continuous Trajectory Refinements (`v27_trajectory.py` + Blender 4.2.3 LTS OIDN)
+### Production Integration & Ultra-Clear Rendering (`v27.1` — `v27_trajectory.py` + Blender 4.2.3 LTS OIDN)
 
-1. **Official Blender 4.2.3 LTS + Intel OpenImageDenoise (`OPENIMAGEDENOISE`):** Installed at `~/.local/bin/blender` (auto-preferred by `v25_engine.find_blender()`). Eliminates all Cycles grain without blurring edges; `samples=16` matches `s=32` visually at `1.7×` lower CPU cost (`s=16` recommended).
-2. **Cycles clarity settings (`v27_blender_worker.py`):** `use_persistent_data=True`, firefly clamping (`10.0` / `5.0`), `adaptive_threshold=0.025`, `AgX - Medium High Contrast`, moderate `f/8.0` DoF, and H.264 `-crf 17 -preset medium` encoding (`v27_engine.py`).
-3. **Continuous 120 Hz trajectory & persistent foot-contact (`v27_trajectory.py`):** Integrates acceleration-limited `v(t)` (`max_accel = 4.2 m/s²`), cumulative arc-length `s(t)`, continuous gait phase `phi(t)`, and world-space locked stance anchors across `idle → walk → run → walk → idle`.
+1. **Continuous 120 Hz trajectory wired into `v27_engine.py`:** `_solve_scene_motion_v27()` now uses `build_continuous_trajectory_v27()` + `sample_trajectory_pose_v27()` directly in production (tagged `"motion_engine": "v27_trajectory_120hz"`), delegating non-locomotion actions (`talk`, `kick`, `punch`, `block`, `jump`, `turn_around`, `stagger`, `celebrate`) to `evaluate_actor_timeline_v27()` with `0.16s` `blend_poses_v25` cross-fades. `v27_trajectory.py` is included in cache invalidation hashes.
+2. **Frame-level lossless PNG recovery (`v27_engine.py`, `v27_blender_worker.py`):** Renders persist to `cache_dir/frames_<cache_key>/` and `detect_frame_recovery_status()` validates every PNG so interrupted runs re-render *only* missing/corrupt frames (verified: deleting `frame_0061.png` out of 120 detects `119` valid, `[61]` missing).
+3. **Official Blender 4.2.3 LTS + Intel OpenImageDenoise (`OPENIMAGEDENOISE`):** Installed at `~/.local/bin/blender` (auto-preferred by `v25_engine.find_blender()`), with `use_persistent_data=True`, firefly clamping (`10.0` / `5.0`), `AgX - Medium High Contrast`, moderate `f/8.0` DoF, and H.264 `-crf 17 -preset medium` encoding.
 
-| Metric | Previous V27 | **Refined V27 (`v27_trajectory.py`)** | Target |
+| Metric (End-to-End `v27_engine.py` Production Solver) | Previous V27 | **V27.1 Production (`v27_trajectory_120hz`)** | Target |
 |---|---:|---:|---|
 | Peak acceleration (`idle→walk→run→walk→idle`) | `89.74 m/s²` | **`4.20 m/s²`** | `2–5 m/s²` |
 | Peak speed (`run`) | `5.17 m/s` (spike) | **`3.10 m/s`** | `2.5–4.0 m/s` |
-| Stance foot slide (incl. transitions) | `0.95–1.21 cm/frame` | **`0.0035 cm/frame`** (`0.0000` strictly locked) | `< 0.1 cm/frame` |
+| Stance foot slide (incl. transitions) | `0.95–1.21 cm/frame` | **`0.0133 cm/frame`** (`0.0035` standalone, `0.0000` locked) | `< 0.1 cm/frame` |
 | Bone-length error | `0.0 mm` | **`0.0 mm`** | `< 1.0 mm` |
 
-| Native `1920×1080` Render (4-core Xeon CPU) | Blender / Denoiser | Samples | Time | PNG Size | Visual Clarity |
-|---|---|---:|---:|---:|---|
-| `hd_before_no_oidn_s4.png` | Ubuntu 4.0.2 (no OIDN) | 4 | 13.73s | 3.62 MB | Heavy salt-and-pepper grain |
-| **`hd_after_oidn_s16.png`** | **4.2.3 LTS + Intel OIDN** | **16** | **56.18s** | **2.18 MB** | **Crystal clear, zero grain (sweet spot)** |
-| `hd_after_oidn_s32.png` | 4.2.3 LTS + Intel OIDN | 32 | 95.38s | 2.18 MB | Identical clarity, 1.7× slower |
-| `hd_street_daylight.png` | 4.2.3 LTS + Intel OIDN | 16 | 35.03s | 2.08 MB | Crisp sky, clean shadows |
-| `hd_rooftop_two_chars.png` | 4.2.3 LTS + Intel OIDN | 16 | 87.19s | 2.23 MB | Clean window reflections, soft shadows |
-| `hd_school_indoor.png` | 4.2.3 LTS + Intel OIDN | 16 | 98.25s | 2.17 MB | Spotless lockers & terrazzo floor |
+| Native `1920×1080` Render (4-core Xeon CPU) | Blender / Denoiser | Samples / Threshold | Time | Speedup vs `s=16` | Visual Clarity |
+|---|---|---|---:|---:|---|
+| `hd_before_no_oidn_s4.png` | Ubuntu 4.0.2 (no OIDN) | `s=4` | `13.73s` | — | Heavy salt-and-pepper grain |
+| **`roof_oidn_s8.png`** | **4.2.3 LTS + Intel OIDN** | **`s=8, thr=0.05`** | **`37.45s`** | **`33.2% faster`** | **Clean & sharp, virtually identical to `s=16`** |
+| **`hd_after_oidn_s16.png`** | **4.2.3 LTS + Intel OIDN** | **`s=16, thr=0.03`** | **`56.08–56.18s`** | Baseline | **Crystal clear, zero grain** |
+| `hd_after_oidn_s32.png` | 4.2.3 LTS + Intel OIDN | `s=32, thr=0.025` | `95.38s` | `-70.1%` | Identical clarity, 1.7× slower |
+| `roof_bounces2.png` (2-bounce test) | 4.2.3 LTS + Intel OIDN | `s=16, max_bounces=2` | `56.51s` | `-0.8%` | No speedup — kept 4-bounce GI |
+| `street_bounces2.png` (2-bounce test) | 4.2.3 LTS + Intel OIDN | `s=16, max_bounces=2` | `38.46s` | `-7.8%` (vs `35.69s`) | No speedup — kept 4-bounce GI |
+| `hd_rooftop_two_chars.png` | 4.2.3 LTS + Intel OIDN | `s=16` | `87.19s` | — | Clean window reflections, soft shadows |
+| `hd_school_indoor.png` | 4.2.3 LTS + Intel OIDN | `s=16` | `98.25s` | — | Spotless lockers & terrazzo floor |
 
 ### Honest Limitations
 
-- **Full 40s `1920×1080@30` (1,200f) Cycles CPU runtime:** With Intel OIDN at the sweet-spot `s=16`, a single Full HD frame takes `35–98s` on 4 CPU cores without a GPU (~15–30 hours for 1,200 frames sequentially). Full HD clarity was verified on native `1920×1080` stills across 4 scenes; full 40s `1080p30` video export remains pending GPU or multi-machine CPU rendering.
-- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 -v` → **54/54 OK**.
+- **Full 40s `1920×1080@30` (1,200f) Cycles CPU runtime:** Even with the measured `33.2%` speedup from `s=8, thr=0.05` + Intel OIDN (`37.45s/frame` on rooftop), 1,200 frames sequentially on 4 CPU cores without a GPU takes ~12–20 hours (and ~15–30 hours at `s=16`). Full HD clarity was verified on native `1920×1080` stills; full 40s `1080p30` video export remains pending GPU or multi-machine CPU rendering.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 -v` → **58/58 OK (`20.565s`)**.
 
 ---
 
