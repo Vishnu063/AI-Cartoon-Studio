@@ -1,3 +1,38 @@
+# AI Cartoon Studio V30 — Universal Character-to-Video Production Engine
+
+Branch: `v30-universal-character-engine` (branched from `v29.4-production-quality` `caf7de6`; **NOT merged into `main`**).
+
+### Core V30 Architecture
+- **Universal 3D Character Importer & Validator ([`v30_importer.py`](v30_importer.py)):** Supports `.glb`, `.gltf`, `.fbx`, `.blend`, `.obj` via headless Blender 4.2+. Audits mesh geometry, skeleton hierarchy, bone naming/coverage, skin weights, textures/materials, scale/orientation, missing external dependencies, and proportions. **Never silently substitutes procedural placeholders** for invalid or unrigged assets.
+- **Universal Skeletal Mapping & Retargeting ([`v30_retarget.py`](v30_retarget.py)):** Canonical 18-bone humanoid alias table covering Mixamo, Blender Rigify, Unreal Mannequin, ReadyPlayerMe, VRM/GLTF, and built-in rigs; limb/height proportion scaling & ground-contact-preserving retargeting.
+- **Natural-Language Story-to-Animation Engine ([`v30_story.py`](v30_story.py)):** Compiles plain-English story prompts **or** structured JSON into validated **variable-duration** scene timelines (no local LLM or paid API required).
+- **Unified CLI & Web UI ([`v30_engine.py`](v30_engine.py), [`v30_app.html`](v30_app.html)):**
+  - `preview`: `640×360` (16:9, `30 FPS`, fast `BLENDER_WORKBENCH`)
+  - `draft`: `1280×720` (16:9, `30 FPS`, `BLENDER_EEVEE_NEXT` `s=4`)
+  - `production`: `1920×1080` (16:9, `30 FPS`, `BLENDER_EEVEE_NEXT` `s=8`, `AgX`, CRF 17 H.264, AAC 192k)
+  - Routes rendering through [`v29_4_engine.py`](v29_4_engine.py) / [`v29_4_blender_worker.py`](v29_4_blender_worker.py) (3-point lighting, layered railway skyline, trackside bollards, Kokoro ONNX + Rhubarb lip-sync, renderer-isolated resumable caching).
+
+### Verified Real-World Benchmarks (CPU-Only, 4-Core Xeon, Blender 4.2.3 LTS)
+- **3 distinct rigged `.glb` characters validated (`100.0%` 18-bone mapping coverage, 0 warnings, 0 errors):**
+  - `cartoon_hero.glb` (`3.03m`), `realistic_tall.glb` (`3.40m`), `stylized_compact.glb` (`2.59m`).
+- **2 different plain-English stories compiled & rendered end-to-end (`kokoro-onnx` + `rhubarb-phonetic`):**
+  - `v30_story_rooftop.txt` → `v30_rooftop_preview.mp4`: `16.58s`, `497f @ 30 FPS`, `2.24 MB`, **`140.75s` (`0.28s/f`)**, `black=0`, `frozen=0`, `bone_err=0.0 mm`, **`slide=0.0278 cm`**.
+  - `v30_story_street.txt` → `v30_street_preview.mp4`: `15.14s`, `454f @ 30 FPS`, `1.66 MB`, **`123.59s` (`0.27s/f`)**, `black=0`, `frozen=0`, `bone_err=0.0 mm`, **`slide=0.0097 cm`**.
+- **Full regression suite:** **93/93 OK** (`33.232s`).
+
+### Honest Known Limitations
+- In long `rooftop` sprint sequences (`f495`), Max can run past the parapet edge if the story lacks a rooftop boundary clamp.
+- `street` environment trees remain simple spheres on sticks compared to the upgraded `railway_yard` skyline.
+- Full native `1920×1080@30` (`s=8`) EEVEE Next renders require `~95s/f` on 4-core CPU `llvmpipe` (resumable via `frames_{ckey}_eevee` or GPU hardware).
+
+### Quick Start
+```bash
+python3 v30_engine.py --story v30_story_rooftop.txt --quality preview --out-dir v30_outputs
+python3 v30_engine.py --story v30_story_street.txt --characters hero.glb,rival.glb --quality production --out-dir v30_outputs
+```
+
+---
+
 # AI Cartoon Studio V29.3 — Final Cinematic Quality Stabilization
 
 Status: **Stabilized & Verified (83/83 tests OK); NOT approved for `main` merge yet** — see honest visual review & CPU timing below.

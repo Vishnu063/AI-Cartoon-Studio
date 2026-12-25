@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AI Cartoon Studio V30 — Universal Character-to-Video</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    :root { --bg:#0e1117; --card:#161b26; --bd:#2a3245; --tx:#eef2f7; --mut:#97a3b6; --acc:#f5b726; --ok:#38d399; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--tx); padding:24px; }
+    .wrap { max-width:980px; margin:0 auto; }
+    h1 { margin:0 0 6px; font-size:26px; }
+    .sub { color:var(--mut); margin-bottom:20px; font-size:14px; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    @media (max-width:760px){ .grid{ grid-template-columns:1fr; } }
+    .card { background:var(--card); border:1px solid var(--bd); border-radius:12px; padding:18px; }
+    label { display:block; font-size:13px; color:var(--mut); margin:10px 0 4px; }
+    input, textarea, select { width:100%; background:#0b0e14; color:var(--tx); border:1px solid var(--bd); border-radius:8px; padding:10px; font-size:14px; }
+    textarea { min-height:120px; resize:vertical; }
+    .btn { background:var(--acc); color:#111; border:0; border-radius:8px; padding:11px 18px; font-weight:700; cursor:pointer; margin-top:12px; }
+    .code { background:#090c11; border:1px solid var(--bd); border-radius:8px; padding:12px; font-family:ui-monospace,monospace; font-size:12px; white-space:pre-wrap; color:#c8f0d8; margin-top:10px; }
+    .badge { display:inline-block; padding:2px 8px; border-radius:99px; background:#232c3f; color:var(--ok); font-size:12px; margin-right:6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>AI Cartoon Studio V30</h1>
+    <div class="sub">Universal Character-to-Video Production Engine · CPU-Only · Zero Paid APIs · 16:9 Native 1080p30</div>
+    <div class="grid">
+      <div class="card">
+        <h3>1. Characters (.glb / .gltf / .fbx / .blend / .obj)</h3>
+        <label>Select one or more 3D character files</label>
+        <input id="charFiles" type="file" accept=".glb,.gltf,.fbx,.blend,.obj" multiple>
+        <label>Character Roles (comma-separated)</label>
+        <input id="roles" value="hero,rival">
+        <div id="charInfo" class="sub" style="margin-top:10px">No files selected yet (CLI also supports built-in profiles).</div>
+        <h3 style="margin-top:18px">2. Render Settings</h3>
+        <label>Quality Preset</label>
+        <select id="quality">
+          <option value="preview">Preview — 640×360 @ 30 FPS (Fast Workbench)</option>
+          <option value="draft">Draft — 1280×720 @ 30 FPS (EEVEE Next s=4)</option>
+          <option value="production">Production — 1920×1080 @ 30 FPS (EEVEE Next s=8, CRF 17)</option>
+        </select>
+        <label>Voice Engine</label>
+        <select id="voice">
+          <option value="kokoro-onnx">Kokoro ONNX (Offline Local Default)</option>
+        </select>
+      </div>
+      <div class="card">
+        <h3>3. Story Input (Natural Language or JSON)</h3>
+        <label>Enter story sentences or upload JSON</label>
+        <textarea id="story">Hero walks onto the quiet rooftop at sunset. Suddenly a glowing core pulses on the edge. "Wait... who left this here?" Rival steps forward and punches toward Hero. Hero blocks and turns around. Hero sprints away before the blast hits!</textarea>
+        <button class="btn" onclick="buildCmd()">4. Build Production Command & Validate</button>
+        <div class="code" id="outCmd">Click "Build Production Command" to generate the exact reproducible V30 CLI command.</div>
+        <div style="margin-top:12px">
+          <span class="badge">Kokoro ONNX</span>
+          <span class="badge">Rhubarb Lip-Sync</span>
+          <span class="badge">18-Bone Retargeting</span>
+          <span class="badge">Resumable Cache</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const cf = document.getElementById('charFiles');
+    cf.addEventListener('change', () => {
+      const names = [...cf.files].map(f => `${f.name} (${(f.size/1024).toFixed(1)} KB)`);
+      document.getElementById('charInfo').textContent = names.length ? 'Selected: ' + names.join(', ') : 'No files selected.';
+    });
+    function buildCmd() {
+      const q = document.getElementById('quality').value;
+      const files = [...cf.files].map(f => f.name).join(',');
+      const storyTxt = document.getElementById('story').value.replace(/"/g, '\\"').replace(/\n+/g, ' ');
+      let cmd = `python3 v30_engine.py \\\n  --story "${storyTxt}" \\\n  --quality ${q} \\\n  --out-dir v30_outputs`;
+      if (files) cmd += ` \\\n  --characters "${files}"`;
+      document.getElementById('outCmd').textContent = cmd;
+    }
+    buildCmd();
+  </script>
+</body>
+</html>
