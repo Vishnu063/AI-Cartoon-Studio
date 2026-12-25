@@ -22,6 +22,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from fractions import Fraction
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -32,12 +33,12 @@ from v23_profiles import get_profile, profile_collision_volumes
 from v24_audio import detect_audio_stack, mix_scene_audio_from_bundle, synth_dialogue_once
 from v25_engine import QUALITY_PRESETS, _serialize_pose, find_blender, get_blender_version
 from v25_motion import blend_poses_v25
-from v26_motion import apply_secondary_motion_v26, measure_temporal_smoothness
+from v26_motion import apply_secondary_motion_v26, layer_upper_body_v26, measure_temporal_smoothness
 from v27_motion import compute_segment_states_v27, evaluate_actor_timeline_v27
 from v27_pacing import compile_narration_shots_v27
 from v27_trajectory import REF_SPEEDS, build_continuous_trajectory_v27, sample_trajectory_pose_v27
 
-V27_VERSION = "v27.1"
+V27_VERSION = "v27.2"
 _REPO_ROOT = Path(__file__).resolve().parent
 
 # Consistent quality-dependent defaults shared across CLI, engine, worker & docs
@@ -48,6 +49,18 @@ QUALITY_DEFAULTS_V27: Dict[str, dict] = {
 }
 
 _TRAJ_ACTIONS = set(REF_SPEEDS.keys()) | {"idle", "idle_calm", "stand"}
+_UPPER_ACTIONS = {"talk", "point", "guard", "block", "punch", "celebrate", "stagger"}
+
+
+def _anchor_specialized_pose(pose: dict, root: np.ndarray) -> dict:
+    """Translate the whole skeleton, not just its root, into trajectory space."""
+    out = dict(pose)
+    shift = root - pose["root"]
+    for key in ("root", "hip", "spine", "chest", "neck", "head"):
+        out[key] = pose[key] + shift
+    for key in ("arms", "legs"):
+        out[key] = [tuple(joint + shift for joint in limb) for limb in pose[key]]
+    return out
 
 
 def _source_hashes_v27() -> Dict[str, str]:
@@ -80,25 +93,27 @@ def cache_key_v27(scene: dict, quality: str, config: Optional[dict] = None) -> s
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:20]
 
 
-def is_valid_png_frame(path: Path, min_bytes: int = 1024) -> bool:
+def is_valid_png_frame(path: Path, min_bytes: int = 1, expected_size: Optional[Tuple[int, int]] = None) -> bool:
     """Return True iff path exists, exceeds min_bytes, and decodes cleanly as a PNG image."""
     if not path.is_file() or path.stat().st_size < min_bytes:
         return False
     try:
         with Image.open(path) as im:
+            if im.format != "PNG" or (expected_size is not None and im.size != expected_size):
+                return False
             im.verify()
         return True
     except Exception:
         return False
 
 
-def detect_frame_recovery_status(frames_dir: Path, total_frames: int) -> Tuple[List[int], List[int]]:
+def detect_frame_recovery_status(frames_dir: Path, total_frames: int, expected_size: Optional[Tuple[int, int]] = None) -> Tuple[List[int], List[int]]:
     """Return (valid_frame_indices_1based, missing_or_corrupt_indices_1based)."""
     valid: List[int] = []
     missing: List[int] = []
     for bf in range(1, total_frames + 1):
         fp = frames_dir / f"frame_{bf:04d}.png"
-        if is_valid_png_frame(fp):
+        if is_valid_png_frame(fp, expected_size=expected_size):
             valid.append(bf)
         else:
             missing.append(bf)
@@ -130,7 +145,6 @@ def _solve_scene_motion_v27(scene: dict, total_frames: int, fps: int, dialogue: 
     poses_all: List[List[dict]] = []
     collisions: List[dict] = []
     footsteps: List[float] = []
-    knock = [0.0] * len(cast_specs)
     prev_pts: Dict[int, np.ndarray] = {}
     hit_seen = set()
 
@@ -159,31 +173,45 @@ def _solve_scene_motion_v27(scene: dict, total_frames: int, fps: int, dialogue: 
                 is_speaking=bool(ev_sp), phase_offset=ci * 1.15,
             )
             cur_act = str(traj_pose.get("action", "idle"))
-            # Use trajectory pose directly for locomotion & idle (0.0035 cm/f slide, 4.2 m/s^2 max accel!)
-            # For non-locomotion actions (talk, kick, punch, block, jump, turn_around, stagger, celebrate),
-            # evaluate the specialized pose anchored cleanly at the trajectory's exact (x, y, yaw)!
-            if cur_act in _TRAJ_ACTIONS and imp_r is None and abs(knock[ci]) < 1e-4:
-                pose = apply_secondary_motion_v26(traj_pose, prof, t, phase_offset=ci * 1.15) if enable_sec else traj_pose
-            else:
+            # The trajectory is the sole source of world-space position. The
+            # legacy action solver uses different segment endpoints, so its
+            # skeleton must never replace the trajectory root directly.
+            pose = traj_pose
+            if cur_act not in _TRAJ_ACTIONS or imp_r is not None:
+                states = actor_states[ci]
+                active = next((st for st in states if st["start"] <= t <= st["end"]), states[-1])
                 spec_pose = evaluate_actor_timeline_v27(
-                    prof, actor_states[ci], t, expr, m_code, bool(ev_sp), ci * 1.15, imp_r,
-                    knock_offset_x=knock[ci], enable_secondary=enable_sec,
+                    prof, states, t, expr, m_code, bool(ev_sp), ci * 1.15, imp_r,
+                    blend_sec=0.0, enable_secondary=False,
                 )
-                pose = spec_pose
-                # Smooth cross-fade back onto trajectory if inside a 0.16s window around segment edge
-                for st in actor_states[ci]:
-                    if st["action"] == cur_act and (t - st["start"]) < 0.16:
-                        alpha = (t - st["start"]) / 0.16
-                        pose = blend_poses_v25(traj_pose, spec_pose, alpha, profile=prof)
-                        break
+                spec_pose = _anchor_specialized_pose(spec_pose, traj_pose["root"])
+                if cur_act in _TRAJ_ACTIONS:
+                    # Contact reaction adds upper-body recoil without teleporting
+                    # the planted feet or resetting the locomotion trajectory.
+                    weight = float(imp_r["impulse"])
+                else:
+                    edge = 0.16
+                    weight = max(0.0, min(1.0, (t - active["start"]) / edge,
+                                          (active["end"] - t) / edge))
+                if cur_act in _UPPER_ACTIONS or cur_act in _TRAJ_ACTIONS:
+                    pose = layer_upper_body_v26(traj_pose, spec_pose, prof, weight)
+                elif weight >= 1.0:
+                    pose = spec_pose
+                elif weight > 0.0:
+                    pose = blend_poses_v25(traj_pose, spec_pose, weight, profile=prof)
+                pose = dict(pose)
+                pose["action"] = cur_act
+                pose["strike_active"] = bool(weight > 0.5 and spec_pose.get("strike_active"))
+                pose["is_blocking"] = bool(weight > 0.5 and spec_pose.get("is_blocking"))
+            if enable_sec:
+                pose = apply_secondary_motion_v26(pose, prof, t, phase_offset=ci * 1.15)
 
             if pose.get("foot_planted_event") and (not footsteps or t - footsteps[-1] > 0.25):
                 footsteps.append(t)
             cp.append(pose)
-            knock[ci] *= 0.94
 
         if len(cp) >= 2:
-            for ai, di, pdir in ((0, 1, 1.0), (1, 0, -1.0)):
+            for ai, di in ((0, 1), (1, 0)):
                 ap = cp[ai]
                 if not ap.get("strike_active"):
                     prev_pts.pop(ai, None); continue
@@ -200,7 +228,7 @@ def _solve_scene_motion_v27(scene: dict, total_frames: int, fps: int, dialogue: 
                     if hit:
                         blocked = tp.endswith("forearm")
                         collisions.append({"frame": fi, "time": t, "attacker": ai, "defender": di, "point": hpt.tolist(), "blocked": blocked, "strength": 0.72 if blocked else 1.28})
-                        hit_seen.add(key); knock[di] += pdir * (0.12 if blocked else 0.36)
+                        hit_seen.add(key)
                         break
         poses_all.append(cp)
 
@@ -217,13 +245,16 @@ def render_scene_v27(
     use_dof: bool = True,
     motion_blur: bool = False,
     resume_frames: bool = True,
+    adaptive_threshold: Optional[float] = None,
 ) -> dict:
     if not find_blender():
         raise RuntimeError("Blender 4.2+ is required for V27 Cycles rendering.")
     qd = QUALITY_DEFAULTS_V27[quality]
     width, height, fps = qd["width"], qd["height"], qd["fps"]
     eff_samples = int(samples) if samples is not None else int(qd["samples"])
-    eff_thresh = float(qd["adaptive_threshold"])
+    eff_thresh = float(adaptive_threshold if adaptive_threshold is not None else qd["adaptive_threshold"])
+    if eff_samples < 1 or not 0.0 < eff_thresh <= 1.0:
+        raise ValueError("samples must be positive and adaptive threshold must be in (0, 1]")
 
     cfg = {"samples": eff_samples, "adaptive_threshold": eff_thresh, "use_dof": use_dof, "motion_blur": motion_blur}
     ckey = cache_key_v27(scene, quality, cfg)
@@ -265,7 +296,7 @@ def render_scene_v27(
             for old_f in frames_dir.glob("frame_*.png"):
                 old_f.unlink()
 
-        valid_before, missing_before = detect_frame_recovery_status(frames_dir, total_frames)
+        valid_before, missing_before = detect_frame_recovery_status(frames_dir, total_frames, (width, height))
         if missing_before:
             job = {
                 "width": width, "height": height, "fps": fps,
@@ -288,15 +319,21 @@ def render_scene_v27(
             )
 
         out_frames = [frames_dir / f"frame_{bf:04d}.png" for bf in range(1, total_frames + 1)]
-        still_missing = [i + 1 for i, fp in enumerate(out_frames) if not fp.is_file()]
-        assert not still_missing, f"Missing rendered frames: {still_missing[:10]}"
+        _, still_missing = detect_frame_recovery_status(frames_dir, total_frames, (width, height))
+        if still_missing:
+            raise RuntimeError(f"Missing or invalid rendered frames: {still_missing[:10]}")
 
+        info_path = frames_dir / "render_info.json"
+        denoiser = json.loads(info_path.read_text(encoding="utf-8")).get("denoiser", "unknown") if info_path.is_file() else "unknown"
+        # Gentle fallback rather than claiming that an OIDN-less build is
+        # denoised by Cycles. This reduces grain but is not equivalent to OIDN.
+        fallback_filter = ["-vf", "hqdn3d=1.5:1.5:2:2"] if denoiser == "unavailable" else []
         black_frames = 0
         cmd = [
             "ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
             "-s", f"{width}x{height}", "-r", str(fps), "-i", "-", "-i", str(audio_out["wav_path"]),
-            "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(out_mp4),
+            *fallback_filter, "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k", "-af", "apad", "-frames:v", str(total_frames), "-shortest", "-movflags", "+faststart", str(out_mp4),
         ]
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         try:
@@ -311,7 +348,18 @@ def render_scene_v27(
                 proc.stdin.write(rgb.tobytes())
         finally:
             proc.stdin.close()
-            proc.wait()
+            returncode = proc.wait()
+        if returncode:
+            raise subprocess.CalledProcessError(returncode, cmd)
+        # Do not report a planned frame count as a verified export.
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
+             "-show_entries", "stream=width,height,avg_frame_rate,nb_read_frames",
+             "-of", "json", str(out_mp4)], check=True, capture_output=True, text=True,
+        )
+        stream = json.loads(probe.stdout)["streams"][0]
+        if (int(stream["width"]), int(stream["height"])) != (width, height) or Fraction(stream["avg_frame_rate"]) != fps or int(stream["nb_read_frames"]) != total_frames:
+            raise RuntimeError(f"Export verification failed: {stream}; expected {width}x{height}@{fps}, {total_frames} frames")
 
         smooth_metrics = measure_temporal_smoothness([cp[0] for cp in poses_all], fps, profiles[0])
 
@@ -325,6 +373,8 @@ def render_scene_v27(
         "blender_version": get_blender_version(),
         "quality": quality,
         "samples": eff_samples,
+        "adaptive_threshold": eff_thresh,
+        "denoising": "ffmpeg_hqdn3d" if fallback_filter else denoiser,
         "resolution": f"{width}x{height}",
         "fps": fps,
         "duration": round(duration, 3),
@@ -357,6 +407,7 @@ def main():
     ap.add_argument("--story", required=True, help="Scene JSON path")
     ap.add_argument("--quality", choices=list(QUALITY_DEFAULTS_V27.keys()), default="preview")
     ap.add_argument("--samples", type=int, default=None, help="Override preset sample count (draft=4, preview=12, production=16)")
+    ap.add_argument("--adaptive-threshold", type=float, default=None, help="Override quality preset adaptive sampling threshold")
     ap.add_argument("--out-dir", default="v27_outputs")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--no-dof", action="store_true")
@@ -372,7 +423,7 @@ def main():
         scene, out_mp4, quality=args.quality, cache_dir=out_dir / ".cache_v27",
         force_rebuild=args.force, samples=args.samples,
         use_dof=not args.no_dof, motion_blur=args.motion_blur,
-        resume_frames=not args.no_resume,
+        resume_frames=not args.no_resume, adaptive_threshold=args.adaptive_threshold,
     )
     print(json.dumps(meta, indent=2))
 
