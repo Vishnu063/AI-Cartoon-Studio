@@ -1,0 +1,37 @@
+{
+  "id": "v28_bench_cinematic_10s",
+  "environment": "school",
+  "grade": "warm",
+  "mood": "epic",
+  "duration": 10.0,
+  "cast": [
+    {
+      "name": "max",
+      "x": -2.4,
+      "y": 0.0,
+      "yaw": 0.0,
+      "expression": "surprise",
+      "timeline": [
+        {"action": "walk", "start": 0.0, "end": 1.6},
+        {"action": "talk", "start": 1.6, "end": 6.2},
+        {"action": "idle", "start": 6.2, "end": 10.0}
+      ]
+    },
+    {
+      "name": "luna",
+      "x": 1.35,
+      "y": 0.1,
+      "yaw": 3.14159,
+      "expression": "determination",
+      "timeline": [
+        {"action": "idle", "start": 0.0, "end": 5.8},
+        {"action": "talk", "start": 5.8, "end": 9.4},
+        {"action": "idle", "start": 9.4, "end": 10.0}
+      ]
+    }
+  ],
+  "dialogue": [
+    {"speaker": "max", "start": 2.8, "text": "Did you hear that? The whole hallway just stopped."},
+    {"speaker": "luna", "start": 5.9, "text": "Keep moving. The bell only rings once."}
+  ]
+}

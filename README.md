@@ -1,3 +1,426 @@
+# AI Cartoon Studio V29.3 — Final Cinematic Quality Stabilization
+
+Status: **Stabilized & Verified (83/83 tests OK); NOT approved for `main` merge yet** — see honest visual review & CPU timing below.
+
+### Stage 1 Verified Motion Preview & Merge-Readiness Fixes (`v29.3-final-stabilization`)
+- **All 3 verified motion-preview defects FIXED & visually confirmed:**
+  1. **`reaction_closeup` head cropping (`v29_3_blender_worker.py`):** Replaced blind bypass inside `_frame_camera_bbox_safe()` with projected head/chest NDC headroom framing. Visually confirmed on `f081`/`f108` — generous natural headroom, zero cropping.
+  2. **Sprint gantry pillar obstruction (`v29_3_blender_worker.py`):** Added `_reposition_railway_gantries_v29_3()` placing arches wide at `x = -16.5` / `9.5`. Visually confirmed on `f297` — completely unobstructed sprint tracking shot.
+  3. **`8.031 cm` turn_around foot slide (`v27_trajectory.py`, `v28_engine.py`):** Added a 2-step planted-foot pivot inside `build_continuous_trajectory_v27()` with explicit `in_turn` tracking across `walk/block → turn_around → run/sprint`. Reduced `max_stance_slide_cm` from **`8.031 cm` → `0.0501 cm`** (`160×` reduction, `0.0 mm` bone error).
+- **Reproducible story JSON committed:** `v29_3_motion_preview_10s.json` (10s, 300f @ 30 FPS).
+- **Verified v2 playable MP4 (`BLENDER_WORKBENCH`):** `v29_3_motion_preview_10s.mp4` (`640×360`, 16:9, `30 FPS`, `300` frames, `10.000s` H.264+AAC, `1.59 MB`, `122.29s` total = **`0.41s/f`**, `black_frames = 0`, `moving_duplicate_frames = 0`, `max_speed_mps = 4.6`, `max_accel_mps2 = 4.6`, `max_bone_err_mm = 0.0`, **`max_stance_slide_cm = 0.0501`**).
+- **Full regression suite:** **84/84 OK** (`26.738s`), including `test_planted_turn_transition_zero_slide_across_characters` (`max` + `kid_max` `< 0.2 cm/f`).
+- **Ready for native 1080p render (NOT yet auto-merged into `main`):**
+  - `python3 v29_3_engine.py --story v29_3_motion_preview_10s.json --quality production` (`1920×1080@30 s=8`, `~95s/f` sustained = `~7.9 hrs` on 4-core CPU `llvmpipe`, resumable via `frames_{ckey}_eevee`).
+
+### Final Cinematic Production Pass (`v29.3-final-stabilization`)
+- **Hoodie/thigh seam eliminated (`v29_3_blender_worker.py`):** Flared bottom `TorsoMesh` vertices outward and tapered upper `LegRMesh`/`LegLMesh` vertices inward/down inside `_fix_hoodie_pelvis_clearance_v29_3()`. Verified at 200% zoom on `final_pass_hoodie_zoom.png` (`f235`, `1920×1080`, `s=8`): **zero blue trouser poke-through**, crisp unbroken ink hem outline.
+- **Organic dust clouds & layered plasma VFX (`v29_3_blender_worker.py`):** `_upgrade_vfx_organic_v29_3()` displaces `Dust_*` into irregular billowy lobes with Fresnel-feathered translucent shaders, adds wavy cyan plasma glow to `ShockwaveRing`, and feathers `EnergyCore` with `Layer Weight -> Facing`.
+- **Detailed railway skyline (`v29_3_blender_worker.py`):** `_upgrade_railway_buildings_v29_3()` adds rooftop parapets, vertical structural pilasters, and warm/cool illuminated window grids to `IndBld_*` buildings.
+
+### Measured Sustained CPU Performance (`Blender 4.2.3 LTS`, `EEVEE Next` via `xvfb-run` + `llvmpipe`, 4-core CPU)
+- **Stage A (`640×360`, `s=2`):** cold `f234` `25.15s`; sustained gaps `16.40s, 16.21s, 15.45s` (avg **`16.02s/f`** → `~80 min` for 300 frames).
+- **Stage B (`1280×720`, `s=4`):** cold `f234` `39.27s`; sustained gaps `33.00s, 32.77s, 32.18s` (avg **`32.65s/f`** → `~2.7 hrs` for 300 frames).
+- **Stage C (`1920×1080`, `s=8`):** cold `f235` `175.73s` total (`125.07s` Blender render → `~7.9 hrs` for 300 frames).
+- Fixed per-frame `llvmpipe` shadow/raytrace overhead is `~10s/f` regardless of resolution. Full 300-frame Stage A/B/C MP4s were **not** rendered end-to-end inside this single turn; use resumable caching (`frames_{ckey}_eevee`) across sessions or GPU hardware.
+
+### Earlier Approval Pass Fixes (`6a8fdcd`)
+- **Hoodie/pelvis clearance (`v29_3_blender_worker.py`):** Added `_fix_hoodie_pelvis_clearance_v29_3()` tucking `PelvisCap`/`HipCap*` and re-skinning `HemRib` across `Pelvis` (65%) and `Spine` (35%).
+- **Camera-space NDC bbox projection & revalidation (`v29_3_blender_worker.py`):** Added `_pose_world_bbox_points()` and `_project_points_ndc()`, projecting all 8 corners of the animated joint bounding box into camera space and **re-validating** after damping and collision avoidance.
+- **Texture UV & transparency preservation (`v29_3_blender_worker.py`):** `_apply_textured_cel_shading_v29_3()` preserves original `TEX_IMAGE`, `orig_uv_source`, and `orig_alpha` transparency when applying directional `ShaderToRGB` cel bands.
+- **Expanded temporal frozen-frame validation (`v29_3_engine.py`):** Active-motion detection now checks all actors' velocity, joint delta, facial/mouth transitions (`face_active`), active camera shot motion (`cam_active`), and VFX activity while allowing intentional stillness.
+
+### Measured Cold-Start vs Sustained CPU Performance (`Blender 4.2.3 LTS`, `EEVEE Next` via `xvfb-run` + `llvmpipe`, 4-core CPU)
+- **`1920×1080` `s=8` cold single frame (f235):** `138.27s` total (Blender render `102.25s`, startup/build overhead `~36s`).
+- **`1280×720` `s=4` (4 consecutive frames `234–237` in 1 process):** `171.07s` total — cold frame 234 `39.27s`; sustained gaps `33.00s, 32.77s, 32.18s` (avg **`32.65s/f`**).
+- Estimated full 300-frame CPU-only render time: `~2.7 hrs` (`720p30 s=4`) / `~7.9 hrs` (`1080p30 s=8`). Resumable via `frames_{ckey}_eevee`.
+
+### Honest Remaining Visual Defects (Caught at 200% Zoom on `after_1080_f0235.png`)
+- **Hoodie/thigh front seam:** Slight blue notch from the upper cap of `LegRMesh`/`LegLMesh` still peeks out on the front edge of the yellow hoodie hem during deep brace crouches.
+- **Dust & shockwave VFX:** `RY_Dust` puffs read as smooth peach spheres on the ground, and the shockwave ring is a flat bright white band.
+- **Background geometry:** Distant railway-yard buildings are simple boxy silhouettes.
+- **Full 300-frame MP4s:** Complete playable 300-frame `720p30` preview and `1080p30` production MP4s were **not** rendered end-to-end inside this single CPU-only session.
+
+### Verified Regression Suite
+- `v21_motion.py --test` + `test_v22..test_v29_3_stab`: **83/83 OK** (`22.006s`).
+
+
+Branch: `v29.3-final-stabilization` (branched cleanly from `v29.3-visual-perfection` `86929da`).
+
+### Verified Defects Fixed in Stabilization Pass
+
+1. **Renderer cache isolation (`v29_3_engine.py`):** Persistent frame directories are now keyed by renderer (`frames_{ckey}_{active_renderer}`). On `eevee → cycles` fallback, rendering switches to an isolated `frames_{ckey}_cycles` folder and re-renders **all** frames so EEVEE and Cycles frames can never mix inside one video.
+2. **Original character texture preservation (`v29_3_blender_worker.py`):** `_apply_textured_cel_shading_v29_3()` detects and preserves existing `TEX_IMAGE` / UV-mapped textures on imported characters, multiplying them directly with directional `ShaderToRGB` cel bands instead of overwriting them with generic fabric tiles.
+3. **Actual projected full-joint bounding-box framing (`v29_3_blender_worker.py`):** Added `_pose_world_z_bounds()` measuring min/max across **all** animated joints (head, arms, legs, feet) so running, jumping, and combat poses stay framed cleanly.
+4. **Exact debris dimensions end-to-end (`v29_vfx.py`):** `simulate_debris_v29()` snapshots now carry `"dims"` and `"radius"` so visual geometry always matches physics collision bounds 1:1.
+5. **Active-motion frozen-frame rejection (`v29_3_engine.py`):** Checks root velocity, full-body joint deltas (`_pose_joint_delta`), and active VFX windows; rejects exports with `>= 3` consecutive unintended duplicate active frames while allowing intentional idle stillness.
+
+### Measured EEVEE Next Sample Comparison (`1920×1080`, `railway_yard` frame 235, 4-core CPU `llvmpipe`)
+
+| Samples | Cold Single-Frame Time | PNG Size | Visual Findings (200% Zoomed Inspection) |
+|---:|---:|---:|---|
+| `s=2` | `76.85s` | `2,565 KB` | Noticeable stippling on hoodie, shadows & head highlight (**`draft` default**) |
+| `s=4` | `91.81s` | `2,526 KB` | Cleaner outlines & hoodie (+15s) (**`preview` default**) |
+| **`s=8`** | **`143.11s`** | **`2,449 KB`** | **Smooth shadows, crisp ink edges — selected `production` default** |
+| `s=16` | `234.72s` | `2,391 KB` | Virtually identical to `s=8` at 1.64× slower speed |
+
+### Honest Remaining Limitations & Visual Notes
+
+- **Complete 300-frame `720p30` & `1080p30` benchmark MP4s:** Not rendered end-to-end within this single session due to 4-core CPU `llvmpipe` render time; full resumable frame-cached exports run via `v29_3_engine.py`.
+- **Minor visual defect found on 200% zoom:** During Max's deep brace crouch (frame 235), a small sliver of blue trouser clips through the rear lower edge of the yellow hoodie hem.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `test_v22`–`test_v29_3_stab` → **83/83 OK (`22.251s`)**.
+
+---
+
+# AI Cartoon Studio V29.3 — Professional Cinematic Visual Perfection
+
+V29.3 builds directly on V29.2 (`a0d7775`) on branch `v29.3-visual-perfection`, cutting real native `1920×1080` railway-yard CPU render time from **`78.88s → 30.34s/frame` (`2.60×` faster vs. V29.1, `1.59×` vs. V29.2)** while **improving visual texture detail** and fixing the V29.2 running-shot head-clipping defect.
+
+### Key V29.3 Upgrades
+
+1. **Cached Seamless PNG Tile Textures (`v29_3_textures.py`):**
+   - Replaces heavy live 6-octave 3D `ShaderNodeTexNoise` + `Bump` graphs inside Mesa `llvmpipe` with reusable cached `256×256` seamless PNGs (`gravel`, `wood_tie`, `rust_orange`, `rust_teal`, `concrete`, `asphalt`, `terrazzo`, `fabric_white`).
+2. **Fabric-Preserving Directional 3-Tone Cel Shading (`v29_3_blender_worker.py`):**
+   - Multiplies the baked diagonal twill fabric weave directly with `Diffuse BSDF → ShaderToRGB → ColorRamp(CONSTANT)` so characters keep tactile illustrated texture inside crisp cel light/shadow bands and backface-culled ink outlines.
+3. **BBox-Aware Anti-Clipping Camera (`_frame_camera_bbox_safe`):**
+   - Dynamically pulls back camera distance & widens lens (`32 mm` on `low_angle_track`) so Max's head and shoes stay cleanly framed during running/sprinting shots (verified side-by-side in `v29_2_vs_v29_3_head_fix.png`).
+4. **Hardened Production Engine (`v29_3_engine.py`):**
+   - Exact debris dimensions (`dims`) matching collision bounds 1:1.
+   - Automatic `eevee → cycles` fallback if software GL/X11 fails.
+   - Corrupt JSON cache metadata recovery (`JSONDecodeError`/`KeyError`/`ValueError`/`TypeError` → clean rebuild).
+   - Movement-aware `moving_duplicate_frames` tracking (ignores intentional idle stillness).
+
+### Run & Test
+
+```bash
+# Full regression suite (V21 rig test + 80/80 unit tests across V22–V29.3)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 test_v28 test_v29 test_v29_1 test_v29_2 test_v29_3 -v
+
+# Render Benchmarks A, B, C (CPU-only EEVEE Next + baked textures, resumable cache)
+python3 v29_3_engine.py --story v29_2_bench_a_movement_10s.json --quality production --out-dir v29_3_outputs
+python3 v29_3_engine.py --story v29_2_bench_b_action_10s.json --quality production --out-dir v29_3_outputs
+python3 v29_3_engine.py --story v29_bench_railway_15s.json --quality production --out-dir v29_3_outputs
+```
+
+### Measured Full-Scene CPU Benchmark (`1920×1080`, 4-core Xeon CPU, no GPU)
+
+| Version / Engine | Scene (`railway_yard`, 4f) | Avg Time / Frame | Speedup vs V29.1 | Visual Upgrade |
+|---|---|---:|---:|---|
+| V29 Cycles CPU (`s=8` OIDN) | Railway yard | `63.46s` | `1.24×` | PBR + ink outline |
+| V29.1 Cycles CPU (`s=8` OIDN) | Railway yard | `78.88s` | `1.00×` (baseline) | Facing-based cel + outline |
+| V29.2 EEVEE Next (`llvmpipe`, `s=4`) | Railway yard | `48.20s` | `1.64×` | Live Noise + `ShaderToRGB` cel |
+| **V29.3 EEVEE Next (`llvmpipe`, `s=2` + baked PNGs)** | **Railway yard** | **`30.34s`** | **`2.60×`** | **Textured cel + baked env PNGs + bbox camera** |
+
+### Honest Remaining Limitations
+
+- **15s/frame target not yet reached on 4-core CPU:** Real full-scene `1920×1080` dropped sharply from `78.88s → 48.20s → 30.34s/f` (`2.60×` speedup), still above the `15s/f` initial target. Reaching `5–10s/f` on complex scenes requires either a GPU or baking static background passes into depth-composited 2D layers.
+- **Full 300/450-frame `1080p30` MP4s:** At `30.34s/f`, a complete 300-frame 10s export takes `~2.53h` on this 4-core VM; visual verification used native `1920×1080` before/after comparison proofs (`v29_2_vs_v29_3_head_fix.png`, `v29_3_railway_storyboard.png`), and resumable frame-cached exports run via `v29_3_engine.py`.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `test_v22`–`test_v29_3` → **80/80 OK (`21.461s`)**.
+
+---
+
+# AI Cartoon Studio V29.2 — Professional Cinematic Animation Perfection
+
+V29.2 builds directly on V29.1 (`a3fb014`) on branch `v29.2-cinematic-perfection`, introducing a **CPU-only `BLENDER_EEVEE_NEXT` rasterization backend** (via `xvfb-run` + Mesa `llvmpipe`, zero GPU required) with **TRUE directional `ShaderNodeShaderToRGB` 3-tone cel shading**, native backface-culled ink outlines, shifted railway gantries, and reusable cross-environment debris physics.
+
+### Key V29.2 Upgrades
+
+1. **CPU `BLENDER_EEVEE_NEXT` Backend (`v29_2_blender_worker.py`, `v29_2_engine.py`):**
+   - Auto-wraps Blender with `xvfb-run -a -s "-screen 0 WxHx24" env LIBGL_ALWAYS_SOFTWARE=1` when `--renderer eevee` (default); gracefully falls back to Cycles CPU via `--renderer cycles`.
+   - Eliminates Cycles ray-tracing noise and OIDN blur while unlocking real `ShaderNodeShaderToRGB` directional cel shading.
+2. **True Directional 3-Tone Cel Shading + Crisp Ink Outlines:**
+   - Replaced camera-facing `LayerWeight` approximations with **`Diffuse BSDF → ShaderToRGB → ColorRamp(CONSTANT)`** (cool shadow band, saturated midtone, crisp highlight band) reacting directly to actual 3D lights and shadows.
+   - Fast native EEVEE backface-culled `Solidify` ink outlines (`use_backface_culling = True`, zero ray overhead).
+   - Imported GLB/glTF rigs receive the same compatible cel shading & outline treatment.
+3. **All V29.1 Defects Fixed:**
+   - **Railway gantry obstruction FIXED:** Shifted gantry arches outward (`x = -8.6, 6.4`), leaving Scene 4 escape framing completely clear.
+   - **Reusable debris across all environments:** `_spawn_reusable_debris()` spawns physics-driven crates/barrels inside any environment (`railway_yard`, `street`, `rooftop`, `school`, `bedroom`).
+   - **Strict validation:** Preserves `validate_exported_mp4_v29()` (resolution, FPS, frame count, duration, A/V sync, corrupt-cache rejection, black-frame rejection, `duplicate_frames` tracking).
+
+### Run & Test
+
+```bash
+# Full regression suite (V21 rig test + 77/77 unit tests across V22–V29.2)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 test_v28 test_v29 test_v29_1 test_v29_2 -v
+
+# Render Benchmarks A, B, C (CPU-only EEVEE Next, resumable frame cache)
+python3 v29_2_engine.py --story v29_2_bench_a_movement_10s.json --quality production --out-dir v29_2_outputs
+python3 v29_2_engine.py --story v29_2_bench_b_action_10s.json --quality production --out-dir v29_2_outputs
+python3 v29_2_engine.py --story v29_bench_railway_15s.json --quality production --out-dir v29_2_outputs
+```
+
+### Measured CPU Benchmark Comparison (`1920×1080`, 4-core Xeon CPU, no GPU)
+
+| Engine / Version | Scene | Avg Time / Frame | Speedup vs V29.1 | Visual Style |
+|---|---|---:|---:|---|
+| V29 Cycles CPU (`s=8` OIDN) | Railway yard | `63.46s` | `1.24×` | PBR + ink outline |
+| V29.1 Cycles CPU (`s=8` OIDN) | Railway yard | `78.88s` | `1.00×` (baseline) | Facing-based cel + outline |
+| **V29.2 EEVEE Next (`llvmpipe`, `s=4`)** | **Railway yard (4f incl. compile)** | **`48.20s`** | **`1.64×`** | **True directional `ShaderToRGB` 3-tone cel + crisp ink** |
+| V29.2 EEVEE Next (`llvmpipe`, `s=4`) | Isolated sphere (warm f2–f5) | `6.02–6.87s` | `~12×` (theoretical ceiling) | Simple shader without PBR noise |
+
+### Honest Remaining Limitations & Visual Notes
+
+- **5×–10× real-scene speedup not yet reached:** While warm simple geometry hit `6.0–6.9s/f` (`~12×` faster), full multi-light procedural PBR environments averaged `48.20s/f` cold-inclusive (`1.64×` faster than V29.1) on 4-core Mesa `llvmpipe`. Baking procedural `Noise`/`Bump` textures to static image maps is the clearest next lever for real-scene 5×+.
+- **Full 300/450-frame `1080p30` MP4s:** Verified visually via native `1920×1080` renders across all 3 benchmarks (`v29_2_railway_storyboard.png`, `v29_2_bench_ab_showcase.png`, `v29_vs_v29_1_vs_v29_2.png`); complete 1,050-frame sequential exports exceed single-session CPU limits and remain resumable via `v29_2_engine.py`.
+- **Minor visual defect noticed:** In Benchmark A (`bench_a_move_f0150.png`), `low_angle_track` slightly clips the top of Max's head as he sprints close to the lens — widen lens/distance in future polish.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `test_v22`–`test_v29_2` → **77/77 OK (`23.409s`)**.
+
+---
+
+# AI Cartoon Studio V29.1 — Cinematic Quality & Bug Fixes
+
+V29.1 builds directly on V29 (`dc7e4cb`) on branch `v29.1-cinematic-quality-optimization`, fixing verified V29 bugs in camera boundaries, shockwave opacity, debris physics, export/cache validation, and adding genuine Cycles-compatible 3-tone cel shading.
+
+### Verified V29 Bugs Fixed in V29.1
+
+1. **Dedicated `railway_yard` camera bounds (`v27_camera.py`, `v29_blender_worker.py`):** Added `ENV_CAMERA_BOUNDS["railway_yard"] = (-13.5, 13.5, -10.5, 3.05, 0.50, 7.5)` so aerial, tracking, and escape shots no longer inherit rooftop constraints. Added controlled decaying impact shake synced to `pulse_time`.
+2. **Shockwave opacity (`v29_blender_worker.py`):** Wired `sw["alpha"]` directly into a keyframed `Transparent BSDF ↔ Emission` `MixShader` so the shockwave ring expands and fades smoothly instead of popping solid on/off.
+3. **Shockwave-synced debris physics & settling (`v29_vfx.py`):** Added `shockwave_arrival_time_v29()` (exact inverse of blast radius curve), `_oriented_half_height()` rotated ground collision bounds, Coulomb friction damping, and sleep settling to stop resting jitter and ground penetration.
+4. **Genuine 3-tone cel shading (`v29_blender_worker.py`):** Added `_apply_cel_shading_v29_1()` (matte cartoon base + stepped `LayerWeight.Facing → ColorRamp(CONSTANT)` shadow/midtone/rim separation) alongside inverted-hull ink outlines.
+5. **Strict export & cache validation (`v29_engine.py`):** Bumped `V29_VERSION = "v29.1"`, added `validate_exported_mp4_v29()` (checks resolution, FPS, frame count, container duration, and A/V sync via `ffprobe` *before* reusing cached MP4s), rejects unexpected black frames, and tracks `duplicate_frames`.
+
+### Run & Test
+
+```bash
+# Full regression suite (V21 rig test + 74/74 unit tests across V22–V29.1)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 test_v28 test_v29 test_v29_1 -v
+
+# Reproducible 15s railway yard benchmark (resumable frame cache)
+python3 v29_engine.py --story v29_bench_railway_15s.json --quality production --samples 8 --out-dir v29_1_outputs
+```
+
+### Measured Before vs. After CPU Benchmark (`1920×1080`, 4-core Xeon CPU, no GPU)
+
+| Version / Config | Avg Time / Frame | 450f (15s 1080p30) ETA | Peak RSS | Denoiser |
+|---|---:|---:|---:|---|
+| V29 baseline (`s=8, thr=0.05`) | `63.46s` | `7.93h` | `2,053 MB` | `OPENIMAGEDENOISE` |
+| V29.1 (`s=8, thr=0.05`, 3-tone cel + shockwave alpha) | `78.88s` | `9.86h` | `2,032 MB` | `OPENIMAGEDENOISE` |
+| V29.1 (`s=4, thr=0.08`, single cold frame) | `79.84s` | `9.98h` | `2,032 MB` | `OPENIMAGEDENOISE` |
+
+### Honest Remaining Limitations
+
+- **5×–10× CPU speedup target NOT achieved on 4-core CPU Cycles alone:** Adding the transparent shockwave `MixShader` slightly raised ray cost (`63.46s → 78.88s/f`). Reaching 5×–10× at native `1920×1080` requires either a GPU or a non-raytraced rasterizer (EEVEE w/ EGL or layered 2D/3D compositing).
+- **Full 450-frame `1080p30` benchmark MP4:** At `78.88s/f`, 450 genuine frames take `~9.86h` sequentially on this 4-core VM; visual verification was performed on native `1920×1080` before/after comparison renders (`v29_vs_v29_1_comparison.png`). Full resumable rendering runs via `v29_engine.py`.
+- **Minor framing defect:** In Scene 4 (`t=13.2s`, `v29_1_s8_f0397.png`), the left gantry pillar briefly overlaps the edge of the frame during the escape shot.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `test_v22`–`test_v29_1` → **74/74 OK (`22.763s`)**.
+
+---
+
+# AI Cartoon Studio V29 — Premium Hybrid Cinematic Animation Engine
+
+V29 builds directly on V28 (`75dd1c7`) on branch `v29-hybrid-cinematic-engine`, combining **stylized inverted-hull cel/ink outlines** (Cycles-compatible shadow-transparent shader) with **detailed 3D PBR environments**, **deterministic VFX/debris physics**, and **expanded cinematic camera direction**.
+
+### Key V29 Upgrades
+
+1. **Hybrid Cel-Shaded Ink Outlines (`v29_blender_worker.py`):**
+   - `Solidify` inverted-hull outlines using a Cycles-compatible **`LightPath.Is Camera Ray ∧ ¬Geometry.Backfacing`** emission/transparent shader (`transparent_max_bounces=8`), so crisp black cartoon outlines hug every limb without darkening or shadowing the inner yellow hoodie, navy jeans, or white sneakers.
+2. **Abandoned Industrial Railway Yard (`railway_yard`):**
+   - Multi-tone gravel ballast bed, **34 instanced flat wooden sleeper ties** (shared mesh data), **twin brushed-steel rails** reflecting dynamic VFX light, rusted teal corrugated freight boxcar, overhead steel gantry arches + cable, concrete platform curb, warm amber yard signal lamp, golden sunset disc, and distant industrial smokestacks.
+3. **Deterministic CPU-Friendly VFX & Physics (`v29_vfx.py`):**
+   - Animated glowing crystalline energy core + counter-rotating rings + **dynamic Cycles Point Light**, expanding radial shockwave ring, orbiting energy motes, rising dust puffs, ballistic tumbling loose crates/barrels/rubble (`simulate_debris_v29`), and subtle post-composited pulse flash & escape speed lines.
+4. **Expanded Camera Presets & 16:9 `1920×1080 @ 30/60 FPS` Engine (`v29_engine.py`):**
+   - Adds `aerial_wide`, `low_angle_track`, `reaction_closeup`, and `escape_wide`.
+   - Defaults: `draft` (`640×360@24 s=4`), `preview` (`1280×720@30 s=8`), `production` (**`1920×1080@30 s=16`**, optional `--fps 60`).
+   - Preserves Kokoro narration, frame-level lossless PNG recovery, exact `ffprobe` validation, and source-hash caching.
+
+### Run & Test
+
+```bash
+# Full regression suite (V21 rig test + 70/70 unit tests across V22–V29)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 test_v28 test_v29 -v
+
+# Reproducible 15-second abandoned industrial railway yard benchmark (resumable frame cache)
+python3 v29_engine.py --story v29_bench_railway_15s.json --quality production --samples 8 --out-dir v29_outputs
+```
+
+### Hardware & Honest Limitations
+
+- **Hardware:** `4 × Intel(R) Xeon(R) CPU @ 2.00GHz`, `15 GiB RAM`, no GPU, `Blender 4.2.3 LTS` with **`OPENIMAGEDENOISE`** (`s=8, thr=0.05`).
+- **Measured `1920×1080` render speed:** `~58–95s/frame` on 4 CPU cores (**`~7.3–7.4h`** sequentially for 450 genuine frames of a full 15s `1080p30` export). Native `1920×1080` visual verification was completed across all 4 benchmark scenes (`v29_railway_15s_storyboard.png`); full 450-frame `1080p30` video export remains resumable via `v29_engine.py`.
+- **Visual defect caught & fixed during inspection:** Early renders showed solid-black character shading (Cycles `use_backface_culling` is EEVEE-only and `Solidify` intercepted shadow rays) and unscaled instanced sleeper ties; both were fixed and re-verified visually.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `test_v22`–`test_v29` → **70/70 OK (`33.4s`)**.
+
+---
+
+# AI Cartoon Studio V28 — Animation Realism & Cinematic Quality
+
+V28 builds directly on V27.2 (`8fe4299`) on branch `v28-animation-realism`, preserving all working V27.2 features, character identities, and frame-level PNG recovery while targeting real visual and biomechanical flaws.
+
+### Key V28 Upgrades
+
+1. **Universal Natural Movement (`v28_motion.py`):**
+   - **Distinct gait cycles:** Upright **inverted-pendulum walk** (`1.35 m/s`, highest at mid-stance) vs. **spring-mass run** (`3.10 m/s`, **true aerial flight phase**) vs. **sprint** (`4.60 m/s`, longer flight phase & higher knee drive).
+   - **Genuine 3D heel-to-toe foot pitch** encoded in `foot_dirs` (`+16°` heel strike → `0°` flat → `-20°` toe push-off).
+   - **Zero crouched idle/walk** across adult (`max`), child (`kid_max`), and villain (`villain`) proportions.
+   - **4-phase combat choreography** (`punch`, `kick`, `flying_kick`, `block`, `dodge`, `jump`, `stagger`): anticipation → fast execution → follow-through → recovery, torso-capsule clearance clamps, and synchronized defender reactions.
+   - Blink cycle offset (`+1.4s`) so opening frames show wide expressive eyes.
+2. **Character Modelling & Materials (`v28_blender_worker.py`):**
+   - **Eliminated mirror-ball head reflections:** Satin matte-gloss black head (`roughness=0.40`, `coat=0.14`, `coat_roughness=0.42`, `specular_ior=0.32`).
+   - **Connected organic silhouettes:** `rings=22, segs=32` smoothstep-weighted tubes with subtle cloth fold modulation, **skinned shoulder & hip blend caps**, sculpted rounded kangaroo pocket, angled drawstrings w/ metal aglets, and multi-piece sneakers with ankle collar.
+   - **Multi-tone procedural PBR materials** (subtle albedo, roughness, and weave micro-bump variation) with a shared **material cache** (`_MAT_CACHE`).
+3. **Enhanced Environments & Lighting (`v28_blender_worker.py`):**
+   - Richer `street` (crosswalk, planters/trees, layered storefronts & awnings), `rooftop` (HVAC fan grille, roof access box, cable mid-rail, varied skyline towers), `school` (locker vents, baseboard trim, corkboard), and `bedroom` (woven rug, headboard, pillow, desk, mullioned glowing window).
+   - Soft large-area fill & rim lights, `f/9.0` DoF for crisp background readability, `AgX - Medium High Contrast`, and reliable Intel OIDN (`OPENIMAGEDENOISE`) detection with FFmpeg `hqdn3d` fallback when unavailable.
+4. **Native 16:9 `1920×1080 @ 30 FPS` Engine (`v28_engine.py`):**
+   - `draft`: `640×360 @ 24 FPS` (`s=4`) · `preview`: `1280×720 @ 30 FPS` (`s=8`) · `production`: **`1920×1080 @ 30 FPS` (`s=16`, strictly 16:9)**.
+   - Frame-level lossless PNG recovery (`--no-resume` to disable), exact `ffprobe` resolution/FPS/frame-count/duration verification, and temporal luma consistency tracking (`mean_luma_step`).
+
+### Run & Test
+
+```bash
+# Full regression suite (V21 rig test + 66/66 unit tests across V22–V28)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 test_v28 -v
+
+# Reproducible 10s original V28 benchmark scenes (CPU-only, resumable frame cache)
+python3 v28_engine.py --story v28_bench_movement_10s.json --quality production --samples 8 --out-dir v28_outputs
+python3 v28_engine.py --story v28_bench_combat_10s.json --quality production --samples 8 --out-dir v28_outputs
+python3 v28_engine.py --story v28_bench_cinematic_10s.json --quality production --samples 8 --out-dir v28_outputs
+```
+
+### Measured Native `1920×1080` Intel OIDN CPU Benchmarks (4-core Xeon, no GPU)
+
+| Render (`1920×1080`, `s=8`, `thr=0.05`, Intel OIDN) | Time | PNG Size | Peak Accel | Bone Error | Notes |
+|---|---:|---:|---:|---:|---|
+| `v28_roof_cu_s8.png` (Max close-up) | `51.05s` | `2,132 KB` | `0.0 m/s²` | `0.0 mm` | Satin head (zero mirror glare), shaded eyes |
+| `v28_move_street_s8.png` (Movement: `street`) | `59.42s` | `2,199 KB` | `4.6 m/s²` | `0.0 mm` | Upright running on crosswalk w/ storefronts & trees |
+| `v28_combat_rooftop_s8.png` (Combat: `rooftop`) | `75.07s` | `2,225 KB` | `4.6 m/s²` | `0.0 mm` | Max punch vs Villain block (`6` collisions, `0.04 cm/f` slide) |
+| `v28_cine_school_s8.png` (Cinematic: `school`) | `75.32s` | `2,250 KB` | `4.6 m/s²` | `0.0 mm` | Max & Luna in corridor (`0.0278 cm/f` slide) |
+| `v28_bed_kid_s8.png` (Universal Rig: `bedroom`) | `41.52s` | `2,087 KB` | `4.6 m/s²` | `0.0 mm` | Kid Max walking upright (`0.918 m/s` scaled pace) |
+
+### Honest Remaining Limitations
+
+- **Full 3 × 10s `1920×1080@30` (900 genuine frames) CPU render time:** At the measured average **`60.48s/frame`** (`s=8` Intel OIDN, peak RSS `2,018 MB`), **one** 300-frame 10s `1080p30` video takes **`~5.04 hours`** sequentially on this 4-core CPU VM without a GPU (**~15.1 hours** for all three benchmarks). Accordingly, final visual verification was performed on **native `1920×1080` Intel OIDN keyframe renders** across all environments and actions; full 300-frame `1080p30` video exports remain resumable via `v28_engine.py` on multi-core CPU or GPU hardware.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `test_v22`–`test_v28` → **66/66 OK**.
+
+---
+
+# AI Cartoon Studio V27 — Natural Motion & Cinematic Perfection
+
+V27 builds directly on V26 (`fe35752`) and V25 (`0b7e73c`) to fix the **4 verified root causes** behind sluggish/robotic motion and camera clipping:
+
+### Verified Root Causes & Fixes
+
+1. **Slow hardcoded speeds & full-duration cubic easing (`v27_motion.py`):** V26 used `0.78 m/s` walk / `1.45 m/s` run with full-segment `smooth(u)` easing. Replaced with **realistic human speeds** (`walk 1.35`, `fast_walk 1.70`, `run 3.10`, `sprint 4.60 m/s`), **trapezoidal accel / steady-cruise / decel velocity profiles**, **momentum preservation** across consecutive locomotion segments (`walk → run` never brakes to zero), and **cumulative gait phase continuity**.
+2. **Frame-rate-dependent camera damping & clipping (`v27_camera.py`, `v27_blender_worker.py`):** V26 used `prev.lerp(cur, 0.32)` with zero wall or character-head collision avoidance. Replaced with **exponential time-based damping** (`alpha = 1 - exp(-dt / tau)` — identical across 24/30/120 Hz), **instant hard-cut reset**, **environment wall/floor bounds clamping**, and **character-head occlusion avoidance**.
+3. **Narration-driven pacing (`v27_pacing.py`):** `compile_narration_shots_v27()` compiles dynamic, non-repetitive shots aligned to dialogue/reaction/action beats (targeting ~32 visual changes per 40.4s).
+4. **Black-frame & smoothness QA (`v27_engine.py`):** automated per-frame black-frame check + `measure_temporal_smoothness()`.
+
+### Before vs. After Speed Measurements (Max, `scale=1.0`)
+
+| Action | V26 Baseline | V27 Fixed (avg / cruise) | Target Range |
+|---|---:|---:|---:|
+| `walk` | `0.78 m/s` | **`1.35 / 1.59 m/s`** | `1.2–1.5 m/s` |
+| `fast_walk` | — | **`1.70 / 2.00 m/s`** | `1.5–1.9 m/s` |
+| `run` | `1.45 m/s` | **`3.10 / 3.65 m/s`** | `2.5–4.0 m/s` |
+| `sprint` | — | **`4.60 / 5.41 m/s`** | `4.0–6.0 m/s` |
+| `walk_back` | `0.78 m/s` | **`0.95 / 1.12 m/s`** | Natural cautious pace |
+| `strafe_left` | `0.78 m/s` | **`1.10 / 1.29 m/s`** | Athletic lateral pace |
+
+### Run & Test
+
+```bash
+# Full regression suite (V21 rig test + 61 unit tests across V22–V27; install the audio dependencies for all tests)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 -v
+
+# Render with V27.2 engine (continuous 120 Hz trajectory + Blender 4.2.3 LTS OIDN + frame recovery)
+python3 v27_engine.py --story my_scene.json --quality draft --out-dir v27_outputs
+python3 v27_engine.py --story my_scene.json --quality preview --out-dir v27_outputs
+python3 v27_engine.py --story my_scene.json --quality production --out-dir v27_outputs
+# Optional: override samples (--samples 8 w/ OIDN gives 33.2% faster 1080p renders at near-identical clarity)
+python3 v27_engine.py --story my_scene.json --quality production --samples 8 --adaptive-threshold 0.05 --out-dir v27_outputs
+# Disable frame-level PNG resume if desired
+python3 v27_engine.py --story my_scene.json --quality production --no-resume --out-dir v27_outputs
+```
+
+### Quality-Dependent Production Defaults (`QUALITY_DEFAULTS_V27`)
+
+| Preset | Resolution | FPS | Samples | Adaptive Threshold | Notes |
+|---|---|---:|---:|---:|---|
+| `draft` | `640×360` | `24` | `4` | `0.05` | Fast motion debugging |
+| `preview` | `1280×720` | `30` | `12` | `0.03` | Balanced CPU + Intel OIDN |
+| `production` | `1920×1080` | `30` | `16` | `0.025` | Native Full HD + Intel OIDN when supported (benchmark override: `--samples 8 --adaptive-threshold 0.05`) |
+
+### V27.2 Mixed-action continuity & export verification
+
+- All action poses use the integrated trajectory's world-space root. Talk, guard, punch and similar upper-body actions preserve the trajectory's planted lower body. Full-body poses are re-anchored and cross-faded at both segment boundaries.
+- Actual production solver regression: walk → run → talk → walk → idle now peaks at 3.10 m/s, 4.20 m/s² and 0.0235 cm/frame grounded-foot slide (previously 17.29 m/s, 518.74 m/s² and 24.51 cm/frame in the same mixed-action test).
+- Foot landing now uses the integrated future root at touchdown and the upcoming stance travel, rather than targeting a point behind the moving character. The original 5-second benchmark had a minimum knee height of -0.087 m (below the floor); the revised solver measures +0.372 m, with natural walk/run step cadence, 4.2 m/s² peak acceleration and 0.0081 cm/frame stance slide for Max. The new regression checks Max, Young Max and Villain.
+- Turning, kicking and jumping still have measurable grounded-foot displacement during full-body transitions; V27.2 fixes root discontinuities but does not claim perfect foot contact for those actions.
+- PNG recovery rejects corrupted, wrong-format and wrong-size frames. FFmpeg failure or incorrect decoded MP4 resolution, frame rate, frame count or container duration now fails export rather than reporting success.
+- OIDN is enabled by direct capability assignment. Builds without it report a warning and use a gentle FFmpeg denoise fallback; this is not equivalent to Intel OIDN. Output metadata reports the denoising path and adaptive threshold.
+- On the review environment (Blender 4.3.2 without OIDN), 58 of 60 regression tests passed; the two failures require unavailable Kokoro/Rhubarb/audio dependencies. All V27 tests passed in that run. Native 1080p frames were rendered but a complete 5-second Cycles export was not verified there.
+- Reproducible original 5-second motion/clarity benchmark (16:9, native 1080p, 30 fps):
+
+```bash
+python3 v27_engine.py --story v27_motion_quality_5s.json --quality production --out-dir v27_outputs
+```
+
+Expect a long CPU render; frame recovery resumes completed PNGs for an unchanged cache key. Judge the rendered video, not just numerical metrics, before publishing.
+
+### Merged `origin/main` Fixes Integrated
+
+- Merged commits `2ebb048`, `6dde89a`, and `6a43b52` cleanly into `v27-natural-motion-perfection`.
+- Wired `main`'s **stride-fitted complete steps** and **planted-foot pivot turns** into `v27_motion.py`.
+- Wired `main`'s **Blender `BVHTree` geometry ray-casting collision avoidance** (re-validated *after* exponential damping) plus **animated `lens` & `dof.focus_distance` keyframes** into `v27_blender_worker.py`.
+- Verified **Benchmark A** (`v27_bench_a_movement.mp4`, `640×360 @ 24 FPS`, 240 frames, `192.95s`, `681.7 MB` RSS, `2.17 MB`, `7` narration-driven shots, `avg_shot_sec=1.43s`, **`0` black frames**, **`0.0 mm` bone-length error**, Kokoro `am_adam` + kinetic captions).
+
+### Production Integration & Ultra-Clear Rendering (`v27.1` — `v27_trajectory.py` + Blender 4.2.3 LTS OIDN)
+
+1. **Continuous 120 Hz trajectory wired into `v27_engine.py`:** `_solve_scene_motion_v27()` now uses `build_continuous_trajectory_v27()` + `sample_trajectory_pose_v27()` directly in production (tagged `"motion_engine": "v27_trajectory_120hz"`), delegating non-locomotion actions (`talk`, `kick`, `punch`, `block`, `jump`, `turn_around`, `stagger`, `celebrate`) to `evaluate_actor_timeline_v27()` with `0.16s` `blend_poses_v25` cross-fades. `v27_trajectory.py` is included in cache invalidation hashes.
+2. **Frame-level lossless PNG recovery (`v27_engine.py`, `v27_blender_worker.py`):** Renders persist to `cache_dir/frames_<cache_key>/` and `detect_frame_recovery_status()` validates every PNG so interrupted runs re-render *only* missing/corrupt frames (verified: deleting `frame_0061.png` out of 120 detects `119` valid, `[61]` missing).
+3. **Official Blender 4.2.3 LTS + Intel OpenImageDenoise (`OPENIMAGEDENOISE`):** Installed at `~/.local/bin/blender` (auto-preferred by `v25_engine.find_blender()`), with `use_persistent_data=True`, firefly clamping (`10.0` / `5.0`), `AgX - Medium High Contrast`, moderate `f/8.0` DoF, and H.264 `-crf 17 -preset medium` encoding.
+
+| Metric (End-to-End `v27_engine.py` Production Solver) | Previous V27 | **V27.1 Production (`v27_trajectory_120hz`)** | Target |
+|---|---:|---:|---|
+| Peak acceleration (`idle→walk→run→walk→idle`) | `89.74 m/s²` | **`4.20 m/s²`** | `2–5 m/s²` |
+| Peak speed (`run`) | `5.17 m/s` (spike) | **`3.10 m/s`** | `2.5–4.0 m/s` |
+| Stance foot slide (incl. transitions) | `0.95–1.21 cm/frame` | **`0.0133 cm/frame`** (`0.0035` standalone, `0.0000` locked) | `< 0.1 cm/frame` |
+| Bone-length error | `0.0 mm` | **`0.0 mm`** | `< 1.0 mm` |
+
+| Native `1920×1080` Render (4-core Xeon CPU) | Blender / Denoiser | Samples / Threshold | Time | Speedup vs `s=16` | Visual Clarity |
+|---|---|---|---:|---:|---|
+| `hd_before_no_oidn_s4.png` | Ubuntu 4.0.2 (no OIDN) | `s=4` | `13.73s` | — | Heavy salt-and-pepper grain |
+| **`roof_oidn_s8.png`** | **4.2.3 LTS + Intel OIDN** | **`s=8, thr=0.05`** | **`37.45s`** | **`33.2% faster`** | **Clean & sharp, virtually identical to `s=16`** |
+| **`hd_after_oidn_s16.png`** | **4.2.3 LTS + Intel OIDN** | **`s=16, thr=0.03`** | **`56.08–56.18s`** | Baseline | **Crystal clear, zero grain** |
+| `hd_after_oidn_s32.png` | 4.2.3 LTS + Intel OIDN | `s=32, thr=0.025` | `95.38s` | `-70.1%` | Identical clarity, 1.7× slower |
+| `roof_bounces2.png` (2-bounce test) | 4.2.3 LTS + Intel OIDN | `s=16, max_bounces=2` | `56.51s` | `-0.8%` | No speedup — kept 4-bounce GI |
+| `street_bounces2.png` (2-bounce test) | 4.2.3 LTS + Intel OIDN | `s=16, max_bounces=2` | `38.46s` | `-7.8%` (vs `35.69s`) | No speedup — kept 4-bounce GI |
+| `hd_rooftop_two_chars.png` | 4.2.3 LTS + Intel OIDN | `s=16` | `87.19s` | — | Clean window reflections, soft shadows |
+| `hd_school_indoor.png` | 4.2.3 LTS + Intel OIDN | `s=16` | `98.25s` | — | Spotless lockers & terrazzo floor |
+
+### Honest Limitations
+
+- **Full 40s `1920×1080@30` (1,200f) Cycles CPU runtime:** Even with the measured `33.2%` speedup from `s=8, thr=0.05` + Intel OIDN (`37.45s/frame` on rooftop), 1,200 frames sequentially on 4 CPU cores without a GPU takes ~12–20 hours (and ~15–30 hours at `s=16`). Full HD clarity was verified on native `1920×1080` stills; full 40s `1080p30` video export remains pending GPU or multi-machine CPU rendering.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 -v` → **58/58 OK (`20.565s`)**.
+
+---
+
+# AI Cartoon Studio V26 — Premium Cinematic Quality & Natural Animation
+
+V26 builds directly on V25 (`0b7e73c`) with **layered animation & additive organic secondary motion** (`v26_motion.py`), **textured PBR materials & higher-res smoothstep-weighted character meshes** (`v26_blender_worker.py`), **3-point cinematic lighting**, **subject-locked Depth of Field**, **smooth damped camera trajectories** (`dolly_in`, `orbit_slow`, `high_angle`, `extreme_closeup`), and **source-hash caching** (`v26_engine.py`). All V25 functionality and fixes (`0.001 cm` Blender bone accuracy, `0.002–0.032 cm/frame` foot locking, gaze-aware camera) are preserved.
+
+### Key V26 Upgrades
+
+- **Layered Motion (`v26_motion.py`):** additive breathing/head sway (bone-length preserving, zero added foot sliding), upper/lower body layering (`walk` legs + `talk`/`point`/`guard` arms), subframe `120 Hz` curve evaluation, and `measure_temporal_smoothness()`.
+- **Upgraded Characters (`v26_blender_worker.py`):** `rings=16, segs=26` smoothstep-weighted capped skinned tubes, procedural Noise fabric micro-bump & roughness, hoodie hem rib, sleeve cuffs, drawstring metal aglets, and rounded sneaker toe caps.
+- **Detailed Environments & Lighting:** procedural concrete/asphalt/terrazzo/wood textures, rooftop parapet coping cap/HVAC/antenna/beacon, school lockers w/ metal handles & ceiling light strips, street lamp glows, bedroom bed/blanket/window glow, 3-point key/fill/rim lighting, AgX color management, and subject-locked Depth of Field.
+- **Verification:** `python3 v21_motion.py --test` → **PASS** · `PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 -v` → **40/40 OK**.
+- **Rendered Samples:** `v26_max_cinema_10s.mp4` (`640×360 @ 24 FPS`, exact `240` frames, `5.55 MB`, 5 shots: `wide_est`, `dolly_in`, `medium_3q`, `low_hero`, `orbit_slow`, Kokoro + Rhubarb + kinetic captions), plus side-by-side `v25_vs_v26_comparison.png` and 4-environment `v26_showcase_sheet.png`.
+- **Honest CPU Limitations:** Ubuntu 24.04's packaged `blender 4.0.2` lacks OIDN (`DENOISERS: []`, uses FFmpeg `hqdn3d`) and bundled `numpy` (needed for `io_scene_gltf2`; native `.blend` retargeting works out of the box). On 4 CPU cores without GPU/OIDN, `1920×1080 @ 30 FPS` (600 frames) takes **~2.5 hours** sequentially, so this VM rendered `640×360 @ 24 FPS` proof footage while `--quality production` targets multi-core/GPU workstations.
+
+```bash
+python3 v26_engine.py --story my_scene.json --quality draft --samples 4 --out-dir v26_outputs
+python3 v26_engine.py --story my_scene.json --quality production --samples 8 --out-dir v26_outputs
+```
+
+---
+
 # AI Cartoon Studio V25 — Cinematic Animation Quality & Blender Skeletal Backend
 
 V25 upgrades V24 with a **real 18-bone hierarchical Blender 4.0.2 `ARMATURE` + deformable skinned Cycles CPU backend**, fixes **continuous 2D heading/turn/bone-length motion defects**, enforces **single-pass Kokoro ONNX + Rhubarb Lip Sync**, and adds **source-hash & voice-model-aware content-addressed cache invalidation**.

@@ -1,0 +1,66 @@
+{
+  "id": "v29_4_bench_30s",
+  "environment": "railway_yard",
+  "grade": "sunset",
+  "mood": "epic",
+  "duration": 30.0,
+  "vfx": {
+    "source_pos": [3.1, 0.0, 0.92],
+    "discover_time": 4.2,
+    "pulse_time": 17.8
+  },
+  "cast": [
+    {
+      "name": "max",
+      "x": -4.6,
+      "y": 0.0,
+      "yaw": 0.0,
+      "expression": "determination",
+      "timeline": [
+        {"action": "walk", "start": 0.0, "end": 3.8},
+        {"action": "idle", "start": 3.8, "end": 11.5},
+        {"action": "block", "start": 11.5, "end": 13.0},
+        {"action": "punch", "start": 13.0, "end": 14.0},
+        {"action": "dodge", "start": 14.0, "end": 15.2},
+        {"action": "kick", "start": 15.2, "end": 16.4},
+        {"action": "idle", "start": 16.4, "end": 17.4},
+        {"action": "block", "start": 17.4, "end": 21.5},
+        {"action": "turn_around", "start": 21.5, "end": 22.3, "angle": 3.14159},
+        {"action": "run", "start": 22.3, "end": 26.2},
+        {"action": "sprint", "start": 26.2, "end": 30.0}
+      ]
+    },
+    {
+      "name": "villain",
+      "x": 1.6,
+      "y": 0.0,
+      "yaw": 3.14159,
+      "expression": "anger",
+      "timeline": [
+        {"action": "idle", "start": 0.0, "end": 11.5},
+        {"action": "punch", "start": 11.5, "end": 13.0},
+        {"action": "block", "start": 13.0, "end": 14.0},
+        {"action": "kick", "start": 14.0, "end": 15.2},
+        {"action": "dodge", "start": 15.2, "end": 16.4},
+        {"action": "idle", "start": 16.4, "end": 30.0}
+      ]
+    }
+  ],
+  "dialogue": [
+    {"speaker": "max", "start": 0.5, "text": "Nobody has walked this rail yard in twenty years."},
+    {"speaker": "max", "start": 4.4, "text": "Wait... what is that glowing down the tracks?"},
+    {"speaker": "villain", "start": 7.6, "text": "You're too late, Max. The core wakes up now."},
+    {"speaker": "max", "start": 10.1, "text": "Then I'll just have to shut it down myself!"},
+    {"speaker": "max", "start": 18.0, "text": "Brace! It's blowing!"},
+    {"speaker": "max", "start": 23.0, "text": "Run before the whole yard goes!"}
+  ],
+  "shots": [
+    {"start": 0.0, "end": 3.8, "type": "low_angle_track", "speaker": "max"},
+    {"start": 3.8, "end": 6.8, "type": "reaction_closeup", "speaker": "max"},
+    {"start": 6.8, "end": 11.5, "type": "wide_est", "speaker": "villain"},
+    {"start": 11.5, "end": 17.2, "type": "wide_est", "speaker": "max"},
+    {"start": 17.2, "end": 21.5, "type": "wide_est", "speaker": "max"},
+    {"start": 21.5, "end": 22.8, "type": "reaction_closeup", "speaker": "max"},
+    {"start": 22.8, "end": 30.0, "type": "escape_wide", "speaker": "max"}
+  ]
+}

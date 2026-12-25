@@ -1,0 +1,41 @@
+{
+  "id": "v29_3_motion_preview_10s",
+  "environment": "railway_yard",
+  "grade": "sunset",
+  "mood": "epic",
+  "duration": 10.0,
+  "vfx": {
+    "source_pos": [2.9, 0.0, 0.92],
+    "discover_time": 2.6,
+    "pulse_time": 4.4
+  },
+  "cast": [
+    {
+      "name": "max",
+      "x": -3.8,
+      "y": 0.0,
+      "yaw": 0.0,
+      "expression": "determination",
+      "timeline": [
+        {"action": "walk", "start": 0.0, "end": 2.4},
+        {"action": "idle", "start": 2.4, "end": 4.2},
+        {"action": "block", "start": 4.2, "end": 6.0},
+        {"action": "turn_around", "start": 6.0, "end": 6.6, "angle": 3.14159},
+        {"action": "run", "start": 6.6, "end": 8.4},
+        {"action": "sprint", "start": 8.4, "end": 10.0}
+      ]
+    }
+  ],
+  "dialogue": [
+    {"speaker": "max", "start": 0.3, "text": "Nobody has used this rail yard in years."},
+    {"speaker": "max", "start": 2.7, "text": "Wait... what is that glowing?"},
+    {"speaker": "max", "start": 4.6, "text": "Brace! It's blowing!"},
+    {"speaker": "max", "start": 7.0, "text": "Time to run!"}
+  ],
+  "shots": [
+    {"start": 0.0, "end": 2.4, "type": "low_angle_track", "speaker": "max"},
+    {"start": 2.4, "end": 4.2, "type": "reaction_closeup", "speaker": "max"},
+    {"start": 4.2, "end": 6.6, "type": "wide_est", "speaker": "max"},
+    {"start": 6.6, "end": 10.0, "type": "escape_wide", "speaker": "max"}
+  ]
+}

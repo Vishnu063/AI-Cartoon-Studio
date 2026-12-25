@@ -1,0 +1,49 @@
+{
+  "id": "v28_bench_combat_10s",
+  "environment": "rooftop",
+  "grade": "sunset",
+  "mood": "epic",
+  "duration": 10.0,
+  "cast": [
+    {
+      "name": "max",
+      "x": -1.1,
+      "y": 0.0,
+      "yaw": 0.0,
+      "expression": "determination",
+      "timeline": [
+        {"action": "idle", "start": 0.0, "end": 0.8},
+        {"action": "walk", "start": 0.8, "end": 1.6},
+        {"action": "punch", "start": 1.6, "end": 2.4},
+        {"action": "idle", "start": 2.4, "end": 3.2},
+        {"action": "block", "start": 3.2, "end": 4.2},
+        {"action": "kick", "start": 4.2, "end": 5.3},
+        {"action": "dodge", "start": 5.3, "end": 6.4},
+        {"action": "punch", "start": 6.4, "end": 7.4},
+        {"action": "idle", "start": 7.4, "end": 10.0}
+      ]
+    },
+    {
+      "name": "villain",
+      "x": 1.1,
+      "y": 0.0,
+      "yaw": 3.14159,
+      "expression": "anger",
+      "timeline": [
+        {"action": "idle", "start": 0.0, "end": 1.5},
+        {"action": "block", "start": 1.5, "end": 2.5},
+        {"action": "idle", "start": 2.5, "end": 3.2},
+        {"action": "punch", "start": 3.2, "end": 4.2},
+        {"action": "dodge", "start": 4.2, "end": 5.3},
+        {"action": "kick", "start": 5.3, "end": 6.4},
+        {"action": "stagger", "start": 6.4, "end": 7.6},
+        {"action": "idle", "start": 7.6, "end": 10.0}
+      ]
+    }
+  ],
+  "shots": [
+    {"start": 0.0, "end": 3.0, "type": "wide_est", "speaker": "max"},
+    {"start": 3.0, "end": 6.5, "type": "orbit_slow", "speaker": "villain"},
+    {"start": 6.5, "end": 10.0, "type": "medium_3q", "speaker": "max"}
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "id": "v29_sample_arjun_mira_10s",
+  "environment": "street",
+  "grade": "noir",
+  "mood": "epic",
+  "duration": 10.0,
+  "vfx": {
+    "source_pos": [2.8, 0.0, 0.90],
+    "discover_time": 2.6,
+    "pulse_time": 5.4,
+    "debris": [
+      {"name": "CrateA",  "pos": [2.2,  1.2, 0.26], "radius": 0.26, "mass": 1.0, "yaw": 0.2},
+      {"name": "BarrelA", "pos": [1.4, -1.1, 0.34], "radius": 0.34, "mass": 1.2, "yaw": 0.0}
+    ]
+  },
+  "cast": [
+    {
+      "name": "arjun",
+      "x": -3.2,
+      "y": -0.25,
+      "yaw": 0.0,
+      "expression": "surprise",
+      "timeline": [
+        {"action": "walk", "start": 0.0, "end": 2.4},
+        {"action": "idle", "start": 2.4, "end": 5.2},
+        {"action": "block", "start": 5.2, "end": 6.8},
+        {"action": "turn_around", "start": 6.8, "end": 7.4, "angle": 3.14159},
+        {"action": "run", "start": 7.4, "end": 10.0}
+      ]
+    },
+    {
+      "name": "mira",
+      "x": -1.5,
+      "y": 0.55,
+      "yaw": -0.15,
+      "expression": "determination",
+      "timeline": [
+        {"action": "idle", "start": 0.0, "end": 5.2},
+        {"action": "block", "start": 5.2, "end": 6.8},
+        {"action": "turn_around", "start": 6.8, "end": 7.4, "angle": 3.14159},
+        {"action": "run", "start": 7.4, "end": 10.0}
+      ]
+    }
+  ],
+  "dialogue": [
+    {"speaker": "arjun", "start": 0.4, "text": "Every streetlight went out at midnight... except one."},
+    {"speaker": "mira", "start": 3.1, "text": "That's not a streetlamp, Arjun. It's a countdown."},
+    {"speaker": "arjun", "start": 5.6, "text": "Brace! Run!"}
+  ],
+  "shots": [
+    {"start": 0.0, "end": 2.8, "type": "low_angle_track", "speaker": "arjun"},
+    {"start": 2.8, "end": 5.2, "type": "reaction_closeup", "speaker": "mira"},
+    {"start": 5.2, "end": 7.2, "type": "wide_est", "speaker": "arjun"},
+    {"start": 7.2, "end": 10.0, "type": "escape_wide", "speaker": "arjun"}
+  ]
+}

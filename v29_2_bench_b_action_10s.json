@@ -1,0 +1,46 @@
+{
+  "id": "v29_2_bench_b_action_10s",
+  "environment": "rooftop",
+  "grade": "sunset",
+  "mood": "epic",
+  "duration": 10.0,
+  "cast": [
+    {
+      "name": "arjun",
+      "x": -1.15,
+      "y": 0.0,
+      "yaw": 0.0,
+      "expression": "determination",
+      "timeline": [
+        {"action": "idle", "start": 0.0, "end": 0.8},
+        {"action": "punch", "start": 0.8, "end": 1.8},
+        {"action": "block", "start": 1.8, "end": 2.9},
+        {"action": "kick", "start": 2.9, "end": 4.0},
+        {"action": "dodge", "start": 4.0, "end": 5.2},
+        {"action": "punch", "start": 5.2, "end": 6.3},
+        {"action": "idle", "start": 6.3, "end": 10.0}
+      ]
+    },
+    {
+      "name": "zero",
+      "x": 1.15,
+      "y": 0.0,
+      "yaw": 3.14159,
+      "expression": "anger",
+      "timeline": [
+        {"action": "idle", "start": 0.0, "end": 0.8},
+        {"action": "block", "start": 0.8, "end": 1.8},
+        {"action": "punch", "start": 1.8, "end": 2.9},
+        {"action": "dodge", "start": 2.9, "end": 4.0},
+        {"action": "kick", "start": 4.0, "end": 5.2},
+        {"action": "stagger", "start": 5.2, "end": 6.5},
+        {"action": "idle", "start": 6.5, "end": 10.0}
+      ]
+    }
+  ],
+  "shots": [
+    {"start": 0.0, "end": 2.9, "type": "wide_est", "speaker": "arjun"},
+    {"start": 2.9, "end": 6.4, "type": "orbit_slow", "speaker": "zero"},
+    {"start": 6.4, "end": 10.0, "type": "medium_3q", "speaker": "arjun"}
+  ]
+}
