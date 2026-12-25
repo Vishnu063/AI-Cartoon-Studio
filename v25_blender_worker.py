@@ -20,6 +20,7 @@ from pathlib import Path
 
 import bpy
 from mathutils import Euler, Matrix, Quaternion, Vector
+from mathutils.bvhtree import BVHTree
 
 # Common humanoid skeleton naming aliases for imported GLB/glTF/Mixamo/Rigify characters
 AUTO_BONE_ALIASES = {
@@ -717,6 +718,62 @@ def compute_camera_pose(stype: str, cp: list, sp_i: int, ls_i: int):
     return pos, tgt
 
 
+
+def build_environment_collision_tree():
+    """Build a world-space BVH from static set geometry before adding characters."""
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    vertices, polygons = [], []
+    for obj in bpy.context.scene.objects:
+        if obj.type != "MESH" or obj.hide_render:
+            continue
+        ev = obj.evaluated_get(depsgraph)
+        mesh = ev.to_mesh()
+        try:
+            offset = len(vertices)
+            vertices.extend(ev.matrix_world @ v.co for v in mesh.vertices)
+            polygons.extend(tuple(offset + i for i in face.vertices) for face in mesh.polygons)
+        finally:
+            ev.to_mesh_clear()
+    return BVHTree.FromPolygons(vertices, polygons) if polygons else None
+
+
+def avoid_camera_obstruction(pos, tgt, collision_tree, clearance=0.15):
+    """Find an unobstructed subject sightline, preserving the desired angle when possible.
+
+    Returns the corrected position and a focal length multiplier to preserve framing
+    when a wall requires a shorter camera distance.
+    """
+    if collision_tree is None:
+        return pos, 1.0
+    delta = pos - tgt
+    distance = delta.length
+    if distance < 1e-6:
+        return pos, 1.0
+
+    best_pos, best_dist = None, 0.0
+    # Check the intended sightline, then nearby azimuths if blocked.
+    # Reserve clearance so the camera does not sit directly on a wall.
+    for deg in (0, 15, -15, 30, -30, 45, -45, 60, -60, 90, -90, 135, -135, 180):
+        direction = Quaternion((0, 0, 1), math.radians(deg)) @ delta.normalized()
+        if (tgt + direction * distance).z < 0.45:
+            continue
+        allowed = distance
+        hit = collision_tree.ray_cast(tgt, direction, distance + clearance)
+        if hit[0] is not None:
+            allowed = min(allowed, max(0.0, hit[3] - clearance))
+        candidate = tgt + direction * allowed
+        if candidate.z < 0.45:
+            continue
+        if allowed > best_dist:
+            best_pos, best_dist = candidate, allowed
+        # Retain original composition when a small dolly-in is enough.
+        if allowed >= max(0.8, distance * 0.68):
+            return candidate, allowed / distance
+    if best_pos is None or best_dist < 0.55:
+        raise RuntimeError("No clear camera sightline from subject; check scene placement and set geometry.")
+    return best_pos, best_dist / distance
+
 def main():
     argv = sys.argv
     if "--" not in argv:
@@ -759,6 +816,7 @@ def main():
 
     _build_environment_blender(job.get("environment", "rooftop"), job.get("grade", "sunset"))
 
+    collision_tree = build_environment_collision_tree()
     rest_frames = job["poses_per_frame"][0]
     chars = []
     for ci, prof in enumerate(job["profiles"]):
@@ -791,6 +849,9 @@ def main():
         ls_i = (1 - sp_i) if len(cp) >= 2 else sp_i
 
         pos, tgt = compute_camera_pose(stype, cp, sp_i, ls_i)
+        pos, lens_scale = avoid_camera_obstruction(pos, tgt, collision_tree)
+        cam_data.lens = max(18.0, 42.0 * lens_scale)
+        cam_data.keyframe_insert(data_path="lens", frame=bf)
         cam_obj.location = pos
         cam_obj.rotation_euler = (tgt - pos).to_track_quat("-Z", "Y").to_euler()
         cam_obj.keyframe_insert(data_path="location", frame=bf)
@@ -805,3 +866,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

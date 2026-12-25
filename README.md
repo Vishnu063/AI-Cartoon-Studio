@@ -2,7 +2,7 @@
 
 V25 upgrades V24 with a **real 18-bone hierarchical Blender 4.0.2 `ARMATURE` + deformable skinned Cycles CPU backend**, fixes **continuous 2D heading/turn/bone-length motion defects**, enforces **single-pass Kokoro ONNX + Rhubarb Lip Sync**, and adds **source-hash & voice-model-aware content-addressed cache invalidation**.
 
-### Fixed Defects (Verified by 34/34 Automated Tests in `tests/test_v25.py`)
+### Fixed Defects
 
 1. **Continuous 2D (X & Y) movement & turn persistence** → `v25_motion.compute_segment_states()` and `_solve_segment_pose_2d()` center local locomotion before rotating around Z and translating to world `(x, y)`. A `walk → turn 90° → walk` sequence now moves cleanly along `+Y` with zero teleport jump.
 2. **Custom turn angles rotate every joint** → `_rotate_pose_around_root()` rotates head, torso, arms, legs, and `foot_dirs` consistently across arbitrary turn angles (`45°`, `90°`, `135°`, `180°`).
@@ -29,7 +29,7 @@ python3 v25_engine.py --renderer blender --quality production --samples 8 --out-
 # Fast VTK CPU draft/production mode
 python3 v25_engine.py --renderer vtk --quality production --out-dir v25_outputs
 
-# Full regression suite (V21 rig test + 34/34 unit tests across V22–V25)
+# Full regression suite (V21 rig test + V22–V25 unit tests)
 python3 v21_motion.py --test
 PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 -v
 ```
@@ -57,6 +57,14 @@ PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 -v
 | Stance foot slide — `strafe_left` | `5.51 cm/f` | **`0.002 cm/f`** | **2,755× lower** |
 | Stance foot slide — `strafe_right` | `5.51 cm/f` | **`0.002 cm/f`** | **2,755× lower** |
 | Stance foot slide — `run` | `9.01 cm/f` | **`0.004 cm/f`** | **2,252× lower** |
+
+### V25 camera and turn-contact fixes
+
+- Build a static world-space BVH of visible environment meshes before placing the characters. Test each camera sightline, move the camera in front of obstructions with clearance, compensate focal length for the shorter distance, and try alternate azimuths in tight spaces.
+- Turn in place using alternating lifted steps and fixed support-foot anchors, with reach-aware two-bone IK. Complete each locomotion segment with both feet grounded rather than stopping mid-swing.
+- Independent CPU verification: all 14 V25 tests passed, including wall obstruction, unobstructed camera identity, turn contact over ±90°/±180° and intermediate angles, and complete gait endpoints. The V21 rig test passed; 36/38 earlier/current unit tests passed together. The two audio-dependent tests failed in the review environment because speech synthesis and Rhubarb were unavailable.
+- The school-wall close-up that previously rendered almost black (mean RGB 0.4/255) rendered successfully after the correction (mean RGB 150.6/255). Four 640×360 Cycles test frames decoded and were checked. Standalone turns of 1–3 seconds at 30 fps had maximum grounded ankle displacement of 0.005 cm/frame or less under the 5 mm contact-height threshold tested.
+- These tests cover static set geometry and sampled turn sequences. Dynamic occluders and the complete 20-second Full HD production video still need visual validation.
 
 ### Honest Limitations
 

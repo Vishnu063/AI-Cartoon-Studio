@@ -288,16 +288,26 @@ def _solve_grounded_locomotion_2d(
         foot_planted_event = False
         swing_sin = 0.0
     else:
-        step_idx = int(math.floor(s_pos / max(step_len, 1e-4)))
-        step_u = clamp((s_pos - step_idx * step_len) / max(step_len, 1e-4), 0.0, 1.0)
+        # Fit complete strides to the segment: avoid stopping mid-swing.
+        step_count = max(2, math.ceil(dist / step_len))
+        step_len = dist / step_count
+        step_idx = min(step_count - 1, int(math.floor(s_pos / step_len)))
+        step_u = clamp((s_pos - step_idx * step_len) / step_len, 0.0, 1.0)
         stance_i = step_idx % 2
         swing_i = 1 - stance_i
         sg_st = -1.0 if stance_i == 0 else 1.0
         sg_sw = -sg_st
 
-        s_anchor_st = clamp((step_idx + 0.5) * step_len, 0.0, dist)
-        s_anchor_prev = clamp((step_idx - 0.5) * step_len, 0.0, dist)
-        s_anchor_next = clamp((step_idx + 1.5) * step_len, 0.0, dist)
+        def anchor(step):
+            if step <= 0:
+                return 0.0
+            if step >= step_count - 1:
+                return dist
+            return (step + 0.5) * step_len
+
+        s_anchor_st = anchor(step_idx)
+        s_anchor_prev = anchor(step_idx - 1)
+        s_anchor_next = anchor(step_idx + 1)
 
         ak_stance = p_start + move_dir * s_anchor_st + side_b * (sg_st * stance_w) + Z * ankle_z
         sw_from = p_start + move_dir * s_anchor_prev + side_b * (sg_sw * stance_w)
@@ -440,10 +450,64 @@ def _solve_segment_pose_2d(
             profile, t, x0 + knock_offset_x, y0 + knock_offset_y, 0.0, "idle_calm", u,
             expression, mouth_shape, is_speaking, phase_offset, impact, None,
         )
+        rest_foot_yaw = float(base_pose["yaw"])
         rot_pose = _rotate_pose_around_root(base_pose, cur_yaw)
         rot_pose["yaw"] = cur_yaw
         rot_pose["chest_yaw"] = cur_yaw
         rot_pose["head_yaw"] = cur_yaw
+        # Alternate raised steps around the turn. Each supporting ankle has
+        # a fixed world-space anchor until that foot is lifted.
+        angle = st["yaw1"] - yaw_base
+        if abs(angle) > 1e-6:
+            s, w = profile.scale, profile.width
+            bl = profile_bone_lengths(profile)
+            width = 0.132 * s * w
+            ankle_z = bl["ankle_height"]
+            step_count = max(2, 2 * math.ceil(abs(angle) / (math.pi / 2)))
+            phase = prog * step_count
+            step = min(step_count - 1, int(phase))
+            q = clamp(phase - step)
+            # The last two steps bring both feet to the final stance.
+            def heading(k):
+                return yaw_base + rest_foot_yaw + angle * (0.0 if k < 0 else min(1.0, (k + 1) / (step_count - 1)))
+
+            swing = (step + (0 if angle > 0 else 1)) % 2
+            pivot = V(x0 + knock_offset_x, y0 + knock_offset_y, 0.0)
+            ankles, dirs = [], []
+            for i, sg in enumerate((-1.0, 1.0)):
+                last = step - 2 if i == swing else step - 1
+                a0 = heading(last)
+                a1 = heading(step) if i == swing else a0
+                h0 = pivot + V(-math.sin(a0), math.cos(a0), 0.0) * (sg * width)
+                h1 = pivot + V(-math.sin(a1), math.cos(a1), 0.0) * (sg * width)
+                f = smooth(q) if i == swing else 0.0
+                lift = 0.13 * s * math.sin(math.pi * q) if i == swing else 0.0
+                ankles.append(lerp(h0, h1, f) + Z * (ankle_z + lift))
+                a = lerp(a0, a1, f)
+                dirs.append(V(math.cos(a), math.sin(a), 0.0))
+
+            side = V(-math.sin(cur_yaw), math.cos(cur_yaw), 0.0)
+            forward = V(math.cos(cur_yaw), math.sin(cur_yaw), 0.0)
+            # Lower the entire torso as needed so both IK targets are reachable.
+            hip = rot_pose["hip"]
+            reach = (bl["thigh"] + bl["shin"]) * 0.98
+            hip_z = hip[2]
+            for i, sg in enumerate((-1.0, 1.0)):
+                delta = hip + side * (sg * width) - ankles[i]
+                horizontal = math.hypot(delta[0], delta[1])
+                hip_z = min(hip_z, ankles[i][2] + math.sqrt(max(0.0, reach**2 - horizontal**2)))
+            dz = Z * (hip_z - hip[2])
+            for key in ("hip", "spine", "chest", "neck", "head"):
+                rot_pose[key] = rot_pose[key] + dz
+            rot_pose["arms"] = [tuple(j + dz for j in arm) for arm in rot_pose["arms"]]
+            legs = []
+            for i, sg in enumerate((-1.0, 1.0)):
+                hp = rot_pose["hip"] + side * (sg * width)
+                knee, foot = solve_ik2(hp, ankles[i], bl["thigh"], bl["shin"], forward)
+                legs.append((hp, knee, foot))
+            rot_pose["legs"] = legs
+            rot_pose["foot_dirs"] = dirs
+            rot_pose["foot_planted_event"] = q < 0.1 or q > 0.9
         rot_pose["action"] = act
         return rot_pose
 
@@ -492,3 +556,4 @@ def evaluate_actor_timeline_v25(
         pose = blend_poses_v25(prev_pose, pose, (t - st["start"]) / blend_sec, profile=profile)
 
     return pose
+
