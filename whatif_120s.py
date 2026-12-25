@@ -42,10 +42,10 @@ FPS = 24
 TOTAL_DURATION = 120.0
 
 VOICE_PROFILES = {
-    "arjun": {"pitch": 56, "speed": 158, "af": "highpass=f=110,lowpass=f=6800,equalizer=f=2400:t=q:w=1.2:g=3,acompressor=threshold=-18dB:ratio=3:attack=5:release=60,volume=1.35"},
-    "echo":  {"pitch": 28, "speed": 140, "af": "highpass=f=70,lowpass=f=4800,equalizer=f=180:t=q:w=1.0:g=4,aecho=0.8:0.85:45|90:0.22|0.12,acompressor=threshold=-18dB:ratio=3:attack=5:release=80,volume=1.45"},
-    "mira":  {"pitch": 68, "speed": 152, "af": "highpass=f=140,lowpass=f=7200,equalizer=f=1800:t=q:w=1.0:g=2,acompressor=threshold=-18dB:ratio=3:attack=5:release=60,volume=1.35"},
-    "zero":  {"pitch": 36, "speed": 146, "af": "highpass=f=85,lowpass=f=5600,equalizer=f=320:t=q:w=1.0:g=3,aecho=0.8:0.82:30:0.18,acompressor=threshold=-18dB:ratio=3:attack=5:release=70,volume=1.40"},
+    "arjun": {"kokoro": "am_puck",    "kspeed": 1.02, "pitch": 56, "speed": 158, "af": "highpass=f=85,lowpass=f=12000,acompressor=threshold=-18dB:ratio=2.5:attack=6:release=60,volume=1.25"},
+    "echo":  {"kokoro": "am_onyx",    "kspeed": 0.94, "pitch": 28, "speed": 140, "af": "highpass=f=60,lowpass=f=10500,equalizer=f=160:t=q:w=1.0:g=3,aecho=0.8:0.86:42|86:0.18|0.09,acompressor=threshold=-18dB:ratio=2.5:attack=6:release=80,volume=1.35"},
+    "mira":  {"kokoro": "af_heart",   "kspeed": 0.98, "pitch": 68, "speed": 152, "af": "highpass=f=100,lowpass=f=12500,acompressor=threshold=-18dB:ratio=2.5:attack=6:release=60,volume=1.25"},
+    "zero":  {"kokoro": "bm_daniel",  "kspeed": 0.96, "pitch": 36, "speed": 146, "af": "highpass=f=70,lowpass=f=11000,equalizer=f=240:t=q:w=1.0:g=2.5,aecho=0.8:0.82:28:0.14,acompressor=threshold=-18dB:ratio=2.5:attack=6:release=70,volume=1.32"},
 }
 
 
@@ -247,14 +247,26 @@ def _draw_chapter_card(rgb: np.ndarray, title: str, t: float) -> np.ndarray:
 
 
 def _synth_voice_line(speaker: str, text: str, tmp_dir: Path, idx: int) -> Tuple[np.ndarray, float]:
-    """Generate distinct shaped voice audio via espeak + FFmpeg EQ/compression/reverb polish."""
+    """Generate distinct neural character voices via Kokoro ONNX (or espeak fallback) + FFmpeg polish."""
     vp = VOICE_PROFILES.get(speaker, VOICE_PROFILES["arjun"])
     raw_wav = tmp_dir / f"v_raw_{idx}.wav"
     fx_wav = tmp_dir / f"v_fx_{idx}.wav"
-    subprocess.run(
-        ["espeak", "-v", "en-us", "-p", str(vp["pitch"]), "-s", str(vp["speed"]), "-w", str(raw_wav), text],
-        check=True,
-    )
+    used_kokoro = False
+    try:
+        import soundfile as sf
+        import soundtrack
+
+        if soundtrack.capabilities().get("kokoro"):
+            audio, sr_k = soundtrack.engine().create(text, voice=vp["kokoro"], speed=vp["kspeed"])
+            sf.write(str(raw_wav), audio, sr_k)
+            used_kokoro = True
+    except Exception as exc:
+        print(f"  [warn] Kokoro fallback for {speaker}: {exc}", flush=True)
+    if not used_kokoro:
+        subprocess.run(
+            ["espeak", "-v", "en-us", "-p", str(vp["pitch"]), "-s", str(vp["speed"]), "-w", str(raw_wav), text],
+            check=True,
+        )
     subprocess.run(
         ["ffmpeg", "-y", "-v", "error", "-i", str(raw_wav), "-af", vp["af"], "-ar", str(SR), "-ac", "1", str(fx_wav)],
         check=True,
