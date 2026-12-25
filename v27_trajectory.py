@@ -168,6 +168,11 @@ def build_continuous_trajectory_v27(
     swing_start_phase = 0.0
     swing_end_phase = 1.0
     swing_i = 1
+    in_turn = False
+    turn_start_r = anchor_pos[0].copy()
+    turn_start_l = anchor_pos[1].copy()
+    turn_r_end = anchor_pos[0].copy()
+    turn_l_end = anchor_pos[1].copy()
     for k in range(n_steps):
         x, y = xs[k], ys[k]
         yaw, cur_spd, phase = yaws[k], spds[k], phases[k]
@@ -175,6 +180,7 @@ def build_continuous_trajectory_v27(
         side = np.array([-fwd[1], fwd[0], 0.0])
         moving = bool(moving_mask[k])
         if moving:
+            in_turn = False
             step_idx = int(math.floor(phase))
             stance_i = step_idx % 2
             next_swing_i = 1 - stance_i
@@ -207,9 +213,37 @@ def build_continuous_trajectory_v27(
         else:
             if was_moving:
                 anchor_pos[swing_i] = swing_to[swing_i].copy()
-            anchor_pos[0][2] = ankle_z
-            anchor_pos[1][2] = ankle_z
-            stance_side[k] = -1
+            act_k = actions[k]
+            if act_k == "turn_around":
+                si_k, seg_k = _seg_at(float(ts[k]))
+                sd_k = max(1e-4, float(seg_k["end"]) - float(seg_k["start"]))
+                su_k = clamp((float(ts[k]) - float(seg_k["start"])) / sd_k, 0.0, 1.0)
+                y0_k, y1_k = seg_yaw[si_k]
+                if not in_turn:
+                    in_turn = True
+                    turn_start_r = anchor_pos[0].copy()
+                    turn_start_l = anchor_pos[1].copy()
+                    end_side = np.array([-math.sin(y1_k), math.cos(y1_k), 0.0])
+                    turn_r_end = np.array([x, y, ankle_z]) - end_side * bl_stand_w
+                    turn_l_end = np.array([x, y, ankle_z]) + end_side * bl_stand_w
+                # Two-step planted turn: first half pivots on L while R lifts & steps; second half pivots on R while L lifts & steps
+                if su_k < 0.5:
+                    u2 = su_k * 2.0
+                    anchor_pos[1] = turn_start_l.copy()
+                    anchor_pos[1][2] = ankle_z
+                    anchor_pos[0] = lerp(turn_start_r, turn_r_end, smooth(u2)) + np.array([0.0, 0.0, 0.11 * scale * math.sin(math.pi * u2)])
+                    stance_side[k] = 1
+                else:
+                    u2 = (su_k - 0.5) * 2.0
+                    anchor_pos[0] = turn_r_end.copy()
+                    anchor_pos[0][2] = ankle_z
+                    anchor_pos[1] = lerp(turn_start_l, turn_l_end, smooth(u2)) + np.array([0.0, 0.0, 0.11 * scale * math.sin(math.pi * u2)])
+                    stance_side[k] = 0
+            else:
+                in_turn = False
+                anchor_pos[0][2] = ankle_z
+                anchor_pos[1][2] = ankle_z
+                stance_side[k] = -1
         ankle_r[k] = anchor_pos[0]
         ankle_l[k] = anchor_pos[1]
         was_moving = moving

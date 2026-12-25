@@ -423,10 +423,42 @@ def _project_points_ndc(pos: Vector, tgt: Vector, pts: list, lens: float, sensor
     return (min(us), max(us), min(vs), max(vs))
 
 
+def _reposition_railway_gantries_v29_3():
+    """Place gantry arches wide along the track so no pillar ever crosses the sprint/escape camera corridor."""
+    for obj in bpy.data.objects:
+        if obj.name.startswith("Gantry") and "-5.2" in obj.name:
+            obj.location.x = -16.5
+        elif obj.name.startswith("Gantry") and "3.2" in obj.name:
+            obj.location.x = 9.5
+
+
 def _frame_camera_bbox_safe(pos: Vector, tgt: Vector, actor_pose: dict, scale: float, stype: str, base_lens: float = 36.0, aspect: float = 16.0 / 9.0) -> tuple:
     """Pull camera back / widen lens so projected animated bbox fits safely inside both X and Y frame."""
-    if stype in ("extreme_closeup", "reaction_closeup"):
+    if stype == "extreme_closeup":
         return pos, tgt, base_lens
+    if stype == "reaction_closeup":
+        hd = Vector(actor_pose["head"])
+        ch = Vector(actor_pose.get("chest", hd - Vector((0.0, 0.0, 0.35 * scale))))
+        r_xy = 0.42 * scale
+        pts_cu = [
+            Vector((hd.x + dx, hd.y + dy, z))
+            for dx in (-r_xy, r_xy) for dy in (-r_xy, r_xy)
+            for z in (ch.z - 0.14 * scale, hd.z + 0.50 * scale)
+        ]
+        # Aim cleanly at face/upper-chest midpoint for balanced headroom
+        new_tgt = Vector((tgt.x, tgt.y, 0.5 * (hd.z + ch.z) + 0.14 * scale))
+        lens = min(base_lens, 32.0)
+        vec = pos - new_tgt
+        dist = max(0.8, vec.length)
+        vdir = vec.normalized()
+        for _ in range(12):
+            u0, u1, v0, v1 = _project_points_ndc(pos, new_tgt, pts_cu, lens, aspect=aspect)
+            if u0 >= -0.82 and u1 <= 0.82 and v0 >= -0.86 and v1 <= 0.76:
+                break
+            dist *= 1.12
+            pos = new_tgt + vdir * dist
+            pos.z = max(0.95, pos.z)
+        return pos, new_tgt, lens
     pts = _pose_world_bbox_points(actor_pose, scale)
     z_min, z_max = min(p.z for p in pts), max(p.z for p in pts)
     mid_z = 0.5 * (z_min + z_max)
@@ -544,7 +576,7 @@ def main():
     debris_objs = {}
     if env_name == "railway_yard":
         debris_objs = v29._build_railway_yard_v29(job.get("grade", "sunset"))
-        v292._reposition_railway_gantries()
+        _reposition_railway_gantries_v29_3()
         _upgrade_railway_buildings_v29_3()
     else:
         v28._build_environment_v28(env_name, job.get("grade", "sunset"))

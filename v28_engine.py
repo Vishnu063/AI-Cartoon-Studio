@@ -169,6 +169,8 @@ def _solve_scene_motion_v28(scene: dict, total_frames: int, fps: int, dialogue: 
                 pose["action"] = cur_act
                 pose["strike_active"] = bool(weight > 0.4 and c_pose.get("strike_active"))
                 pose["is_blocking"] = bool(weight > 0.4 and c_pose.get("is_blocking"))
+            elif cur_act == "turn_around":
+                pose = traj_pose
             elif cur_act not in _TRAJ_ACTIONS or imp_r is not None:
                 states = actor_states[ci]
                 active = next((st for st in states if st["start"] <= t <= st["end"]), states[-1])

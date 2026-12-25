@@ -40,8 +40,32 @@ class TestV293Stabilization(unittest.TestCase):
         self.assertIn("_pose_world_bbox_points", wsrc)
         self.assertIn("_project_points_ndc", wsrc)
         self.assertIn("_fix_hoodie_pelvis_clearance_v29_3", wsrc)
+        self.assertIn("_reposition_railway_gantries_v29_3", wsrc)
+        self.assertIn("pts_cu", wsrc)
         self.assertIn("BLENDER_WORKBENCH", wsrc)
         self.assertGreaterEqual(wsrc.count("_frame_camera_bbox_safe("), 2)
+
+    def test_planted_turn_transition_zero_slide_across_characters(self):
+        import json
+        import numpy as np
+        from v23_profiles import profile_bone_lengths
+        from v29_engine import _solve_scene_v29
+
+        base = json.loads(Path("v29_3_motion_preview_10s.json").read_text(encoding="utf-8"))
+        for cname in ("max", "kid_max"):
+            sc = json.loads(json.dumps(base))
+            sc["cast"][0]["name"] = cname
+            profs, poses_all, _, _, _ = _solve_scene_v29(sc, 300, 30, [], {})
+            ps = [cp[0] for cp in poses_all]
+            ah = profile_bone_lengths(profs[0])["ankle_height"]
+            max_slide_cm = 0.0
+            for fi in range(1, len(ps)):
+                for i in (0, 1):
+                    a0 = np.array(ps[fi - 1]["legs"][i][2], dtype=float)
+                    a1 = np.array(ps[fi]["legs"][i][2], dtype=float)
+                    if a0[2] <= ah + 0.005 and a1[2] <= ah + 0.005:
+                        max_slide_cm = max(max_slide_cm, float(np.linalg.norm(a1[:2] - a0[:2])) * 100.0)
+            self.assertLess(max_slide_cm, 0.2, f"{cname} stance slide too high: {max_slide_cm:.4f} cm")
 
 
 if __name__ == "__main__":
