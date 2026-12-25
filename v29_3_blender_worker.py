@@ -478,14 +478,29 @@ def main():
     v25._clear_scene()
     scene = bpy.context.scene
     requested = str(job.get("renderer", "eevee")).lower()
-    active_renderer = "BLENDER_EEVEE_NEXT" if requested == "eevee" else "CYCLES"
+    if requested == "workbench":
+        active_renderer = "BLENDER_WORKBENCH"
+    elif requested == "eevee":
+        active_renderer = "BLENDER_EEVEE_NEXT"
+    else:
+        active_renderer = "CYCLES"
     try:
         scene.render.engine = active_renderer
     except Exception:
         active_renderer = "CYCLES"
         scene.render.engine = active_renderer
 
-    if active_renderer == "BLENDER_EEVEE_NEXT":
+    if active_renderer == "BLENDER_WORKBENCH":
+        sh = scene.display.shading
+        sh.light = "STUDIO"
+        sh.color_type = "MATERIAL"
+        sh.show_shadows = False
+        sh.show_cavity = False
+        sh.show_object_outline = True
+        sh.object_outline_color = (0.04, 0.04, 0.06)
+        scene.display.render_aa = "FXAA"
+        denoiser = "workbench_fast"
+    elif active_renderer == "BLENDER_EEVEE_NEXT":
         scene.eevee.taa_render_samples = int(job.get("samples", 2))
         try:
             scene.eevee.use_shadows = True
@@ -566,12 +581,28 @@ def main():
         else:
             ch = v28._create_rigged_character_v28(prof, rest_frames[ci], ci)
             _fix_hoodie_pelvis_clearance_v29_3(ch, scale=sc_p)
-        if active_renderer == "BLENDER_EEVEE_NEXT":
+        if active_renderer == "BLENDER_WORKBENCH":
+            for obj in bpy.data.objects:
+                if obj.type != "MESH" or obj.parent != ch["armature"]:
+                    continue
+                for mat in obj.data.materials:
+                    if mat and mat.use_nodes:
+                        bsdf = mat.node_tree.nodes.get("Principled BSDF")
+                        if bsdf and "Base Color" in bsdf.inputs:
+                            mat.diffuse_color = tuple(bsdf.inputs["Base Color"].default_value)
+        elif active_renderer == "BLENDER_EEVEE_NEXT":
             _apply_textured_cel_shading_v29_3(ch, fabric_tex_path=fabric_tex, use_outlines=use_outlines, scale=sc_p)
         elif use_outlines:
             v29._apply_cel_shading_v29_1(ch)
             v29._apply_character_outlines_v29(ch, scale=sc_p)
         chars.append(ch)
+
+    if active_renderer == "BLENDER_WORKBENCH":
+        for mat in bpy.data.materials:
+            if mat and mat.use_nodes:
+                bsdf = mat.node_tree.nodes.get("Principled BSDF")
+                if bsdf and "Base Color" in bsdf.inputs:
+                    mat.diffuse_color = tuple(bsdf.inputs["Base Color"].default_value)
 
     cam_data = bpy.data.cameras.new("MainCam")
     cam_data.lens = 36.0

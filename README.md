@@ -2,6 +2,19 @@
 
 Status: **Stabilized & Verified (83/83 tests OK); NOT approved for `main` merge yet** — see honest visual review & CPU timing below.
 
+### Stage 1 Complete Motion Preview Deliverable (`v29.3-final-stabilization`)
+- **Fast CPU motion-preview mode (`v29_3_blender_worker.py`, `v29_3_engine.py`):** Added `--renderer workbench` / `--motion-preview` using `BLENDER_WORKBENCH` with the **exact same production rigs, poses, animation timing, cameras, Kokoro narration, and kinetic captions** (disabling heavy cel shaders, shadows, cavity, and ray tracing; syncing `Principled BSDF` `Base Color` to `diffuse_color`).
+- **Complete playable 300-frame MP4 rendered:** `v29_3_motion_preview_10s.mp4` (`640×360`, 16:9, `30 FPS`, `300` frames, `10.000s` H.264 + AAC `44.1 kHz` stereo, `1.60 MB`).
+- **Measured CPU speed:** **`104.27s` total = `0.35s/f`** (`45.8×` faster than `EEVEE Next` `16.02s/f`), `peak_rss_mb = 692.5 MB`, `black_frames = 0`, `moving_duplicate_frames = 0`, `max_bone_err_mm = 0.0`, `max_speed_mps = 4.6`, `max_accel_mps2 = 4.6`.
+- **Honest defects caught by visually inspecting all 12 contact-sheet frames:**
+  1. `reaction_closeup` (`f081`, `f108`): top of Max's head touches/slightly crops the top edge (bypassed by `_frame_camera_bbox_safe`).
+  2. `f297` (`escape_wide` sprint): a vertical gantry pole sweeps across the foreground near the lens.
+  3. `max_stance_slide_cm = 8.031` during the `block → turn_around → run` transition.
+  4. **Hoodie/thigh seam stayed clean across all 300 frames** (walk, crouch/brace, turn, run, sprint).
+- **Stage 2 / Stage 3 resumable production commands:**
+  - `python3 v29_3_engine.py --story v29_3_motion_preview_10s.json --quality preview` (`1280×720@30 s=4`, `~32.65s/f` sustained, `~2.7 hrs` for 300f)
+  - `python3 v29_3_engine.py --story v29_3_motion_preview_10s.json --quality production` (`1920×1080@30 s=8`, `~95s/f` sustained, `~7.9 hrs` for 300f)
+
 ### Final Cinematic Production Pass (`v29.3-final-stabilization`)
 - **Hoodie/thigh seam eliminated (`v29_3_blender_worker.py`):** Flared bottom `TorsoMesh` vertices outward and tapered upper `LegRMesh`/`LegLMesh` vertices inward/down inside `_fix_hoodie_pelvis_clearance_v29_3()`. Verified at 200% zoom on `final_pass_hoodie_zoom.png` (`f235`, `1920×1080`, `s=8`): **zero blue trouser poke-through**, crisp unbroken ink hem outline.
 - **Organic dust clouds & layered plasma VFX (`v29_3_blender_worker.py`):** `_upgrade_vfx_organic_v29_3()` displaces `Dust_*` into irregular billowy lobes with Fresnel-feathered translucent shaders, adds wavy cyan plasma glow to `ShockwaveRing`, and feathers `EnergyCore` with `Layer Weight -> Facing`.

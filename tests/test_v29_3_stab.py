@@ -27,6 +27,8 @@ class TestV293Stabilization(unittest.TestCase):
         self.assertIn("_pose_joint_delta", src)
         self.assertIn("face_active", src)
         self.assertIn("cam_active", src)
+        self.assertIn("workbench", src)
+        self.assertIn("--motion-preview", src)
 
     def test_worker_preserves_original_textures_and_projects_full_joint_bbox(self):
         wsrc = Path("v29_3_blender_worker.py").read_text(encoding="utf-8")
@@ -38,6 +40,7 @@ class TestV293Stabilization(unittest.TestCase):
         self.assertIn("_pose_world_bbox_points", wsrc)
         self.assertIn("_project_points_ndc", wsrc)
         self.assertIn("_fix_hoodie_pelvis_clearance_v29_3", wsrc)
+        self.assertIn("BLENDER_WORKBENCH", wsrc)
         self.assertGreaterEqual(wsrc.count("_frame_camera_bbox_safe("), 2)
 
 

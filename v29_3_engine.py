@@ -155,7 +155,8 @@ def render_scene_v29_3(
             }
             job_json = td / "blender_job.json"
             job_json.write_text(json.dumps(job), encoding="utf-8")
-            cmd = build_blender_cmd_v29_2(_REPO_ROOT / "v29_3_blender_worker.py", job_json, renderer=active_renderer, width=width, height=height)
+            cmd_renderer = "eevee" if active_renderer in ("eevee", "workbench") else active_renderer
+            cmd = build_blender_cmd_v29_2(_REPO_ROOT / "v29_3_blender_worker.py", job_json, renderer=cmd_renderer, width=width, height=height)
             try:
                 subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
             except (subprocess.CalledProcessError, FileNotFoundError):
@@ -303,7 +304,8 @@ def main():
     ap = argparse.ArgumentParser(description="AI Cartoon Studio V29.3 — Visual Perfection Engine")
     ap.add_argument("--story", required=True)
     ap.add_argument("--quality", choices=list(QUALITY_DEFAULTS_V29_3.keys()), default="production")
-    ap.add_argument("--renderer", choices=("eevee", "cycles"), default="eevee")
+    ap.add_argument("--renderer", choices=("eevee", "cycles", "workbench"), default="eevee")
+    ap.add_argument("--motion-preview", action="store_true", help="Fast CPU BLENDER_WORKBENCH preview (640x360@30)")
     ap.add_argument("--samples", type=int, default=None)
     ap.add_argument("--fps", type=int, default=None)
     ap.add_argument("--no-outlines", action="store_true")
@@ -311,6 +313,12 @@ def main():
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--no-resume", action="store_true")
     args = ap.parse_args()
+
+    if args.motion_preview:
+        args.renderer = "workbench"
+        args.quality = "draft"
+        if args.fps is None:
+            args.fps = 30
 
     story = json.loads(Path(args.story).read_text(encoding="utf-8"))
     out_dir = Path(args.out_dir); out_dir.mkdir(parents=True, exist_ok=True)
