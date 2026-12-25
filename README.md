@@ -1,3 +1,40 @@
+# AI Cartoon Studio V29 — Premium Hybrid Cinematic Animation Engine
+
+V29 builds directly on V28 (`75dd1c7`) on branch `v29-hybrid-cinematic-engine`, combining **stylized inverted-hull cel/ink outlines** (Cycles-compatible shadow-transparent shader) with **detailed 3D PBR environments**, **deterministic VFX/debris physics**, and **expanded cinematic camera direction**.
+
+### Key V29 Upgrades
+
+1. **Hybrid Cel-Shaded Ink Outlines (`v29_blender_worker.py`):**
+   - `Solidify` inverted-hull outlines using a Cycles-compatible **`LightPath.Is Camera Ray ∧ ¬Geometry.Backfacing`** emission/transparent shader (`transparent_max_bounces=8`), so crisp black cartoon outlines hug every limb without darkening or shadowing the inner yellow hoodie, navy jeans, or white sneakers.
+2. **Abandoned Industrial Railway Yard (`railway_yard`):**
+   - Multi-tone gravel ballast bed, **34 instanced flat wooden sleeper ties** (shared mesh data), **twin brushed-steel rails** reflecting dynamic VFX light, rusted teal corrugated freight boxcar, overhead steel gantry arches + cable, concrete platform curb, warm amber yard signal lamp, golden sunset disc, and distant industrial smokestacks.
+3. **Deterministic CPU-Friendly VFX & Physics (`v29_vfx.py`):**
+   - Animated glowing crystalline energy core + counter-rotating rings + **dynamic Cycles Point Light**, expanding radial shockwave ring, orbiting energy motes, rising dust puffs, ballistic tumbling loose crates/barrels/rubble (`simulate_debris_v29`), and subtle post-composited pulse flash & escape speed lines.
+4. **Expanded Camera Presets & 16:9 `1920×1080 @ 30/60 FPS` Engine (`v29_engine.py`):**
+   - Adds `aerial_wide`, `low_angle_track`, `reaction_closeup`, and `escape_wide`.
+   - Defaults: `draft` (`640×360@24 s=4`), `preview` (`1280×720@30 s=8`), `production` (**`1920×1080@30 s=16`**, optional `--fps 60`).
+   - Preserves Kokoro narration, frame-level lossless PNG recovery, exact `ffprobe` validation, and source-hash caching.
+
+### Run & Test
+
+```bash
+# Full regression suite (V21 rig test + 70/70 unit tests across V22–V29)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 test_v28 test_v29 -v
+
+# Reproducible 15-second abandoned industrial railway yard benchmark (resumable frame cache)
+python3 v29_engine.py --story v29_bench_railway_15s.json --quality production --samples 8 --out-dir v29_outputs
+```
+
+### Hardware & Honest Limitations
+
+- **Hardware:** `4 × Intel(R) Xeon(R) CPU @ 2.00GHz`, `15 GiB RAM`, no GPU, `Blender 4.2.3 LTS` with **`OPENIMAGEDENOISE`** (`s=8, thr=0.05`).
+- **Measured `1920×1080` render speed:** `~58–95s/frame` on 4 CPU cores (**`~7.3–7.4h`** sequentially for 450 genuine frames of a full 15s `1080p30` export). Native `1920×1080` visual verification was completed across all 4 benchmark scenes (`v29_railway_15s_storyboard.png`); full 450-frame `1080p30` video export remains resumable via `v29_engine.py`.
+- **Visual defect caught & fixed during inspection:** Early renders showed solid-black character shading (Cycles `use_backface_culling` is EEVEE-only and `Solidify` intercepted shadow rays) and unscaled instanced sleeper ties; both were fixed and re-verified visually.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `test_v22`–`test_v29` → **70/70 OK (`33.4s`)**.
+
+---
+
 # AI Cartoon Studio V28 — Animation Realism & Cinematic Quality
 
 V28 builds directly on V27.2 (`8fe4299`) on branch `v28-animation-realism`, preserving all working V27.2 features, character identities, and frame-level PNG recovery while targeting real visual and biomechanical flaws.
