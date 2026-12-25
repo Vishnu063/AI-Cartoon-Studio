@@ -104,6 +104,52 @@ def _apply_character_outlines_v29(char_info: dict, scale: float = 1.0, thickness
         _apply_ink_outline(obj, thickness=th, ink_mat=ink_mat)
 
 
+def _apply_cel_shading_v29_1(char_info: dict):
+    """Upgrade character materials to a genuine Cycles-compatible 3-tone cel-shaded look.
+
+    Uses matte cartoon base + stepped LayerWeight/ColorRamp shadow/midtone/rim separation
+    so characters read as crisp illustrated animation while reacting to environment lights.
+    """
+    arm = char_info["armature"]
+    skip_tokens = ("Head", "Hand", "Eye", "Pupil", "Brow", "Mouth", "Aglet", "Str", "InkOutline")
+    seen = set()
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or obj.parent != arm:
+            continue
+        for mat in obj.data.materials:
+            if mat is None or mat.name in seen or any(t in mat.name for t in skip_tokens):
+                continue
+            seen.add(mat.name)
+            nt = mat.node_tree
+            if nt is None:
+                continue
+            bsdf = nt.nodes.get("Principled BSDF")
+            if bsdf is None:
+                continue
+            base_c = tuple(bsdf.inputs["Base Color"].default_value)
+            # Matte velvet cartoon finish (zero plastic glare)
+            bsdf.inputs["Roughness"].default_value = 0.90
+            if "Specular IOR Level" in bsdf.inputs:
+                bsdf.inputs["Specular IOR Level"].default_value = 0.08
+            if "Coat Weight" in bsdf.inputs:
+                bsdf.inputs["Coat Weight"].default_value = 0.0
+
+            # 3-tone stepped silhouette band (shadow edge -> flat base -> subtle warm rim)
+            lw = nt.nodes.new("ShaderNodeLayerWeight")
+            lw.inputs["Blend"].default_value = 0.42
+            ramp = nt.nodes.new("ShaderNodeValToRGB")
+            cr = ramp.color_ramp
+            cr.interpolation = "CONSTANT"
+            cr.elements[0].position = 0.0
+            cr.elements[0].color = (base_c[0], base_c[1], base_c[2], 1.0)
+            cr.elements[1].position = 0.62
+            cr.elements[1].color = (base_c[0] * 0.72, base_c[1] * 0.72, base_c[2] * 0.78, 1.0)
+            e_rim = cr.elements.new(0.84)
+            e_rim.color = (min(1.0, base_c[0] * 1.18 + 0.05), min(1.0, base_c[1] * 1.16 + 0.04), min(1.0, base_c[2] * 1.12 + 0.03), 1.0)
+            nt.links.new(lw.outputs["Facing"], ramp.inputs["Fac"])
+            nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+
+
 def _build_railway_yard_v29(lighting: str = "sunset"):
     """Build detailed abandoned industrial railway yard at sunset with layered depth."""
     world = bpy.data.worlds.new("V29RailwayWorld")
@@ -222,7 +268,21 @@ def _create_energy_vfx_rig_v29(source_pos):
     sx, sy, sz = source_pos
     m_core = v28._mat_pbr("V29_CoreMat", (0.28, 0.88, 1.0), roughness=0.10, emission=5.0, bump_strength=0.0)
     m_ring = v28._mat_pbr("V29_RingMat", (0.55, 0.92, 1.0), roughness=0.18, emission=3.8, bump_strength=0.0)
-    m_sw = v28._mat_pbr("V29_ShockMat", (0.65, 0.94, 1.0), roughness=0.20, emission=5.5, bump_strength=0.0)
+    m_sw = bpy.data.materials.new("V29_ShockMat")
+    m_sw.use_nodes = True
+    sw_nt = m_sw.node_tree
+    for n in list(sw_nt.nodes):
+        sw_nt.nodes.remove(n)
+    sw_out = sw_nt.nodes.new("ShaderNodeOutputMaterial")
+    sw_trans = sw_nt.nodes.new("ShaderNodeBsdfTransparent")
+    sw_em = sw_nt.nodes.new("ShaderNodeEmission")
+    sw_em.inputs["Color"].default_value = (0.65, 0.94, 1.0, 1.0)
+    sw_em.inputs["Strength"].default_value = 6.0
+    sw_mix = sw_nt.nodes.new("ShaderNodeMixShader")
+    sw_mix.inputs["Fac"].default_value = 0.0
+    sw_nt.links.new(sw_trans.outputs["BSDF"], sw_mix.inputs[1])
+    sw_nt.links.new(sw_em.outputs["Emission"], sw_mix.inputs[2])
+    sw_nt.links.new(sw_mix.outputs["Shader"], sw_out.inputs["Surface"])
     m_dust = v28._mat_pbr("V29_DustMat", (0.58, 0.44, 0.34), roughness=0.95, bump_strength=0.10)
 
     core = v25._add_uv_sphere("EnergyCore", 1.0, 24, 16, m_core, (sx, sy, sz), (0.26, 0.26, 0.32))
@@ -254,7 +314,7 @@ def _create_energy_vfx_rig_v29(source_pos):
     return {
         "core": core, "core_mat": m_core,
         "ring_a": ring_a, "ring_b": ring_b,
-        "shock": shock, "shock_mat": m_sw,
+        "shock": shock, "shock_mat": m_sw, "shock_mix": sw_mix,
         "light": e_light, "motes": motes, "dust": dust_puffs,
     }
 
@@ -360,6 +420,7 @@ def main():
         else:
             ch = v28._create_rigged_character_v28(prof, rest_frames[ci], ci)
             if use_outlines:
+                _apply_cel_shading_v29_1(ch)
                 _apply_character_outlines_v29(ch, scale=float(prof.get("scale", 1.0)))
         chars.append(ch)
 
@@ -415,12 +476,16 @@ def main():
             vfx_rig["light"].data.keyframe_insert(data_path="color", frame=bf)
 
             shock = vfx_rig["shock"]
+            smix = vfx_rig["shock_mix"]
             if sw["active"]:
                 shock.scale = (sw["radius"], sw["radius"], max(0.3, sw["thickness"] * 8.0))
                 shock.location = (source_pos[0], source_pos[1], 0.24)
+                smix.inputs["Fac"].default_value = float(sw["alpha"])
             else:
                 shock.scale = (0.01, 0.01, 0.01)
                 shock.location = (source_pos[0], source_pos[1], -5.0)
+                smix.inputs["Fac"].default_value = 0.0
+            smix.inputs["Fac"].keyframe_insert(data_path="default_value", frame=bf)
             shock.keyframe_insert(data_path="scale", frame=bf)
             shock.keyframe_insert(data_path="location", frame=bf)
 
@@ -455,7 +520,7 @@ def main():
         target_i = ls_i if stype == "reaction_listener" else sp_i
 
         raw_pos, raw_tgt = _compute_camera_v29(stype, cp, sp_i, ls_i, shot_u=shot_u, source_pos=source_pos)
-        safe_pos = clamp_camera_to_env((raw_pos.x, raw_pos.y, raw_pos.z), env_name) if env_name != "railway_yard" else (raw_pos.x, raw_pos.y, max(0.45, raw_pos.z))
+        safe_pos = clamp_camera_to_env((raw_pos.x, raw_pos.y, raw_pos.z), env_name)
         safe_pos = avoid_character_occlusion(safe_pos, (raw_tgt.x, raw_tgt.y, raw_tgt.z), cp, target_i, env_name=env_name)
         is_hard_cut = (shot_idx != prev_shot_idx)
 
@@ -465,6 +530,13 @@ def main():
             dt=dt, is_hard_cut=is_hard_cut,
         )
         pos_v, tgt_v = Vector(damped_pos), Vector(damped_tgt)
+        # Controlled decaying impact camera shake synced to the shockwave pulse
+        if vfx_data:
+            p_age = t - float(vfx_data.get("pulse_time", 9999.0))
+            if 0.0 <= p_age < 0.55:
+                amp = 0.09 * math.exp(-p_age * 5.2)
+                pos_v.x += amp * math.sin(p_age * 46.0)
+                pos_v.z += amp * 0.7 * math.cos(p_age * 58.0)
         pos_v, lens_scale = v25.avoid_camera_obstruction(pos_v, tgt_v, collision_tree)
         damped_pos = (pos_v.x, pos_v.y, pos_v.z)
         prev_pos, prev_tgt, prev_shot_idx = damped_pos, damped_tgt, shot_idx

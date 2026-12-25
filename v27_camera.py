@@ -17,11 +17,12 @@ from typing import Dict, List, Optional, Tuple
 
 # Conservative safe interior bounds (x_min, x_max, y_min, y_max, z_min, z_max)
 ENV_CAMERA_BOUNDS: Dict[str, Tuple[float, float, float, float, float, float]] = {
-    "rooftop": (-9.5, 9.5, -6.2, 2.75, 0.50, 5.2),
-    "school":  (-10.5, 10.5, -5.2, 2.45, 0.55, 3.65),
-    "bedroom": (-4.8, 4.8, -4.2, 2.75, 0.55, 3.35),
-    "street":  (-11.5, 11.5, -6.5, 2.25, 0.50, 6.0),
-    "office":  (-8.0, 8.0, -5.0, 2.65, 0.55, 3.55),
+    "rooftop":      (-9.5, 9.5, -6.2, 2.75, 0.50, 5.2),
+    "school":       (-10.5, 10.5, -5.2, 2.45, 0.55, 3.65),
+    "bedroom":      (-4.8, 4.8, -4.2, 2.75, 0.55, 3.35),
+    "street":       (-11.5, 11.5, -6.5, 2.25, 0.50, 6.0),
+    "office":       (-8.0, 8.0, -5.0, 2.65, 0.55, 3.55),
+    "railway_yard": (-13.5, 13.5, -10.5, 3.05, 0.50, 7.5),
 }
 
 

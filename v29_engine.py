@@ -42,8 +42,57 @@ from v29_vfx import (
     simulate_debris_v29,
 )
 
-V29_VERSION = "v29.0"
+V29_VERSION = "v29.1"
 _REPO_ROOT = Path(__file__).resolve().parent
+
+
+def validate_exported_mp4_v29(
+    mp4_path: Path,
+    expected_width: int,
+    expected_height: int,
+    expected_fps: int,
+    expected_frames: int,
+    require_audio: bool = False,
+) -> dict:
+    """Validate resolution, FPS, exact frame count, container duration & A/V sync via ffprobe."""
+    if not mp4_path.is_file() or mp4_path.stat().st_size < 1024:
+        raise RuntimeError(f"MP4 missing or suspiciously small: {mp4_path}")
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-count_frames",
+         "-show_entries", "stream=codec_type,width,height,avg_frame_rate,nb_read_frames,duration:format=duration",
+         "-of", "json", str(mp4_path)],
+        check=True, capture_output=True, text=True,
+    )
+    data = json.loads(probe.stdout)
+    streams = data.get("streams", [])
+    v_streams = [s for s in streams if s.get("codec_type") == "video"]
+    a_streams = [s for s in streams if s.get("codec_type") == "audio"]
+    if not v_streams:
+        raise RuntimeError(f"No video stream in {mp4_path}")
+    vs = v_streams[0]
+    w, h = int(vs["width"]), int(vs["height"])
+    fps_val = Fraction(vs["avg_frame_rate"])
+    n_frames = int(vs["nb_read_frames"])
+    expected_dur = expected_frames / float(expected_fps)
+    container_dur = float(data.get("format", {}).get("duration", 0.0))
+
+    if (w, h) != (expected_width, expected_height) or fps_val != expected_fps or n_frames != expected_frames:
+        raise RuntimeError(
+            f"Export verification failed: {vs}; expected {expected_width}x{expected_height}@{expected_fps}, {expected_frames} frames"
+        )
+    if abs(container_dur - expected_dur) > (1.0 / max(1, expected_fps)) + 0.02:
+        raise RuntimeError(f"Container duration mismatch: {container_dur:.4f}s vs expected {expected_dur:.4f}s")
+    if require_audio and not a_streams:
+        raise RuntimeError(f"Missing required audio stream in {mp4_path}")
+    if a_streams and a_streams[0].get("duration") is not None:
+        a_dur = float(a_streams[0]["duration"])
+        if abs(a_dur - expected_dur) > 0.25:
+            raise RuntimeError(f"Audio-video duration sync mismatch: audio={a_dur:.3f}s vs video={expected_dur:.3f}s")
+    return {
+        "width": w, "height": h, "fps": float(fps_val), "frames": n_frames,
+        "duration": round(container_dur, 4), "has_audio": bool(a_streams),
+    }
+
 
 QUALITY_DEFAULTS_V29: Dict[str, dict] = {
     "draft":      {"width": 640,  "height": 360,  "fps": 24, "samples": 4,  "adaptive_threshold": 0.05},
@@ -143,10 +192,19 @@ def render_scene_v29(
         cache_dir.mkdir(parents=True, exist_ok=True)
         cmp4, cmeta = cache_dir / f"{ckey}.mp4", cache_dir / f"{ckey}.json"
         if cmp4.is_file() and cmeta.is_file():
-            shutil.copy2(cmp4, out_mp4)
             meta = json.loads(cmeta.read_text(encoding="utf-8"))
-            meta["cache_hit"] = True
-            return meta
+            try:
+                validate_exported_mp4_v29(
+                    cmp4, width, height, fps, int(meta.get("frames", 0)),
+                    require_audio=False,
+                )
+                shutil.copy2(cmp4, out_mp4)
+                meta["cache_hit"] = True
+                return meta
+            except Exception:
+                # Corrupt/invalid cached MP4 -> discard & rebuild cleanly
+                cmp4.unlink(missing_ok=True)
+                cmeta.unlink(missing_ok=True)
 
     t0 = time.perf_counter()
     env_name = str(scene.get("environment", "railway_yard"))
@@ -209,8 +267,10 @@ def render_scene_v29(
         fallback_filter = ["-vf", "hqdn3d=1.4:1.4:2:2"] if denoiser == "unavailable" else []
         pulse_time = float(vfx_data["pulse_time"]) if vfx_data else 9999.0
         black_frames = 0
+        duplicate_frames = 0
         luma_diffs = []
         prev_mean = None
+        prev_thumb = None
 
         cmd = [
             "ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
@@ -230,6 +290,10 @@ def render_scene_v29(
                 cur_mean = float(rgb.mean())
                 if cur_mean < 4.0:
                     black_frames += 1
+                thumb = rgb[::16, ::16, :].astype(np.float32)
+                if prev_thumb is not None and float(np.mean(np.abs(thumb - prev_thumb))) < 0.02:
+                    duplicate_frames += 1
+                prev_thumb = thumb
                 if prev_mean is not None:
                     luma_diffs.append(abs(cur_mean - prev_mean))
                 prev_mean = cur_mean
@@ -242,16 +306,10 @@ def render_scene_v29(
             returncode = proc.wait()
         if returncode:
             raise subprocess.CalledProcessError(returncode, cmd)
+        if black_frames > 0:
+            raise RuntimeError(f"Export rejected: detected {black_frames} unexpected black frame(s) in {out_mp4}")
 
-        probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
-             "-show_entries", "stream=width,height,avg_frame_rate,nb_read_frames:format=duration",
-             "-of", "json", str(out_mp4)], check=True, capture_output=True, text=True,
-        )
-        probe_data = json.loads(probe.stdout)
-        stream = probe_data["streams"][0]
-        if (int(stream["width"]), int(stream["height"])) != (width, height) or Fraction(stream["avg_frame_rate"]) != fps or int(stream["nb_read_frames"]) != total_frames:
-            raise RuntimeError(f"Export verification failed: {stream}; expected {width}x{height}@{fps}, {total_frames} frames")
+        validate_exported_mp4_v29(out_mp4, width, height, fps, total_frames, require_audio=True)
 
         smooth_metrics = measure_temporal_smoothness([cp[0] for cp in poses_all], fps, profiles[0])
 
@@ -260,7 +318,7 @@ def render_scene_v29(
     meta = {
         "id": scene.get("id", "v29_scene"),
         "version": V29_VERSION,
-        "engine": "v29_hybrid_cinematic",
+        "engine": "v29_1_hybrid_cel",
         "cel_outlines": cel_outlines,
         "renderer": "blender",
         "blender_version": get_blender_version(),
@@ -276,6 +334,7 @@ def render_scene_v29(
         "frames_rendered": len(missing_before),
         "shots": len(shots),
         "black_frames": black_frames,
+        "duplicate_frames": duplicate_frames,
         "mean_luma_step": round(float(np.mean(luma_diffs)), 3) if luma_diffs else 0.0,
         "smoothness": smooth_metrics,
         "cache_key": ckey,

@@ -1,3 +1,43 @@
+# AI Cartoon Studio V29.1 — Cinematic Quality & Bug Fixes
+
+V29.1 builds directly on V29 (`dc7e4cb`) on branch `v29.1-cinematic-quality-optimization`, fixing verified V29 bugs in camera boundaries, shockwave opacity, debris physics, export/cache validation, and adding genuine Cycles-compatible 3-tone cel shading.
+
+### Verified V29 Bugs Fixed in V29.1
+
+1. **Dedicated `railway_yard` camera bounds (`v27_camera.py`, `v29_blender_worker.py`):** Added `ENV_CAMERA_BOUNDS["railway_yard"] = (-13.5, 13.5, -10.5, 3.05, 0.50, 7.5)` so aerial, tracking, and escape shots no longer inherit rooftop constraints. Added controlled decaying impact shake synced to `pulse_time`.
+2. **Shockwave opacity (`v29_blender_worker.py`):** Wired `sw["alpha"]` directly into a keyframed `Transparent BSDF ↔ Emission` `MixShader` so the shockwave ring expands and fades smoothly instead of popping solid on/off.
+3. **Shockwave-synced debris physics & settling (`v29_vfx.py`):** Added `shockwave_arrival_time_v29()` (exact inverse of blast radius curve), `_oriented_half_height()` rotated ground collision bounds, Coulomb friction damping, and sleep settling to stop resting jitter and ground penetration.
+4. **Genuine 3-tone cel shading (`v29_blender_worker.py`):** Added `_apply_cel_shading_v29_1()` (matte cartoon base + stepped `LayerWeight.Facing → ColorRamp(CONSTANT)` shadow/midtone/rim separation) alongside inverted-hull ink outlines.
+5. **Strict export & cache validation (`v29_engine.py`):** Bumped `V29_VERSION = "v29.1"`, added `validate_exported_mp4_v29()` (checks resolution, FPS, frame count, container duration, and A/V sync via `ffprobe` *before* reusing cached MP4s), rejects unexpected black frames, and tracks `duplicate_frames`.
+
+### Run & Test
+
+```bash
+# Full regression suite (V21 rig test + 74/74 unit tests across V22–V29.1)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 test_v28 test_v29 test_v29_1 -v
+
+# Reproducible 15s railway yard benchmark (resumable frame cache)
+python3 v29_engine.py --story v29_bench_railway_15s.json --quality production --samples 8 --out-dir v29_1_outputs
+```
+
+### Measured Before vs. After CPU Benchmark (`1920×1080`, 4-core Xeon CPU, no GPU)
+
+| Version / Config | Avg Time / Frame | 450f (15s 1080p30) ETA | Peak RSS | Denoiser |
+|---|---:|---:|---:|---|
+| V29 baseline (`s=8, thr=0.05`) | `63.46s` | `7.93h` | `2,053 MB` | `OPENIMAGEDENOISE` |
+| V29.1 (`s=8, thr=0.05`, 3-tone cel + shockwave alpha) | `78.88s` | `9.86h` | `2,032 MB` | `OPENIMAGEDENOISE` |
+| V29.1 (`s=4, thr=0.08`, single cold frame) | `79.84s` | `9.98h` | `2,032 MB` | `OPENIMAGEDENOISE` |
+
+### Honest Remaining Limitations
+
+- **5×–10× CPU speedup target NOT achieved on 4-core CPU Cycles alone:** Adding the transparent shockwave `MixShader` slightly raised ray cost (`63.46s → 78.88s/f`). Reaching 5×–10× at native `1920×1080` requires either a GPU or a non-raytraced rasterizer (EEVEE w/ EGL or layered 2D/3D compositing).
+- **Full 450-frame `1080p30` benchmark MP4:** At `78.88s/f`, 450 genuine frames take `~9.86h` sequentially on this 4-core VM; visual verification was performed on native `1920×1080` before/after comparison renders (`v29_vs_v29_1_comparison.png`). Full resumable rendering runs via `v29_engine.py`.
+- **Minor framing defect:** In Scene 4 (`t=13.2s`, `v29_1_s8_f0397.png`), the left gantry pillar briefly overlaps the edge of the frame during the escape shot.
+- **Test suite:** `python3 v21_motion.py --test` → **PASS** · `test_v22`–`test_v29_1` → **74/74 OK (`22.763s`)**.
+
+---
+
 # AI Cartoon Studio V29 — Premium Hybrid Cinematic Animation Engine
 
 V29 builds directly on V28 (`75dd1c7`) on branch `v29-hybrid-cinematic-engine`, combining **stylized inverted-hull cel/ink outlines** (Cycles-compatible shadow-transparent shader) with **detailed 3D PBR environments**, **deterministic VFX/debris physics**, and **expanded cinematic camera direction**.

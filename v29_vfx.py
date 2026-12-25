@@ -82,6 +82,30 @@ def evaluate_shockwave_v29(
     }
 
 
+def shockwave_arrival_time_v29(
+    distance: float,
+    pulse_time: float,
+    duration: float = 2.4,
+    max_radius: float = 9.5,
+) -> float:
+    """Inverse of evaluate_shockwave_v29 radius curve: exact time the blast reaches `distance`."""
+    r0 = 0.28
+    if distance <= r0:
+        return pulse_time
+    frac = _clamp((distance - r0) / max(max_radius, 1e-4), 0.0, 1.0)
+    # radius = r0 + (1 - (1 - u)^2.4) * max_radius  =>  u = 1 - (1 - frac)^(1/2.4)
+    u = 1.0 - (1.0 - frac) ** (1.0 / 2.4)
+    return pulse_time + u * duration
+
+
+def _oriented_half_height(dims: Tuple[float, float, float], rot: List[float]) -> float:
+    """Conservative vertical half-extent of a rotated box/cylinder so corners never sink below z=0."""
+    hx, hy, hz = dims[0] * 0.5, dims[1] * 0.5, dims[2] * 0.5
+    rx, ry = abs(math.sin(rot[0])), abs(math.sin(rot[1]))
+    cx, cy = abs(math.cos(rot[0])), abs(math.cos(rot[1]))
+    return max(min(hx, hy, hz), hx * ry + hy * rx * cy + hz * cx * cy)
+
+
 def simulate_debris_v29(
     objects: List[dict],
     source_pos: Tuple[float, float, float],
@@ -90,26 +114,33 @@ def simulate_debris_v29(
     fps: int,
     gravity: float = 9.81,
     impulse_strength: float = 4.8,
+    shockwave_duration: float = 2.4,
+    shockwave_max_radius: float = 9.5,
 ) -> List[List[dict]]:
-    """Deterministically simulate loose yard props (crates, barrels, rubble) hit by the pulse."""
+    """Deterministically simulate loose yard props synced directly to shockwave propagation."""
     sx, sy, sz = float(source_pos[0]), float(source_pos[1]), float(source_pos[2])
     dt = 1.0 / max(float(fps), 1.0)
     state = []
     for obj in objects:
         px, py, pz = [float(v) for v in obj["pos"]]
         r = float(obj.get("radius", 0.26))
+        dims = tuple(float(v) for v in obj.get("dims", (r * 2.0, r * 2.0, r * 2.0)))
         mass = max(0.3, float(obj.get("mass", 1.0)))
-        dist = max(0.45, math.hypot(px - sx, py - sy))
+        dist = max(0.30, math.hypot(px - sx, py - sy))
+        rot0 = [0.0, 0.0, float(obj.get("yaw", 0.0))]
+        h0 = _oriented_half_height(dims, rot0)
         state.append({
             "name": obj["name"],
-            "pos": [px, py, max(r, pz)],
+            "dims": dims,
+            "pos": [px, py, max(h0, pz)],
             "vel": [0.0, 0.0, 0.0],
-            "rot": [0.0, 0.0, float(obj.get("yaw", 0.0))],
+            "rot": rot0,
             "ang_vel": [0.0, 0.0, 0.0],
             "radius": r,
             "mass": mass,
-            "hit_time": pulse_time + dist / 6.2,
+            "hit_time": shockwave_arrival_time_v29(dist, pulse_time, shockwave_duration, shockwave_max_radius),
             "triggered": False,
+            "sleeping": False,
         })
 
     history: List[List[dict]] = []
@@ -122,16 +153,16 @@ def simulate_debris_v29(
                 dy = s["pos"][1] - sy
                 d = max(0.35, math.hypot(dx, dy))
                 nx, ny = dx / d, dy / d
-                push = (impulse_strength / (s["mass"] * (0.65 + 0.35 * d)))
+                push = impulse_strength / (s["mass"] * (0.65 + 0.35 * d))
                 s["vel"][0] += nx * push
                 s["vel"][1] += ny * push
-                s["vel"][2] += push * 0.62
-                s["ang_vel"][0] += ny * push * 1.4
-                s["ang_vel"][1] += -nx * push * 1.4
-                s["ang_vel"][2] += push * 0.45
+                s["vel"][2] += push * 0.58
+                s["ang_vel"][0] += ny * push * 1.35
+                s["ang_vel"][1] += -nx * push * 1.35
+                s["ang_vel"][2] += push * 0.42
                 s["triggered"] = True
 
-            if s["triggered"]:
+            if s["triggered"] and not s["sleeping"]:
                 s["vel"][2] -= gravity * dt
                 s["pos"][0] += s["vel"][0] * dt
                 s["pos"][1] += s["vel"][1] * dt
@@ -139,18 +170,26 @@ def simulate_debris_v29(
                 s["rot"][0] += s["ang_vel"][0] * dt
                 s["rot"][1] += s["ang_vel"][1] * dt
                 s["rot"][2] += s["ang_vel"][2] * dt
-                # Ground bounce + friction damping
-                if s["pos"][2] < s["radius"]:
-                    s["pos"][2] = s["radius"]
-                    if s["vel"][2] < -0.35:
-                        s["vel"][2] = -s["vel"][2] * 0.36
+                h_eff = _oriented_half_height(s["dims"], s["rot"])
+                if s["pos"][2] < h_eff:
+                    s["pos"][2] = h_eff
+                    if s["vel"][2] < -0.45:
+                        s["vel"][2] = -s["vel"][2] * 0.34
                     else:
                         s["vel"][2] = 0.0
-                    s["vel"][0] *= 0.78
-                    s["vel"][1] *= 0.78
-                    s["ang_vel"][0] *= 0.74
-                    s["ang_vel"][1] *= 0.74
-                    s["ang_vel"][2] *= 0.74
+                    # Coulomb ground friction & rotational damping
+                    s["vel"][0] *= 0.76
+                    s["vel"][1] *= 0.76
+                    s["ang_vel"][0] *= 0.72
+                    s["ang_vel"][1] *= 0.72
+                    s["ang_vel"][2] *= 0.72
+                    # Sleep once settled so resting debris never jitters
+                    spd = math.hypot(s["vel"][0], s["vel"][1]) + abs(s["vel"][2])
+                    ang = abs(s["ang_vel"][0]) + abs(s["ang_vel"][1]) + abs(s["ang_vel"][2])
+                    if spd < 0.04 and ang < 0.08:
+                        s["vel"] = [0.0, 0.0, 0.0]
+                        s["ang_vel"] = [0.0, 0.0, 0.0]
+                        s["sleeping"] = True
             snap.append({
                 "name": s["name"],
                 "pos": [round(v, 4) for v in s["pos"]],
