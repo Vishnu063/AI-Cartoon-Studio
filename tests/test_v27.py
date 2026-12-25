@@ -240,6 +240,27 @@ print('V27_BVH_OK', round(safe_pos.y, 3), round(lens_scale, 3))
             Image.new("RGB", (64, 36)).save(d / "frame_0003.png", format="JPEG")
             self.assertEqual(detect_frame_recovery_status(d, 3, (64, 36)), ([1], [2, 3]))
 
+    def test_production_gait_does_not_kneel_or_take_tiny_steps(self):
+        """Real root speed alone is not enough: knees must clear the floor."""
+        from v27_engine import _solve_scene_motion_v27
+        from v27_trajectory import _step_len_from_speed
+        tl = [
+            {"action": "idle_calm", "start": 0, "end": 0.4},
+            {"action": "walk", "start": 0.4, "end": 1.65},
+            {"action": "run", "start": 1.65, "end": 3},
+            {"action": "walk", "start": 3, "end": 4},
+            {"action": "idle_calm", "start": 4, "end": 5},
+        ]
+        for name in ("max", "kid_max", "villain"):
+            with self.subTest(name=name):
+                profiles, poses, _, _ = _solve_scene_motion_v27(
+                    {"cast": [{"name": name, "timeline": tl}]}, 150, 30, [], {})
+                scale = profiles[0].scale
+                self.assertGreater(min(p[0]["hip"][2] for p in poses), 0.70 * scale)
+                self.assertGreater(min(leg[1][2] for p in poses for leg in p[0]["legs"]), 0.30 * scale)
+        self.assertTrue(1.5 <= 1.35 / _step_len_from_speed(1.35, 1.0) <= 2.6)
+        self.assertTrue(2.5 <= 3.1 / _step_len_from_speed(3.1, 1.0) <= 4.2)
+
     def test_quality_defaults_consistent(self):
         from v27_engine import QUALITY_DEFAULTS_V27
 
