@@ -1,9 +1,197 @@
-# AI Cartoon Studio V22 — Blender CPU preview
+# AI Cartoon Studio V25 — Cinematic Animation Quality & Blender Skeletal Backend
+
+V25 upgrades V24 with a **real 18-bone hierarchical Blender 4.0.2 `ARMATURE` + deformable skinned Cycles CPU backend**, fixes **continuous 2D heading/turn/bone-length motion defects**, enforces **single-pass Kokoro ONNX + Rhubarb Lip Sync**, and adds **source-hash & voice-model-aware content-addressed cache invalidation**.
+
+### Fixed Defects
+
+1. **Continuous 2D (X & Y) movement & turn persistence** → `v25_motion.compute_segment_states()` and `_solve_segment_pose_2d()` center local locomotion before rotating around Z and translating to world `(x, y)`. A `walk → turn 90° → walk` sequence now moves cleanly along `+Y` with zero teleport jump.
+2. **Custom turn angles rotate every joint** → `_rotate_pose_around_root()` rotates head, torso, arms, legs, and `foot_dirs` consistently across arbitrary turn angles (`45°`, `90°`, `135°`, `180°`).
+3. **Bone-length invariance during pose blending** → `blend_poses_v25()` uses shortest-arc angle/direction slerp + reapplied 2-bone IK (`solve_ik2`) on both arms and legs + ankle ground clamping (`< 1e-3 m` error).
+4. **Forward, backward & sideways locomotion** → supports `walk`, `run`, `walk_back`, `strafe_left`, and `strafe_right`.
+5. **Real Blender skeletal animation (no longer empty armature)** → `v25_blender_worker.py` builds an **18-bone hierarchical `ARMATURE`**, **5 continuous skinned tube meshes** with **capped ends** and **parallel-transported ring frames** (zero elbow/knee twisting or hollow seams), rest-relative quaternion pose keyframing, bone-parented accessories/hands/shoes/face, and GLB/glTF/`.blend` skeleton discovery & retargeting (`AUTO_BONE_ALIASES` + custom `bone_map`, explicit error on missing/unsupported assets).
+6. **Full 2D (X, Y) camera tracking & front-3/4 close-ups** → `closeup_speaker` and `reaction_listener` orbit to the speaking character's actual facing angle across both axes.
+7. **Source-hash & model-aware cache invalidation** → `cache_key_v25()` hashes renderer source files (`v25_*.py`, `v24_*.py`, `v23_profiles.py`, `v22_characters.py`), Kokoro model/voices fingerprints, Blender version string, resolution, fps, assets, and config.
+8. **Single-pass Kokoro + Rhubarb dialogue** → `synth_dialogue_once()` + `mix_scene_audio_from_bundle()`.
+9. **Validated camera shot timelines** → `v24_camera.validate_shot_timeline()` guarantees monotonic `[0, duration]` bounds with zero gaps/overlaps.
+
+### Install & Run
+
+```bash
+python3 -m pip install numpy vtk pillow kokoro-onnx scipy soundfile
+# Optional Blender Cycles CPU backend (Ubuntu/Debian):
+sudo apt-get install -y blender
+# Optional Rhubarb Lip Sync 1.13.0 on PATH (auto-detected)
+
+# Render with real Blender Cycles CPU skeletal backend (draft / preview / production)
+python3 v25_engine.py --renderer blender --quality draft --samples 4 --out-dir v25_outputs
+python3 v25_engine.py --renderer blender --quality production --samples 8 --out-dir v25_outputs
+
+# Fast VTK CPU draft/production mode
+python3 v25_engine.py --renderer vtk --quality production --out-dir v25_outputs
+
+# Full regression suite (V21 rig test + V22–V25 unit tests)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 -v
+```
+
+### Measured Blender Cycles CPU Performance (4-core Linux VM, no GPU)
+
+| Render | Backend | Resolution / FPS | Frames | Time | Per-frame | Peak RSS | Size | Notes |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| `bench_walk_turn_walk.mp4` | Blender 4.0.2 Cycles CPU (skeletal) | 640×360 @ 24 | 60 | 56.4s | 0.94s | — | 0.42 MB | Walk +X → turn 90° → walk +Y |
+| `bench_run_jump.mp4` | Blender 4.0.2 Cycles CPU (skeletal) | 640×360 @ 24 | 48 | 78.3s | 1.63s | — | 0.51 MB | Run + parabolic jump |
+| `bench_combat.mp4` | Blender 4.0.2 Cycles CPU (skeletal) | 640×360 @ 24 | 48 | 89.5s | 1.87s | — | 0.57 MB | Kick vs block + recoil |
+| `bench_retarget.mp4` | Blender 4.0.2 Cycles CPU (skeletal) | 640×360 @ 24 | 36 | 86.1s | 2.39s | — | 0.79 MB | Max (`1.0×`) & Kid Max (`0.68×`) side-by-side |
+| `bench_dialogue_cam.mp4` | Blender 4.0.2 Cycles CPU (skeletal) | 640×360 @ 24 | 48 | 77.3s | 1.61s | — | 0.43 MB | Medium → front-3/4 close-up |
+| `v25_max_blender_10s.mp4` | Blender 4.0.2 Cycles CPU (skeletal) | 640×360 @ 24 | 240 | 422.3s | 1.76s | 673.2 MB | 3.27 MB | 5 shots, Kokoro (`am_adam`/`am_fenrir`) + Rhubarb + captions |
+| `hd_probe_v3_0.png` | Blender 4.0.2 Cycles CPU (skeletal) | **1920×1080** (1f) | 1 | 15.8s | 15.78s | — | — | Single-frame Full HD speed probe (`samples=4`) |
+
+### Measured P0 Quality Fixes (Baseline `0fbb6c1` → Fixed)
+
+| Metric | Baseline (`0fbb6c1`) | Fixed | Improvement |
+|---|---:|---:|---:|
+| Evaluated Blender `Hand_R/L` error | `37.56 cm` | **`0.001 cm`** | **37,560× lower** |
+| Evaluated Blender `Foot_R/L` error | `20.99 cm` | **`0.001 cm`** | **20,990× lower** |
+| Stance foot slide — `walk` | `7.38 cm/f` | **`0.032 cm/f`** | **230× lower** |
+| Stance foot slide — `walk_back` | `7.80 cm/f` | **`0.032 cm/f`** | **244× lower** |
+| Stance foot slide — `strafe_left` | `5.51 cm/f` | **`0.002 cm/f`** | **2,755× lower** |
+| Stance foot slide — `strafe_right` | `5.51 cm/f` | **`0.002 cm/f`** | **2,755× lower** |
+| Stance foot slide — `run` | `9.01 cm/f` | **`0.004 cm/f`** | **2,252× lower** |
+
+### V25 camera and turn-contact fixes
+
+- Build a static world-space BVH of visible environment meshes before placing the characters. Test each camera sightline, move the camera in front of obstructions with clearance, compensate focal length for the shorter distance, and try alternate azimuths in tight spaces.
+- Turn in place using alternating lifted steps and fixed support-foot anchors, with reach-aware two-bone IK. Complete each locomotion segment with both feet grounded rather than stopping mid-swing.
+- Independent CPU verification: all 14 V25 tests passed, including wall obstruction, unobstructed camera identity, turn contact over ±90°/±180° and intermediate angles, and complete gait endpoints. The V21 rig test passed; 36/38 earlier/current unit tests passed together. The two audio-dependent tests failed in the review environment because speech synthesis and Rhubarb were unavailable.
+- The school-wall close-up that previously rendered almost black (mean RGB 0.4/255) rendered successfully after the correction (mean RGB 150.6/255). Four 640×360 Cycles test frames decoded and were checked. Standalone turns of 1–3 seconds at 30 fps had maximum grounded ankle displacement of 0.005 cm/frame or less under the 5 mm contact-height threshold tested.
+- These tests cover static set geometry and sampled turn sequences. Dynamic occluders and the complete 20-second Full HD production video still need visual validation.
+
+### Honest Limitations
+
+- **No OpenImageDenoise (OIDN) in Ubuntu 24.04's packaged Blender 4.0.2:** `bpy` reports `DENOISERS: []`. Cycles denoising falls back to FFmpeg `hqdn3d=3:2:4:3` temporal/spatial denoising; installing an official Blender binary from blender.org enables native OIDN.
+- **Ubuntu packaged Blender Python lacks `numpy`:** `io_scene_gltf2` (`.glb`/`.gltf` import/export) requires `numpy` inside Blender's Python environment. Native `.blend` save/append/retarget roundtrip works out of the box and is verified in `tests/test_v25.py`.
+- **Full HD Cycles CPU render time:** At `15.78s/frame` (`1920×1080`, `samples=4` on 4 CPU cores without GPU or OIDN), 600 frames would take **~2.5 hours** sequentially. Use `--quality draft` for fast iteration on CPU-only machines and reserve `--quality production` for multi-core/GPU hosts or overnight runs.
+- Built-in Blender characters use procedural 5-tube continuous skinned meshes over an 18-bone armature (clean cartoon silhouettes, no twisted seams); hand-sculpted organic cloth/facial blend-shape meshes can be supplied via external `.glb`/`.gltf`/`.blend` models (`glb_path`).
+
+---
+
+# AI Cartoon Studio V23 — Hybrid Cinematic Storytelling & Episode Assembler
+
+V23 builds on V22 with **cel-outlined 3D character rigs**, a reusable multi-age/costume `CharacterProfile` registry (`max`, `kid_max`, `villain`, `luna`, `dad`, `moretti`, `officer`), **10 facial expressions**, **parabolic jump gravity**, **continuous swept collision detection**, a **hybrid 2D cutout + parallax storytelling pipeline**, **reusable storytelling environments & props**, **kinetic word-by-word captions**, and a **SHA-256 cached multi-scene episode assembler** — all **100% CPU-compatible with zero mandatory GPU or paid APIs**. See [`ARCHITECTURE_V23.md`](ARCHITECTURE_V23.md) for the module map.
+
+### Install & run
+
+```bash
+python3 -m pip install numpy vtk pillow
+# FFmpeg required; Kokoro TTS, Rhubarb Lip Sync, and SciPy are optional (system TTS + audio-based mouth estimator are used as clearly reported fallbacks).
+python3 studio.py
+# Open http://127.0.0.1:8765/v23 (minimal 8-step workflow portal)
+```
+
+### CLI examples
+
+```bash
+# Render all 6 mandatory V23 benchmarks (draft 640×360 @ 24 fps)
+python3 v23_episode.py --benchmark all --quality draft --out-dir v23_outputs
+
+# Custom story-to-video JSON/text CLI (with selective scene regeneration)
+python3 v23_episode.py --story custom_story.json --quality draft --out-dir v23_outputs
+python3 v23_episode.py --story custom_story.json --preview-scene s2_clash --quality draft --out-dir v23_outputs
+python3 v23_episode.py --story custom_story.json --force-scene ch4_promise_table --quality draft --out-dir v23_outputs
+
+# Native Full HD 1080p @ 30 fps fight benchmark
+python3 v23_episode.py --benchmark fight --quality high --out-dir v23_outputs/high
+
+# Regression tests (V21 + V22 + V23 — 18/18 unit tests + V21 rig tests)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 -v
+```
+
+### Measured CPU performance (headless Linux, no GPU)
+
+| Benchmark | Resolution / FPS | Frames | Render time | Peak RSS | Size | Notes |
+|---|---|---:|---:|---:|---:|---|
+| `fight` (`draft`) | 640×360 @ 24 | 240 | 44.88s | 386.6 MB | 773 KB | 1 swept collision + SFX, dynamic camera cuts + reverse close-up |
+| `dance` (`draft`) | 640×360 @ 24 | 240 | 27.92s | 431.7 MB | 1,607 KB | Beat-grid neon stage + Luna full-body choreography |
+| `dialogue` (`draft`) | 640×360 @ 24 | 240 | 26.80s | 431.7 MB | 1,040 KB | Active-speaker reverse cuts, Dad mustache + Max close-ups |
+| `image` (`draft`) | 640×360 @ 24 | 240 | 73.55s | 431.7 MB | 647 KB | Auto-segmented 2D cutout + parallax + lip-sync + kinetic captions |
+| `story30` (`draft`) | 640×360 @ 24 | 720 | 159.02s | 431.7 MB | 2,369 KB | 3 scenes: sepia flashback, noir street + police car, hybrid 2D |
+| `story60` (`draft`) | 640×360 @ 24 | 1,440 | 105.21s | 449.7 MB | 5,726 KB | 6 scenes — **3/6 SHA-256 cache hits** (`s1`–`s3` reused instantly) |
+| `walk_run_10s` (`draft`) | 640×360 @ 24 | 240 | 28.82s | 386 MB | 623 KB | Custom JSON: walk → forward-leaning run → idle past police car |
+| `custom_story_60s` (`draft`) | 640×360 @ 24 | 1,440 | 240s | 432 MB | 5,165 KB | 6 custom chapters (*The Quiet Bell*) across 3D, hybrid 2D & dance |
+| **`custom_story_3min`** (`draft`) | **640×360 @ 24** | **4,320** | **50.62s** | **374.8 MB** | **15,721 KB** | **18 scenes / 180.03s** — **17/18 cache hits** + 1 edited scene rerender |
+| `fight` (`high`) | **1920×1080 @ 30** | **300** | **156.55s** | **579.4 MB** | **2,389 KB** | Native Full HD CPU-only proof (1.92 fps, 1 collision) |
+
+### V23 changelog (over V22)
+
+- Added `v23_profiles.py`: serializable `CharacterProfile` registry (7 characters, kid/teen/adult scales, hoodie/suit/trenchcoat/uniform costumes), 10 expression presets, cel-style inverted-hull outlines, and properly oriented accessories (fedoras, uniform hats, glasses, ties, badges, mustache).
+- Added `v23_environments.py`: modular environments (`rooftop`, `street` with flashing police car, `dining_room` with flickering birthday cake candles, `dance_stage`, `office`, `bedroom`, `restaurant`, `hospital`, `school`, `fantasy`) plus pure-NumPy color grading LUTs (`sunset`, `noir`, `flashback`, `warm`, `neon`).
+- Added `v23_hybrid.py`: edge flood-fill character matting, heuristic joint detection with manual overrides, articulated 2D limb rotation, parallax depth, subtle drifting dust motes, and animated lip-sync mouth overlay.
+- Added `v23_episode.py`: parabolic jump gravity, continuous swept segment-vs-sphere collision detection, dynamic camera cuts (wide/medium/active-speaker reverse close-ups/low-angle hero) with controlled impact shake, auto-fitted kinetic word-by-word captions, SHA-256 per-scene caching, and FFmpeg episode stitching.
+- Added `v23.html` portal linked at `/v23` in `studio.py`/`studio.html`, `ARCHITECTURE_V23.md`, and `tests/test_v23.py`.
+
+### Honest limitations
+
+- When Kokoro TTS, Rhubarb Lip Sync, or SciPy are absent locally, V23 clearly reports fallback to system TTS (`say` / `espeak-ng` / `espeak`) and audio-based mouth-shape estimation (`X`, `A`–`G`).
+- Single-image flood-fill segmentation removes flat backgrounds only; it does **not** recover hidden rear limbs or occluded backdrops from flattened artwork.
+- 3D characters use procedural VTK meshes with smooth connected overlaps and inverted-hull cel outlines (CPU-only, no Blender runtime needed), not film-grade sculpted meshes or cloth physics.
+- `1080p @ 30 fps` renders at ~1.92 fps on headless CPU; use `draft` for fast iteration and `story60` scene caching when tweaking individual shots.
+
+---
+
+# AI Cartoon Studio V22 — Production Quality 3D Animation
+
+V22 adds reusable connected 3D characters (**Max** and **Villain**), multi-action combat sequencing with active-frame collision detection, voice + lip-sync integration, cinematic camera direction, custom background backplates, and a minimal web UI (`/v22`) — while keeping every existing V21 feature intact and remaining **100% CPU-compatible with zero paid APIs**.
+
+### Install & run
+
+```bash
+python3 -m pip install numpy vtk pillow
+# FFmpeg required; Kokoro TTS, Rhubarb Lip Sync, and SciPy are optional (system TTS + multi-shape audio estimator are used as clearly reported fallbacks).
+python3 studio.py
+# Open http://127.0.0.1:8765/v22
+```
+
+### CLI examples
+
+```bash
+# Phase 1: 4-angle character turnaround sheets
+python3 v22_engine.py --turnaround max --output max_turnaround.png
+python3 v22_engine.py --turnaround villain --output villain_turnaround.png
+
+# Full 10s Standard benchmark (1280×720 @ 30 fps, exact 300 frames)
+python3 v22_engine.py \
+  --characters "Max, Villain" \
+  --movement "Max approaches, raises his guard, dodges a punch, performs a flying kick, lands, speaks and delivers a final kick." \
+  --partner-movement "Villain guards, punches, blocks the flying kick, recovers and reacts to the final strike." \
+  --camera "Wide tracking shot, medium combat shot, dialogue close-up, wide impact shot." \
+  --dialogue "Max: Not today!" \
+  --duration 10 --quality standard --output v22_benchmark_10s.mp4 --sheet v22_benchmark_sheet.png
+```
+
+Quality presets: `draft` (`640×360 @ 24 fps`), `standard` (`1280×720 @ 30 fps`), `high` (`1920×1080 @ 30 fps`).
+
+### Measured CPU performance & checks
+
+Measured on headless Linux CPU (no dedicated GPU):
+- **Draft movement test (`640×360 @ 24 fps`, 192 frames):** 22.3s (8.61 fps), 366.8 MB peak RSS.
+- **Standard 10s benchmark (`1280×720 @ 30 fps`, exact 300 frames):** 78.2s (3.84 fps), 447.1 MB peak RSS, `max_bone_error_m = 0.0`, `min_ankle_clearance_m = 0.0`, `max_planted_foot_slide_m = 0.000024m`.
+- **Tests:** `python3 v21_motion.py --test` and `PYTHONPATH=.:tests python3 -m unittest test_v22 -v`.
+
+### Honest limitations
+
+- When Kokoro/Rhubarb/SciPy are not installed locally, V22 clearly reports its fallback to system TTS (`say` / `espeak-ng` / `espeak`) and the audio-based multi-shape mouth estimator (`X`, `A`–`G`).
+- Uploaded background images are rendered as static 2D backplates behind the 3D rigs; flattened character images are **not** automatically converted into 3D rigs.
+- Geometry is stylized procedural VTK shading (zero GPU/Blender runtime requirement), not film-grade sculpted meshes or cloth simulation.
+- High (`1920×1080`) renders take noticeably longer on CPU laptops; use `draft` for fast iteration.
+- Unrecognized prompt clauses are reported in `warnings` rather than silently ignored.
+
+## Legacy V22 — standalone Blender CPU preview
 
 Render [two example shots](v22.json) with Blender 4.3 (including NumPy) and FFmpeg with libx264 on PATH. Run in the repository root. On macOS replace `blender` with `/Applications/Blender.app/Contents/MacOS/Blender` if needed.
 
 ```sh
-blender -b --python-exit-code 1 -P v22_blender.py -- v22.json preview.mp4 --portrait --percent 25 --fps 12 --samples 4
+blender -b --python-exit-code 1 -P v22_blender.py -- v22.json preview.mp4 --percent 25 --fps 12 --samples 4
 ```
 
 Edit the JSON array to sequence independent shots. Each uses a V21 prompt (see below), a rig (max or nova), camera (track, push or orbit), sky (day or dusk) and optional seconds to stretch the action. Each shot resets the character on the rooftop. This CLI uses procedural joints, with no VTK dependency, imported skeletons or lip sync. The browser studio and its Kokoro controls remain unchanged.
@@ -12,7 +200,7 @@ Omit `--portrait` for landscape. Use `--percent 100` for 1280×720 or 720×1280.
 
 Add `--audio narration.wav` to mux an existing Kokoro export. Match shot lengths to the narration first. Short tracks are padded with silence and longer tracks cut at the end of the video. Without this option output is silent.
 
-# AI Cartoon Studio V21 — CPU motion benchmark
+## AI Cartoon Studio V21 — CPU motion benchmark
 
 V21 adds a local 3D procedural motion benchmark alongside the existing 2D studio. Install Python NumPy and VTK (`python3 -m pip install numpy vtk` in your environment) and FFmpeg, then run `python3 studio.py` and open **3D benchmark**. Choose Max or Nova and enter a short ordered prompt such as `walk, kick quickly, recover`. Supported actions are walk, run, jump, kick, recover, wait and stop; speed modifiers can appear before or after an action. At most eight actions and one kick after locomotion are supported.
 

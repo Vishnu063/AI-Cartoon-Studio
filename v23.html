@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI Cartoon Studio · V23 Hybrid Cinema Studio</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0 auto;max-width:1180px;padding:20px 18px 48px;background:#0d101b;color:#f3f5fa;font:14px/1.45 system-ui,-apple-system,sans-serif}
+  a{color:#ffcb7d;text-decoration:none} a:hover{text-decoration:underline}
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+  header h1{font-size:22px;margin:0;flex:1}
+  .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#252c44;color:#cbd4ee;border:1px solid #394162}
+  .badge.warn{background:#3b2b18;color:#ffd08a;border-color:#6a4c22}
+  .badge.ok{background:#163327;color:#86efc0;border-color:#265b45}
+  .layout{display:grid;grid-template-columns:1.15fr 0.85fr;gap:16px;align-items:start}
+  @media(max-width:920px){.layout{grid-template-columns:1fr}}
+  .card{background:#171b2a;border:1px solid #2d344c;border-radius:14px;padding:16px;margin-bottom:14px}
+  h2{font-size:15px;margin:0 0 10px;color:#fff}
+  label{display:block;font-size:12px;color:#b8c0da;margin:8px 0 3px}
+  input,select,textarea,button{font:inherit;color:inherit;background:#22283d;border:1px solid #3c4462;border-radius:8px;padding:8px 10px;width:100%}
+  textarea{min-height:110px;resize:vertical;font-family:ui-monospace,SFMono-Regular,monospace;font-size:12px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .row button,.row a.btn{width:auto}
+  button{cursor:pointer;font-weight:600;transition:opacity .12s}
+  button:hover:not(:disabled){opacity:.9}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:#ffbe66;color:#141722;border:0;font-weight:700}
+  button.danger{background:#5d2530;border-color:#8a3747;color:#ffd5dc}
+  button.ghost{background:#1b2033;border-color:#323955}
+  .scene-list{display:flex;flex-direction:column;gap:8px}
+  .scene-item{padding:10px 12px;border-radius:10px;background:#1d2336;border:1px solid #2f3754;cursor:pointer;display:flex;align-items:center;gap:10px}
+  .scene-item.active{border-color:#ffbe66;background:#242b42}
+  .scene-item .meta{flex:1;min-width:0}
+  .scene-item .title{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .scene-item .sub{font-size:11px;color:#9da7c4}
+  .progress{height:10px;border-radius:999px;background:#232940;overflow:hidden;margin:10px 0 6px}
+  .progress>div{height:100%;background:linear-gradient(90deg,#ffbe66,#ff7c5c);width:0%;transition:width .2s}
+  video{width:100%;border-radius:10px;background:#070910;margin-top:10px;max-height:360px}
+  .warnbox{background:#2d2214;border:1px solid #6b4e24;color:#ffd89a;border-radius:8px;padding:8px 10px;font-size:12px;margin-top:8px}
+  .errbox{background:#341820;border:1px solid #7d2e40;color:#ffc1cd;border-radius:8px;padding:8px 10px;font-size:12px;margin-top:8px}
+  #jointCanvas{width:100%;max-width:340px;height:auto;border-radius:10px;background:#0c101b;border:1px solid #353e5e;cursor:crosshair;display:block;margin-top:8px}
+  small{color:#9ca5c0;font-size:11px;display:block;margin-top:3px}
+</style>
+
+<header>
+  <h1>AI Cartoon Studio · V23 Hybrid Cinema</h1>
+  <span id="audioBadge" class="badge">Checking audio…</span>
+  <a href="/v22">V22 3D</a>
+  <a href="/v21">V21 Benchmark</a>
+  <a href="/">2D Studio</a>
+</header>
+
+<div id="audioNote" class="warnbox" style="display:none;margin-bottom:12px"></div>
+
+<div class="layout">
+  <div>
+    <section class="card">
+      <h2>1. Story script &amp; JSON import/export</h2>
+      <label for="storyInput">Paste plain-text scene blocks (blank line between scenes) or structured JSON</label>
+      <textarea id="storyInput" placeholder="Scene: Intro
+Mode: rigged_3d
+Environment: dining_room
+Grade: flashback
+Camera: dialogue
+Duration: 10
+Characters: dad, kid_max
+Dialogue: dad: One day this table will be yours.
+Dialogue: kid_max: Promise you will stay?"></textarea>
+      <div class="row">
+        <button id="btnCompile" class="primary" type="button">Compile into Timeline</button>
+        <button id="btnLoadSample" class="ghost" type="button">Load 3-Scene Sample</button>
+        <button id="btnExportJson" class="ghost" type="button">Export JSON</button>
+        <label style="margin:0;width:auto"><input id="importJsonFile" type="file" accept=".json,application/json" style="display:none"><button id="btnImportJson" class="ghost" type="button">Import JSON</button></label>
+      </div>
+      <div id="compileMsg"></div>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <h2 style="margin:0">2. Scene timeline (<span id="totalDur">0</span>s)</h2>
+        <div class="row" style="margin:0">
+          <button id="btnAddScene" class="ghost" type="button">+ Add Scene</button>
+          <button id="btnDupScene" class="ghost" type="button">Duplicate</button>
+          <button id="btnDelScene" class="danger" type="button">Delete</button>
+        </div>
+      </div>
+      <div id="sceneList" class="scene-list" style="margin-top:10px"></div>
+    </section>
+
+    <section class="card" id="sceneEditor">
+      <h2>3. Edit selected scene</h2>
+      <div class="grid3">
+        <div><label>Scene ID</label><input id="edId" /></div>
+        <div><label>Animation mode</label><select id="edMode"></select></div>
+        <div><label>Duration (s)</label><input id="edDur" type="number" min="1" max="120" step="1" /></div>
+      </div>
+      <div class="grid3">
+        <div><label>Environment</label><select id="edEnv"></select></div>
+        <div><label>Color grade</label><select id="edGrade"></select></div>
+        <div><label>Camera</label><select id="edCam"></select></div>
+      </div>
+      <div class="grid2">
+        <div><label>Characters (comma-separated IDs)</label><input id="edCast" placeholder="max, villain" /></div>
+        <div><label>Primary action</label><input id="edAction" placeholder="walk / run / talk / guard / punch / kick / wave" /></div>
+      </div>
+      <label>Dialogue / narration lines (one per line: <code>speaker: text</code>)</label>
+      <textarea id="edDialogue" style="min-height:74px" placeholder="max: Not today!"></textarea>
+
+      <div class="grid2" style="margin-top:8px">
+        <div>
+          <label>Custom background image (optional PNG/JPG/WebP)</label>
+          <input id="edBgFile" type="file" accept="image/png,image/jpeg,image/webp" />
+          <small id="edBgStatus">Using procedural environment background.</small>
+        </div>
+        <div>
+          <label>Custom character cutout (for hybrid / 2D modes)</label>
+          <input id="edCharFile" type="file" accept="image/png,image/jpeg,image/webp" />
+          <small id="edCharStatus">No custom cutout uploaded.</small>
+        </div>
+      </div>
+
+      <div id="jointPanel" style="display:none;margin-top:10px">
+        <label>Manual joint adjustment — drag colored dots on the cutout preview</label>
+        <canvas id="jointCanvas" width="320" height="440"></canvas>
+        <small id="jointNote"></small>
+      </div>
+    </section>
+  </div>
+
+  <div>
+    <section class="card">
+      <h2>4. Render &amp; export</h2>
+      <div class="grid2">
+        <div>
+          <label>Quality preset</label>
+          <select id="selQuality">
+            <option value="draft" selected>Draft (640×360 @ 24 fps · fast CPU)</option>
+            <option value="standard">Standard (1280×720 @ 30 fps)</option>
+            <option value="high">High (1920×1080 @ 30 fps · slower on CPU)</option>
+          </select>
+        </div>
+        <div>
+          <label>Cache behavior</label>
+          <label style="display:flex;align-items:center;gap:6px;margin-top:10px;color:#dbe1f4;cursor:pointer">
+            <input id="chkForce" type="checkbox" style="width:auto" /> Force rerender selected scene
+          </label>
+        </div>
+      </div>
+      <div class="row">
+        <button id="btnPreviewScene" class="ghost" type="button">Preview Selected Scene</button>
+        <button id="btnRenderEp" class="primary" type="button">Render Full Episode MP4</button>
+        <button id="btnCancel" class="danger" type="button" disabled>Cancel</button>
+      </div>
+      <div class="progress"><div id="progBar"></div></div>
+      <small id="progMsg">Ready. Unchanged scenes are automatically reused from the asset-aware SHA-256 cache.</small>
+      <div id="renderErr"></div>
+      <video id="videoOut" controls playsinline style="display:none"></video>
+      <div class="row" id="dlRow" style="display:none">
+        <a id="dlLink" class="btn" download="v23_episode.mp4"><button class="primary" type="button">Download MP4</button></a>
+        <small id="renderStats" style="margin:0"></small>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Available characters</h2>
+      <div id="profileList" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+      <small style="margin-top:8px">Single-image uploads use edge flood-fill background removal only; hidden limbs or occluded backdrops are never hallucinated.</small>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let caps = null;
+let scenes = [];
+let selIdx = 0;
+let activeJob = null;
+let pollTimer = null;
+let jointPreviewImg = null;
+let dragJointKey = null;
+
+const SAMPLE_STORY = `Scene: s1_promise
+Mode: rigged_3d
+Environment: dining_room
+Grade: flashback
+Camera: dialogue
+Duration: 10
+Characters: dad, kid_max
+Dialogue: dad: One day this whole table will be yours.
+Dialogue: kid_max: Promise you will stay with me?
+
+Scene: s2_clash
+Mode: rigged_3d
+Environment: rooftop
+Grade: sunset
+Camera: medium
+Duration: 10
+Characters: max, villain
+Action: kick
+Dialogue: max: Not today!
+
+Scene: s3_epilogue
+Mode: hybrid
+Environment: rooftop
+Grade: warm
+Camera: wide
+Duration: 10
+Characters: max
+Action: wave
+Dialogue: max: We choose who sits at the table.`;
+
+function fillSelect(el, items){
+  el.innerHTML = items.map(x => `<option value="${x}">${x}</option>`).join("");
+}
+
+async function apiJson(url, body){
+  const res = await fetch(url, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  const data = await res.json();
+  if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function defaultScene(n){
+  return {id:`scene_${String(n).padStart(2,"0")}`, mode:"rigged_3d", duration:10, environment:"rooftop", grade:"sunset", camera:"medium", action:"talk", cast:[{name:"max", x:0, y:0, yaw:0, action:"talk"}], dialogue:[{speaker:"max", text:"Every choice changes the timeline.", start:0.8, voice_role:"Young"}]};
+}
+
+function renderList(){
+  const list = $("sceneList");
+  list.innerHTML = "";
+  let total = 0;
+  scenes.forEach((sc, i) => {
+    total += Number(sc.duration || 10);
+    const el = document.createElement("div");
+    el.className = "scene-item" + (i === selIdx ? " active" : "");
+    el.innerHTML = `<div class="badge">${i+1}</div><div class="meta"><div class="title">${sc.id} · ${sc.mode}</div><div class="sub">${sc.environment} · ${sc.grade} · ${sc.camera} · ${sc.duration}s · ${(sc.cast||[]).map(c=>c.name).join(", ")}</div></div>`;
+    el.onclick = () => { selIdx = i; renderList(); loadEditor(); };
+    list.appendChild(el);
+  });
+  $("totalDur").textContent = Math.round(total);
+}
+
+function loadEditor(){
+  const sc = scenes[selIdx];
+  if (!sc) return;
+  $("edId").value = sc.id || "";
+  $("edMode").value = sc.mode || "rigged_3d";
+  $("edDur").value = sc.duration || 10;
+  $("edEnv").value = sc.environment || "rooftop";
+  $("edGrade").value = sc.grade || "sunset";
+  $("edCam").value = sc.camera || "medium";
+  $("edCast").value = (sc.cast || []).map(c => c.name).join(", ");
+  $("edAction").value = sc.action || "idle";
+  $("edDialogue").value = (sc.dialogue || []).map(d => `${d.speaker}: ${d.text}`).join("\n");
+  $("edBgStatus").textContent = sc.bg_image_data ? "Custom background uploaded." : "Using procedural environment background.";
+  $("edCharStatus").textContent = sc.char_image_data ? "Custom cutout uploaded (drag joints below)." : "No custom cutout uploaded.";
+  if (sc._preview_data) {
+    showJointCanvas(sc._preview_data, sc.joints || {}, sc._seg_note || "");
+  } else {
+    $("jointPanel").style.display = "none";
+  }
+}
+
+function syncEditorToScene(){
+  const sc = scenes[selIdx];
+  if (!sc) return;
+  sc.id = $("edId").value.trim() || `scene_${selIdx+1}`;
+  sc.mode = $("edMode").value;
+  sc.duration = Math.max(1, Math.min(120, Number($("edDur").value) || 10));
+  sc.environment = $("edEnv").value;
+  sc.grade = $("edGrade").value;
+  sc.camera = $("edCam").value;
+  sc.action = $("edAction").value.trim() || "idle";
+  const names = $("edCast").value.split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+  sc.cast = (names.length ? names : ["max"]).map((nm, i, arr) => ({
+    name: nm,
+    x: arr.length === 1 ? 0 : Number((-0.95 + i * (1.9 / Math.max(1, arr.length - 1))).toFixed(2)),
+    y: 0,
+    yaw: i === 0 ? 0 : Math.PI,
+    action: sc.action,
+  }));
+  const dlines = $("edDialogue").value.split("\n").map(l => l.trim()).filter(Boolean);
+  sc.dialogue = dlines.map((line, i) => {
+    const idx = line.indexOf(":");
+    const speaker = idx > 0 ? line.slice(0, idx).trim().toLowerCase() : (sc.cast[0]?.name || "max");
+    const text = idx > 0 ? line.slice(idx + 1).trim() : line;
+    return {speaker, text, start: Number((0.7 + i * 2.8).toFixed(2)), voice_role: "Young"};
+  });
+  renderList();
+}
+
+["edId","edMode","edDur","edEnv","edGrade","edCam","edCast","edAction","edDialogue"].forEach(id => {
+  $(id).addEventListener("change", syncEditorToScene);
+});
+
+function readFileAsDataUrl(file){
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(fr.result);
+    fr.onerror = () => rej(new Error("Could not read file."));
+    fr.readAsDataURL(file);
+  });
+}
+
+$("edBgFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f || !scenes[selIdx]) return;
+  scenes[selIdx].bg_image_data = await readFileAsDataUrl(f);
+  $("edBgStatus").textContent = `Uploaded: ${f.name}`;
+};
+
+$("edCharFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f || !scenes[selIdx]) return;
+  try {
+    const dataUrl = await readFileAsDataUrl(f);
+    scenes[selIdx].char_image_data = dataUrl;
+    $("edCharStatus").textContent = "Segmenting & detecting joints…";
+    const res = await apiJson("/v23-inspect-cutout", {image_data: dataUrl});
+    scenes[selIdx].joints = res.joints;
+    scenes[selIdx]._preview_data = res.preview_data;
+    scenes[selIdx]._seg_note = res.report.note || "";
+    $("edCharStatus").textContent = `Ready: ${res.report.width}×${res.report.height}px`;
+    showJointCanvas(res.preview_data, res.joints, res.report.note || "");
+  } catch (err) {
+    $("edCharStatus").textContent = `Error: ${err.message}`;
+  }
+};
+
+function showJointCanvas(dataUrl, joints, note){
+  $("jointPanel").style.display = "block";
+  $("jointNote").textContent = note;
+  const img = new Image();
+  img.onload = () => { jointPreviewImg = img; drawJoints(); };
+  img.src = dataUrl;
+}
+
+const JOINT_COLORS = {head:"#ffbe66", neck:"#67e8f9", shoulder_l:"#f472b6", shoulder_r:"#f472b6", hip_l:"#86efac", hip_r:"#86efac", mouth:"#f87171", eyes:"#c4b5fd"};
+function drawJoints(){
+  const c = $("jointCanvas"), ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, c.width, c.height);
+  if (jointPreviewImg) ctx.drawImage(jointPreviewImg, 0, 0, c.width, c.height);
+  const joints = (scenes[selIdx] && scenes[selIdx].joints) || {};
+  Object.entries(joints).forEach(([k, [nx, ny]]) => {
+    const x = nx * c.width, y = ny * c.height;
+    ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2);
+    ctx.fillStyle = JOINT_COLORS[k] || "#fff"; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = "#0d101b"; ctx.stroke();
+  });
+}
+
+function jointPos(ev){
+  const c = $("jointCanvas"), r = c.getBoundingClientRect();
+  return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height];
+}
+$("jointCanvas").addEventListener("pointerdown", ev => {
+  const [px, py] = jointPos(ev);
+  const joints = (scenes[selIdx] && scenes[selIdx].joints) || {};
+  let best = null, bd = 0.08;
+  Object.entries(joints).forEach(([k, [nx, ny]]) => {
+    const d = Math.hypot(nx - px, ny - py);
+    if (d < bd) { bd = d; best = k; }
+  });
+  dragJointKey = best;
+});
+window.addEventListener("pointermove", ev => {
+  if (!dragJointKey || !scenes[selIdx]) return;
+  const [px, py] = jointPos(ev);
+  scenes[selIdx].joints[dragJointKey] = [Math.max(0.02, Math.min(0.98, Number(px.toFixed(3)))), Math.max(0.02, Math.min(0.98, Number(py.toFixed(3))))];
+  drawJoints();
+});
+window.addEventListener("pointerup", () => { dragJointKey = null; });
+
+$("btnCompile").onclick = async () => {
+  $("compileMsg").innerHTML = "";
+  try {
+    const res = await apiJson("/v23-compile", {story: $("storyInput").value});
+    if (res.errors && res.errors.length) {
+      $("compileMsg").innerHTML = `<div class="errbox">${res.errors.join("<br>")}</div>`;
+      return;
+    }
+    scenes = res.scenes; selIdx = 0; renderList(); loadEditor();
+    $("compileMsg").innerHTML = `<div class="warnbox" style="background:#163026;border-color:#265b45;color:#a8f3cf">Compiled ${scenes.length} scene(s) (${res.total_duration}s total).${res.warnings.length ? "<br>Warnings: " + res.warnings.join(" | ") : ""}</div>`;
+  } catch (err) {
+    $("compileMsg").innerHTML = `<div class="errbox">${err.message}</div>`;
+  }
+};
+
+$("btnLoadSample").onclick = () => { $("storyInput").value = SAMPLE_STORY; $("btnCompile").click(); };
+$("btnAddScene").onclick = () => { scenes.push(defaultScene(scenes.length + 1)); selIdx = scenes.length - 1; renderList(); loadEditor(); };
+$("btnDupScene").onclick = () => { if (!scenes[selIdx]) return; const c = JSON.parse(JSON.stringify(scenes[selIdx])); c.id = `${c.id}_copy`; scenes.splice(selIdx + 1, 0, c); selIdx++; renderList(); loadEditor(); };
+$("btnDelScene").onclick = () => { if (scenes.length <= 1) return; scenes.splice(selIdx, 1); selIdx = Math.max(0, selIdx - 1); renderList(); loadEditor(); };
+
+$("btnExportJson").onclick = () => {
+  const clean = scenes.map(s => { const c = Object.assign({}, s); delete c._preview_data; delete c._seg_note; return c; });
+  const blob = new Blob([JSON.stringify({title:"V23 Custom Story", scenes: clean}, null, 2)], {type:"application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "v23_story.json"; a.click();
+};
+$("btnImportJson").onclick = () => $("importJsonFile").click();
+$("importJsonFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $("storyInput").value = await f.text();
+  $("btnCompile").click();
+};
+
+function sanitizeScene(s){
+  const c = Object.assign({}, s);
+  delete c._preview_data; delete c._seg_note;
+  return c;
+}
+
+async function startRender(kind){
+  syncEditorToScene();
+  $("renderErr").innerHTML = "";
+  $("videoOut").style.display = "none";
+  $("dlRow").style.display = "none";
+  $("btnPreviewScene").disabled = true;
+  $("btnRenderEp").disabled = true;
+  $("btnCancel").disabled = false;
+  $("progBar").style.width = "6%";
+  $("progMsg").textContent = "Submitting render job…";
+  try {
+    const quality = $("selQuality").value;
+    const force = $("chkForce").checked;
+    const payload = kind === "scene"
+      ? {scene: sanitizeScene(scenes[selIdx]), quality, force}
+      : {scenes: scenes.map(sanitizeScene), quality, force_scenes: force ? [scenes[selIdx].id] : []};
+    const res = await apiJson(kind === "scene" ? "/v23-render-scene" : "/v23-render-episode", payload);
+    activeJob = res.id;
+    pollTimer = setInterval(pollJob, 1100);
+  } catch (err) {
+    finishUi();
+    $("renderErr").innerHTML = `<div class="errbox">${err.message}</div>`;
+  }
+}
+
+async function pollJob(){
+  if (!activeJob) return;
+  try {
+    const st = await apiJson(`/v23-status?id=${activeJob}`);
+    const pct = st.total ? Math.round((st.done / st.total) * 100) : 12;
+    $("progBar").style.width = `${Math.max(8, pct)}%`;
+    $("progMsg").textContent = st.message || st.state;
+    if (st.state === "done") {
+      clearInterval(pollTimer); pollTimer = null;
+      const url = `/v23-file?id=${activeJob}`;
+      $("videoOut").src = url; $("videoOut").style.display = "block";
+      $("dlLink").href = url; $("dlRow").style.display = "flex";
+      const rep = st.report || {};
+      const secs = rep.total_render_seconds ?? rep.render_seconds ?? "?";
+      const hits = rep.cache_hits !== undefined ? ` · ${rep.cache_hits} cache hit(s)` : (rep.cache_hit ? " · cache hit" : "");
+      $("renderStats").textContent = `Done in ${secs}s · ${(Number(rep.size_bytes||0)/1024).toFixed(0)} KB${hits}`;
+      $("progBar").style.width = "100%";
+      finishUi();
+    } else if (st.state === "error" || st.state === "cancelled") {
+      clearInterval(pollTimer); pollTimer = null;
+      $("renderErr").innerHTML = `<div class="errbox">${st.error || "Render cancelled."}</div>`;
+      finishUi();
+    }
+  } catch (err) {
+    clearInterval(pollTimer); pollTimer = null;
+    $("renderErr").innerHTML = `<div class="errbox">${err.message}</div>`;
+    finishUi();
+  }
+}
+
+function finishUi(){
+  $("btnPreviewScene").disabled = false;
+  $("btnRenderEp").disabled = false;
+  $("btnCancel").disabled = true;
+}
+
+$("btnPreviewScene").onclick = () => startRender("scene");
+$("btnRenderEp").onclick = () => startRender("episode");
+$("btnCancel").onclick = async () => { if (activeJob) await apiJson("/v23-cancel", {id: activeJob}); };
+
+(async function init(){
+  try {
+    caps = await apiJson("/v23-capabilities");
+    fillSelect($("edMode"), caps.modes);
+    fillSelect($("edEnv"), caps.environments);
+    fillSelect($("edGrade"), caps.grades);
+    fillSelect($("edCam"), caps.cameras);
+    $("profileList").innerHTML = caps.profiles.map(p => `<span class="badge">${p.id} · ${p.age_group}</span>`).join("");
+    const ab = caps.audio || {};
+    const kokoroOk = !!(ab.kokoro);
+    $("audioBadge").textContent = kokoroOk ? "Kokoro TTS Ready" : `Fallback TTS (${ab.system_tts || "none"})`;
+    $("audioBadge").className = "badge " + (kokoroOk ? "ok" : "warn");
+    if (!kokoroOk) {
+      $("audioNote").style.display = "block";
+      $("audioNote").textContent = `Honest audio status: Kokoro TTS / Rhubarb not installed locally — using ${ab.system_tts || "silent"} voice fallback and audio-based mouth-shape estimation.`;
+    }
+  } catch (err) {
+    $("audioBadge").textContent = "Backend error";
+    $("audioBadge").className = "badge warn";
+  }
+  $("storyInput").value = SAMPLE_STORY;
+  await $("btnCompile").onclick();
+})();
+</script>
+</html>
