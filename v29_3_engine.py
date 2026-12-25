@@ -215,10 +215,21 @@ def render_scene_v29_3(
             for fi, fp in enumerate(out_frames):
                 t = fi / float(fps)
                 rgb = np.asarray(Image.open(fp).convert("RGB"), dtype=np.uint8)
-                sp = float(np.hypot(poses_all[fi][0].get("vx", 0.0), poses_all[fi][0].get("vy", 0.0)))
+                sp = max(float(np.hypot(pa.get("vx", 0.0), pa.get("vy", 0.0))) for pa in poses_all[fi])
                 j_delta = max(_pose_joint_delta(poses_all[fi - 1][ci], poses_all[fi][ci]) for ci in range(len(poses_all[fi]))) if fi > 0 else 0.0
+                face_active = False
+                if fi > 0:
+                    for ci in range(len(poses_all[fi])):
+                        if poses_all[fi][ci].get("mouth") != poses_all[fi - 1][ci].get("mouth") or poses_all[fi][ci].get("emotion") != poses_all[fi - 1][ci].get("emotion"):
+                            face_active = True
+                            break
+                cam_active = False
+                for sh in shots:
+                    if sh["start"] <= t <= sh["end"] and sh.get("type") in ("low_angle_track", "tracking", "orbit", "escape_wide", "aerial_track"):
+                        cam_active = True
+                        break
                 vfx_active = bool(vfx_data and pulse_time <= t <= pulse_time + 2.4)
-                is_active = (sp > 0.25) or (j_delta > 0.015) or vfx_active
+                is_active = (sp > 0.25) or (j_delta > 0.015) or face_active or cam_active or vfx_active
                 if vfx_data:
                     sl = max(0.0, min(0.30, (sp - 2.3) / 3.2)) if t > pulse_time + 1.5 else 0.0
                     rgb = composite_hybrid_vfx_v29(rgb, t, pulse_time=pulse_time, speed_lines_strength=sl)

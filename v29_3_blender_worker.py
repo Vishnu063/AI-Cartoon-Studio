@@ -101,11 +101,17 @@ def _apply_textured_cel_shading_v29_3(char_info: dict, fabric_tex_path: str = ""
             if bsdf is None:
                 continue
             base_c = tuple(bsdf.inputs["Base Color"].default_value)
-            # Preserve any existing original character texture image (e.g. GLB/glTF UV map!)
+            orig_alpha = float(bsdf.inputs["Alpha"].default_value) if "Alpha" in bsdf.inputs else 1.0
+            # Preserve any existing original character texture image, alpha & UV link (e.g. GLB/glTF UV map!)
             orig_img = None
+            orig_uv_source = None
             for n in nt.nodes:
                 if n.type == "TEX_IMAGE" and n.image is not None:
                     orig_img = n.image
+                    if n.inputs["Vector"].is_linked:
+                        src_n = n.inputs["Vector"].links[0].from_node
+                        if src_n.type in ("TEX_COORD", "UVMAP"):
+                            orig_uv_source = (src_n.type, n.inputs["Vector"].links[0].from_socket.name)
                     break
             for n in list(nt.nodes):
                 nt.nodes.remove(n)
@@ -126,16 +132,20 @@ def _apply_textured_cel_shading_v29_3(char_info: dict, fabric_tex_path: str = ""
             nt.links.new(s2r.outputs["Color"], ramp.inputs["Fac"])
 
             if orig_img is not None:
-                # Multiply original UV-mapped texture with directional cel lighting band
+                # Multiply original UV-mapped texture with directional cel lighting band, preserving alpha & UV coords
                 tex = nt.nodes.new("ShaderNodeTexImage")
                 tex.image = orig_img
+                if orig_uv_source is not None:
+                    tc = nt.nodes.new("ShaderNodeTexCoord" if orig_uv_source[0] == "TEX_COORD" else "ShaderNodeUVMap")
+                    if orig_uv_source[1] in tc.outputs:
+                        nt.links.new(tc.outputs[orig_uv_source[1]], tex.inputs["Vector"])
                 mul = nt.nodes.new("ShaderNodeMix")
                 mul.data_type = "RGBA"
                 mul.blend_type = "MULTIPLY"
                 mul.inputs["Factor"].default_value = 0.85
                 nt.links.new(ramp.outputs["Color"], mul.inputs["A"])
                 nt.links.new(tex.outputs["Color"], mul.inputs["B"])
-                nt.links.new(mul.outputs["Result"], out.inputs["Surface"])
+                surf_out = mul.outputs["Result"]
             elif fabric_tex_path and Path(fabric_tex_path).is_file():
                 tc = nt.nodes.new("ShaderNodeTexCoord")
                 tex = nt.nodes.new("ShaderNodeTexImage")
@@ -148,48 +158,144 @@ def _apply_textured_cel_shading_v29_3(char_info: dict, fabric_tex_path: str = ""
                 nt.links.new(tc.outputs["Object"], tex.inputs["Vector"])
                 nt.links.new(ramp.outputs["Color"], mul.inputs["A"])
                 nt.links.new(tex.outputs["Color"], mul.inputs["B"])
-                nt.links.new(mul.outputs["Result"], out.inputs["Surface"])
+                surf_out = mul.outputs["Result"]
             else:
-                nt.links.new(ramp.outputs["Color"], out.inputs["Surface"])
+                surf_out = ramp.outputs["Color"]
+
+            if orig_alpha < 0.999:
+                transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+                mix_sh = nt.nodes.new("ShaderNodeMixShader")
+                mix_sh.inputs["Fac"].default_value = orig_alpha
+                nt.links.new(transp.outputs["BSDF"], mix_sh.inputs[1])
+                nt.links.new(surf_out, mix_sh.inputs[2])
+                nt.links.new(mix_sh.outputs["Shader"], out.inputs["Surface"])
+            else:
+                nt.links.new(surf_out, out.inputs["Surface"])
 
         if use_outlines and not any(tok in obj.name for tok in skip_outline):
             th = 0.0095 * scale * (1.12 if "HeadMesh" in obj.name else 0.92)
             v29._apply_ink_outline(obj, thickness=th, ink_mat=ink_mat)
 
 
-def _pose_world_z_bounds(actor_pose: dict, scale: float) -> tuple:
-    """Actual animated vertical bounding box (z_min, z_max) across all skeleton joints."""
-    zs = []
+def _fix_hoodie_pelvis_clearance_v29_3(char_info: dict, scale: float):
+    """Eliminate rear lower hoodie-hem / blue-trouser intersection during deep crouches & bends.
+
+    Root cause in V28 geometry:
+    - PelvisCap (rigidly on Pelvis) is taller than HemRib (rigidly on Spine).
+    - When Spine bends forward relative to Pelvis, the back of HemRib tilts up and exposes PelvisCap.
+    Fix:
+    - Tuck PelvisCap & HipCaps slightly inward/down so trousers sit cleanly underneath the hoodie.
+    - Re-skin HemRib across Pelvis (65%) and Spine (35%) with a small outward/vertical margin so
+      the hem hugs the pelvis smoothly during crouching, running, and forward leans.
+    """
+    arm = char_info["armature"]
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or obj.parent != arm:
+            continue
+        nm = obj.name
+        if nm.endswith("_PelvisCap"):
+            obj.scale.x *= 0.88
+            obj.scale.y *= 0.90
+            obj.scale.z *= 0.68
+            obj.location.z -= 0.028 * scale
+        elif nm.endswith("_HipCapR") or nm.endswith("_HipCapL"):
+            obj.scale.z *= 0.90
+            obj.location.z -= 0.012 * scale
+        elif nm.endswith("_HemRib"):
+            obj.scale.x *= 1.10
+            obj.scale.y *= 1.07
+            obj.scale.z *= 1.32
+            # Convert rigid Spine bone parenting to smooth 2-bone Armature skinning (Pelvis + Spine)
+            mw = obj.matrix_world.copy()
+            obj.parent = arm
+            obj.parent_type = "OBJECT"
+            obj.parent_bone = ""
+            obj.matrix_world = mw
+            for m in list(obj.modifiers):
+                if m.type == "ARMATURE":
+                    obj.modifiers.remove(m)
+            mod = obj.modifiers.new("Armature", "ARMATURE")
+            mod.object = arm
+            obj.vertex_groups.clear()
+            gv_p = obj.vertex_groups.new(name="Pelvis")
+            gv_s = obj.vertex_groups.new(name="Spine")
+            all_v = list(range(len(obj.data.vertices)))
+            gv_p.add(all_v, 0.65, "REPLACE")
+            gv_s.add(all_v, 0.35, "REPLACE")
+
+
+def _pose_world_bbox_points(actor_pose: dict, scale: float) -> list:
+    """Return 8 world-space bounding-box corners covering all animated joints + head/feet padding."""
+    xs, ys, zs = [], [], []
     for k in ("root", "hip", "spine", "chest", "neck", "head"):
         if k in actor_pose:
-            zs.append(float(actor_pose[k][2]))
+            p = actor_pose[k]
+            xs.append(float(p[0])); ys.append(float(p[1])); zs.append(float(p[2]))
     for limb_k in ("arms", "legs"):
         for limb in actor_pose.get(limb_k, ()):
             for joint in limb:
-                zs.append(float(joint[2]))
-    if not zs:
-        return 0.0, 1.8 * scale
-    z_min = max(0.0, min(zs) - 0.12 * scale)
-    z_max = max(zs) + 0.42 * scale
-    return z_min, max(z_min + 0.8 * scale, z_max)
+                xs.append(float(joint[0])); ys.append(float(joint[1])); zs.append(float(joint[2]))
+    if not xs:
+        return [Vector((-0.4 * scale, -0.4 * scale, 0.0)), Vector((0.4 * scale, 0.4 * scale, 1.8 * scale))]
+    pad_xy = 0.32 * scale
+    x0, x1 = min(xs) - pad_xy, max(xs) + pad_xy
+    y0, y1 = min(ys) - pad_xy, max(ys) + pad_xy
+    z0 = max(0.0, min(zs) - 0.12 * scale)
+    z1 = max(max(zs) + 0.44 * scale, z0 + 0.85 * scale)
+    return [Vector((x, y, z)) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
 
 
-def _frame_camera_bbox_safe(pos: Vector, tgt: Vector, actor_pose: dict, scale: float, stype: str, base_lens: float = 36.0) -> tuple:
-    """Pull camera back / widen lens using the ACTUAL animated skeleton bounding box."""
+def _pose_world_z_bounds(actor_pose: dict, scale: float) -> tuple:
+    """Actual animated vertical bounding box (z_min, z_max) across all skeleton joints."""
+    pts = _pose_world_bbox_points(actor_pose, scale)
+    return min(p.z for p in pts), max(p.z for p in pts)
+
+
+def _project_points_ndc(pos: Vector, tgt: Vector, pts: list, lens: float, sensor_w: float = 36.0, aspect: float = 16.0 / 9.0) -> tuple:
+    """Project world-space points into normalized camera frame coordinates (u, v) in [-1, 1]."""
+    fwd = (tgt - pos)
+    if fwd.length < 1e-5:
+        return (0.0, 0.0, 0.0, 0.0)
+    fwd = fwd.normalized()
+    world_up = Vector((0.0, 0.0, 1.0))
+    right = fwd.cross(world_up)
+    if right.length < 1e-5:
+        right = Vector((1.0, 0.0, 0.0))
+    else:
+        right = right.normalized()
+    up = right.cross(fwd).normalized()
+    tan_x = (sensor_w * 0.5) / max(12.0, float(lens))
+    tan_y = tan_x / max(0.5, float(aspect))
+    us, vs = [], []
+    for p in pts:
+        d = p - pos
+        z = max(0.15, d.dot(fwd))
+        us.append(d.dot(right) / (z * tan_x))
+        vs.append(d.dot(up) / (z * tan_y))
+    return (min(us), max(us), min(vs), max(vs))
+
+
+def _frame_camera_bbox_safe(pos: Vector, tgt: Vector, actor_pose: dict, scale: float, stype: str, base_lens: float = 36.0, aspect: float = 16.0 / 9.0) -> tuple:
+    """Pull camera back / widen lens so projected animated bbox fits safely inside both X and Y frame."""
     if stype in ("extreme_closeup", "reaction_closeup"):
         return pos, tgt, base_lens
-    ft_bot, hd_top = _pose_world_z_bounds(actor_pose, scale)
-    char_h = max(0.8, hd_top - ft_bot)
-    mid_z = 0.5 * (ft_bot + hd_top)
+    pts = _pose_world_bbox_points(actor_pose, scale)
+    z_min, z_max = min(p.z for p in pts), max(p.z for p in pts)
+    mid_z = 0.5 * (z_min + z_max)
     new_tgt = Vector((tgt.x, tgt.y, mid_z if stype in ("low_angle_track", "wide_est", "escape_wide") else tgt.z))
-    vec = pos - new_tgt
-    dist = max(0.5, vec.length)
-    # 16:9 sensor height 20.25mm / width 36mm: keep full bbox inside ~72% vertical safe frame
-    req_dist = (char_h * 0.56) / (0.68 * (10.125 / max(18.0, base_lens)))
-    if stype in ("low_angle_track", "wide_est", "escape_wide") and dist < req_dist:
-        pos = new_tgt + vec.normalized() * req_dist
-        pos.z = max(0.75, pos.z)
     lens = min(base_lens, 32.0) if stype == "low_angle_track" else base_lens
+    if stype not in ("low_angle_track", "wide_est", "escape_wide"):
+        return pos, new_tgt, lens
+    vec = pos - new_tgt
+    dist = max(0.6, vec.length)
+    vdir = vec.normalized()
+    for _ in range(10):
+        u0, u1, v0, v1 = _project_points_ndc(pos, new_tgt, pts, lens, aspect=aspect)
+        if u0 >= -0.82 and u1 <= 0.82 and v0 >= -0.84 and v1 <= 0.80:
+            break
+        dist *= 1.12
+        pos = new_tgt + vdir * dist
+        pos.z = max(0.75, pos.z)
     return pos, new_tgt, lens
 
 
@@ -309,6 +415,7 @@ def main():
             ch = v25._import_and_retarget_glb_character(prof["glb_path"], prof)
         else:
             ch = v28._create_rigged_character_v28(prof, rest_frames[ci], ci)
+            _fix_hoodie_pelvis_clearance_v29_3(ch, scale=sc_p)
         if active_renderer == "BLENDER_EEVEE_NEXT":
             _apply_textured_cel_shading_v29_3(ch, fabric_tex_path=fabric_tex, use_outlines=use_outlines, scale=sc_p)
         elif use_outlines:
@@ -425,10 +532,18 @@ def main():
                 pos_v.x += amp * math.sin(p_age * 46.0)
                 pos_v.z += amp * 0.7 * math.cos(p_age * 58.0)
         pos_v, lens_scale = v25.avoid_camera_obstruction(pos_v, tgt_v, collision_tree)
+        eff_lens = max(18.0, base_lens * lens_scale)
+        # Revalidate projected animated bbox framing AFTER damping & collision avoidance
+        pos_v, tgt_v, eff_lens = _frame_camera_bbox_safe(
+            pos_v, tgt_v, cp[target_i], float(job["profiles"][target_i].get("scale", 1.0)), stype, base_lens=eff_lens
+        )
+        pos_c = clamp_camera_to_env((pos_v.x, pos_v.y, pos_v.z), env_name)
+        pos_v = Vector(pos_c)
         damped_pos = (pos_v.x, pos_v.y, pos_v.z)
+        damped_tgt = (tgt_v.x, tgt_v.y, tgt_v.z)
         prev_pos, prev_tgt, prev_shot_idx = damped_pos, damped_tgt, shot_idx
 
-        cam_data.lens = max(18.0, base_lens * lens_scale)
+        cam_data.lens = max(18.0, eff_lens)
         cam_data.keyframe_insert(data_path="lens", frame=bf)
         cam_obj.location = pos_v
         cam_obj.rotation_euler = (tgt_v - pos_v).to_track_quat("-Z", "Y").to_euler()

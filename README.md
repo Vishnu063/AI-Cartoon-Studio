@@ -1,5 +1,28 @@
 # AI Cartoon Studio V29.3 — Final Cinematic Quality Stabilization
 
+Status: **Stabilized & Verified (83/83 tests OK); NOT approved for `main` merge yet** — see honest visual review & CPU timing below.
+
+### Approval Pass Fixes (`v29.3-final-stabilization`)
+- **Hoodie/pelvis clearance (`v29_3_blender_worker.py`):** Added `_fix_hoodie_pelvis_clearance_v29_3()` tucking `PelvisCap`/`HipCap*` and re-skinning `HemRib` across `Pelvis` (65%) and `Spine` (35%).
+- **Camera-space NDC bbox projection & revalidation (`v29_3_blender_worker.py`):** Added `_pose_world_bbox_points()` and `_project_points_ndc()`, projecting all 8 corners of the animated joint bounding box into camera space and **re-validating** after damping and collision avoidance.
+- **Texture UV & transparency preservation (`v29_3_blender_worker.py`):** `_apply_textured_cel_shading_v29_3()` preserves original `TEX_IMAGE`, `orig_uv_source`, and `orig_alpha` transparency when applying directional `ShaderToRGB` cel bands.
+- **Expanded temporal frozen-frame validation (`v29_3_engine.py`):** Active-motion detection now checks all actors' velocity, joint delta, facial/mouth transitions (`face_active`), active camera shot motion (`cam_active`), and VFX activity while allowing intentional stillness.
+
+### Measured Cold-Start vs Sustained CPU Performance (`Blender 4.2.3 LTS`, `EEVEE Next` via `xvfb-run` + `llvmpipe`, 4-core CPU)
+- **`1920×1080` `s=8` cold single frame (f235):** `138.27s` total (Blender render `102.25s`, startup/build overhead `~36s`).
+- **`1280×720` `s=4` (4 consecutive frames `234–237` in 1 process):** `171.07s` total — cold frame 234 `39.27s`; sustained gaps `33.00s, 32.77s, 32.18s` (avg **`32.65s/f`**).
+- Estimated full 300-frame CPU-only render time: `~2.7 hrs` (`720p30 s=4`) / `~7.9 hrs` (`1080p30 s=8`). Resumable via `frames_{ckey}_eevee`.
+
+### Honest Remaining Visual Defects (Caught at 200% Zoom on `after_1080_f0235.png`)
+- **Hoodie/thigh front seam:** Slight blue notch from the upper cap of `LegRMesh`/`LegLMesh` still peeks out on the front edge of the yellow hoodie hem during deep brace crouches.
+- **Dust & shockwave VFX:** `RY_Dust` puffs read as smooth peach spheres on the ground, and the shockwave ring is a flat bright white band.
+- **Background geometry:** Distant railway-yard buildings are simple boxy silhouettes.
+- **Full 300-frame MP4s:** Complete playable 300-frame `720p30` preview and `1080p30` production MP4s were **not** rendered end-to-end inside this single CPU-only session.
+
+### Verified Regression Suite
+- `v21_motion.py --test` + `test_v22..test_v29_3_stab`: **83/83 OK** (`22.006s`).
+
+
 Branch: `v29.3-final-stabilization` (branched cleanly from `v29.3-visual-perfection` `86929da`).
 
 ### Verified Defects Fixed in Stabilization Pass

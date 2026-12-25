@@ -25,12 +25,20 @@ class TestV293Stabilization(unittest.TestCase):
         self.assertIn("frames_{ckey}_cycles", src)
         self.assertIn("max_consec_frozen >= 3", src)
         self.assertIn("_pose_joint_delta", src)
+        self.assertIn("face_active", src)
+        self.assertIn("cam_active", src)
 
     def test_worker_preserves_original_textures_and_projects_full_joint_bbox(self):
         wsrc = Path("v29_3_blender_worker.py").read_text(encoding="utf-8")
         self.assertIn("TEX_IMAGE", wsrc)
         self.assertIn("orig_img", wsrc)
+        self.assertIn("orig_alpha", wsrc)
+        self.assertIn("orig_uv_source", wsrc)
         self.assertIn("_pose_world_z_bounds", wsrc)
+        self.assertIn("_pose_world_bbox_points", wsrc)
+        self.assertIn("_project_points_ndc", wsrc)
+        self.assertIn("_fix_hoodie_pelvis_clearance_v29_3", wsrc)
+        self.assertGreaterEqual(wsrc.count("_frame_camera_bbox_safe("), 2)
 
 
 if __name__ == "__main__":
