@@ -1,0 +1,128 @@
+"""Automated regression tests for AI Cartoon Studio V27 (natural speeds, trapezoidal velocity, gait continuity, collision-aware camera, pacing, cache)."""
+import math
+import unittest
+from unittest import mock
+
+import numpy as np
+
+from v23_profiles import get_profile
+from v26_motion import measure_temporal_smoothness
+from v27_camera import ENV_CAMERA_BOUNDS, avoid_character_occlusion, clamp_camera_to_env, damp_camera_state
+from v27_engine import cache_key_v27
+from v27_motion import (
+    SPEED_TABLE_V27,
+    compute_segment_states_v27,
+    evaluate_actor_timeline_v27,
+    trapezoidal_progress,
+)
+from v27_pacing import compile_narration_shots_v27
+
+
+class V27RegressionTests(unittest.TestCase):
+    def test_realistic_locomotion_speeds(self):
+        p = get_profile("max")
+        self.assertTrue(1.2 <= SPEED_TABLE_V27["walk"] <= 1.5)
+        self.assertTrue(1.5 <= SPEED_TABLE_V27["fast_walk"] <= 1.9)
+        self.assertTrue(2.5 <= SPEED_TABLE_V27["run"] <= 4.0)
+        self.assertTrue(4.0 <= SPEED_TABLE_V27["sprint"] <= 6.0)
+        for act, lo, hi in (("walk", 1.2, 1.5), ("fast_walk", 1.5, 1.9), ("run", 2.5, 4.0), ("sprint", 4.0, 6.0)):
+            st = compute_segment_states_v27([{"action": act, "start": 0.0, "end": 2.0}], 0.0, 0.0, 0.0, scale=p.scale)
+            dist = math.hypot(st[0]["x1"] - st[0]["x0"], st[0]["y1"] - st[0]["y0"])
+            avg_spd = dist / 2.0
+            self.assertTrue(lo <= avg_spd <= hi, f"{act} avg_spd={avg_spd:.2f} outside [{lo},{hi}]")
+
+    def test_trapezoidal_velocity_has_steady_cruise(self):
+        # At 25%, 50%, 75% of a 3s walk, normalized speed should be steady cruise (equal!)
+        _, v25 = trapezoidal_progress(0.75, 3.0, accel_in=True, decel_out=True)
+        _, v50 = trapezoidal_progress(1.50, 3.0, accel_in=True, decel_out=True)
+        _, v75 = trapezoidal_progress(2.25, 3.0, accel_in=True, decel_out=True)
+        self.assertAlmostEqual(v25, v50, places=4)
+        self.assertAlmostEqual(v50, v75, places=4)
+
+    def test_momentum_and_gait_phase_continuity_walk_to_run(self):
+        p = get_profile("max")
+        tl = [
+            {"action": "walk", "start": 0.0, "end": 1.5},
+            {"action": "run", "start": 1.5, "end": 3.0},
+        ]
+        st = compute_segment_states_v27(tl, 0.0, 0.0, 0.0, scale=p.scale)
+        # Walk does NOT brake to zero before run; run does NOT start from zero!
+        self.assertFalse(st[0]["decel_out"])
+        self.assertFalse(st[1]["accel_in"])
+        self.assertAlmostEqual(st[1]["phase0"], st[0]["phase1"], places=6)
+        self.assertGreater(st[1]["phase1"], st[0]["phase1"])
+
+        poses = [evaluate_actor_timeline_v27(p, st, fi / 120.0, "determination", "X", False, 0.0) for fi in range(3 * 120)]
+        m = measure_temporal_smoothness(poses, 120.0, p)
+        self.assertLess(m["max_bone_err_mm"], 1.0)
+
+    def test_planted_foot_slide_under_0_2cm_v27(self):
+        p = get_profile("max")
+        for act in ("walk", "fast_walk", "run", "walk_back", "strafe_left"):
+            st = compute_segment_states_v27([{"action": act, "start": 0.0, "end": 2.0}], 0.0, 0.0, 0.0, scale=p.scale)
+            poses = [evaluate_actor_timeline_v27(p, st, fi / 30.0, "neutral", "X", False, 0.0) for fi in range(60)]
+            m = measure_temporal_smoothness(poses, 30.0, p)
+            self.assertLess(m["max_stance_slide_cm"], 0.20, f"{act} stance slide {m['max_stance_slide_cm']:.3f} cm/f")
+            self.assertLess(m["max_bone_err_mm"], 1.0)
+
+    def test_fps_independent_camera_damping_and_hard_cut(self):
+        def sim(fps):
+            pos, tgt = (0.0, -5.0, 1.5), (0.0, 0.0, 1.2)
+            for _ in range(fps):
+                pos, tgt = damp_camera_state(pos, tgt, (2.0, -3.0, 1.8), (1.0, 0.0, 1.2), 1.0 / fps, False, tau_pos=0.25)
+            return pos
+
+        p24, p30, p120 = sim(24), sim(30), sim(120)
+        for i in range(3):
+            self.assertAlmostEqual(p24[i], p30[i], delta=0.02)
+            self.assertAlmostEqual(p30[i], p120[i], delta=0.02)
+
+        # Hard cut MUST jump instantly with zero bleed!
+        cp, ct = damp_camera_state((0.0, -5.0, 1.5), (0.0, 0.0, 1.2), (4.0, -2.0, 2.0), (1.0, 1.0, 1.2), 1 / 30.0, is_hard_cut=True)
+        self.assertEqual(cp, (4.0, -2.0, 2.0))
+        self.assertEqual(ct, (1.0, 1.0, 1.2))
+
+    def test_camera_wall_bounds_and_head_occlusion_avoidance(self):
+        for env, (xmin, xmax, ymin, ymax, zmin, zmax) in ENV_CAMERA_BOUNDS.items():
+            out = clamp_camera_to_env((99.0, 99.0, -2.0), env)
+            self.assertEqual(out, (xmax, ymax, zmin))
+
+        # Place Villain's head directly on the line-of-sight from camera to Max -> solver must push camera away!
+        cp = [
+            {"head": [0.0, 0.0, 1.6]},   # target Max
+            {"head": [0.0, -1.5, 1.6]},  # occluder Villain
+        ]
+        cam_safe = avoid_character_occlusion((0.0, -3.2, 1.6), (0.0, 0.0, 1.6), cp, target_idx=0, env_name="rooftop")
+        self.assertNotAlmostEqual(cam_safe[0], 0.0, delta=0.20)
+
+    def test_narration_pacing_compiler_density_and_validity(self):
+        dialogue = [
+            {"speaker": "max", "start": 0.4, "actual_duration": 2.4},
+            {"speaker": "villain", "start": 4.2, "actual_duration": 1.8},
+            {"speaker": "max", "start": 8.0, "actual_duration": 2.6},
+            {"speaker": "villain", "start": 14.0, "actual_duration": 2.0},
+            {"speaker": "max", "start": 20.0, "actual_duration": 3.0},
+            {"speaker": "max", "start": 28.0, "actual_duration": 2.8},
+            {"speaker": "villain", "start": 35.0, "actual_duration": 2.2},
+        ]
+        shots = compile_narration_shots_v27(40.4, dialogue, ["max", "villain"], [{"time": 18.5}, {"time": 31.2}])
+        self.assertEqual(shots[0]["start"], 0.0)
+        self.assertEqual(shots[-1]["end"], 40.4)
+        self.assertGreaterEqual(len(shots), 24)
+        for i, sh in enumerate(shots):
+            self.assertLess(sh["start"], sh["end"])
+            if i > 0:
+                self.assertAlmostEqual(sh["start"], shots[i - 1]["end"], places=3)
+                self.assertNotEqual(sh["type"], shots[i - 1]["type"])
+
+    def test_v27_cache_key_invalidation(self):
+        sc = {"id": "s27", "environment": "rooftop"}
+        k1 = cache_key_v27(sc, "draft", {"samples": 3})
+        k2 = cache_key_v27(sc, "production", {"samples": 3})
+        self.assertNotEqual(k1, k2)
+        with mock.patch("v27_engine._source_hashes_v27", return_value={"v27_motion.py": "deadbeef"}):
+            self.assertNotEqual(k1, cache_key_v27(sc, "draft", {"samples": 3}))
+
+
+if __name__ == "__main__":
+    unittest.main()

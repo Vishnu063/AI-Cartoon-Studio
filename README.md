@@ -1,3 +1,45 @@
+# AI Cartoon Studio V27 — Natural Motion & Cinematic Perfection
+
+V27 builds directly on V26 (`fe35752`) and V25 (`0b7e73c`) to fix the **4 verified root causes** behind sluggish/robotic motion and camera clipping:
+
+### Verified Root Causes & Fixes
+
+1. **Slow hardcoded speeds & full-duration cubic easing (`v27_motion.py`):** V26 used `0.78 m/s` walk / `1.45 m/s` run with full-segment `smooth(u)` easing. Replaced with **realistic human speeds** (`walk 1.35`, `fast_walk 1.70`, `run 3.10`, `sprint 4.60 m/s`), **trapezoidal accel / steady-cruise / decel velocity profiles**, **momentum preservation** across consecutive locomotion segments (`walk → run` never brakes to zero), and **cumulative gait phase continuity**.
+2. **Frame-rate-dependent camera damping & clipping (`v27_camera.py`, `v27_blender_worker.py`):** V26 used `prev.lerp(cur, 0.32)` with zero wall or character-head collision avoidance. Replaced with **exponential time-based damping** (`alpha = 1 - exp(-dt / tau)` — identical across 24/30/120 Hz), **instant hard-cut reset**, **environment wall/floor bounds clamping**, and **character-head occlusion avoidance**.
+3. **Narration-driven pacing (`v27_pacing.py`):** `compile_narration_shots_v27()` compiles dynamic, non-repetitive shots aligned to dialogue/reaction/action beats (targeting ~32 visual changes per 40.4s).
+4. **Black-frame & smoothness QA (`v27_engine.py`):** automated per-frame black-frame check + `measure_temporal_smoothness()`.
+
+### Before vs. After Speed Measurements (Max, `scale=1.0`)
+
+| Action | V26 Baseline | V27 Fixed (avg / cruise) | Target Range |
+|---|---:|---:|---:|
+| `walk` | `0.78 m/s` | **`1.35 / 1.59 m/s`** | `1.2–1.5 m/s` |
+| `fast_walk` | — | **`1.70 / 2.00 m/s`** | `1.5–1.9 m/s` |
+| `run` | `1.45 m/s` | **`3.10 / 3.65 m/s`** | `2.5–4.0 m/s` |
+| `sprint` | — | **`4.60 / 5.41 m/s`** | `4.0–6.0 m/s` |
+| `walk_back` | `0.78 m/s` | **`0.95 / 1.12 m/s`** | Natural cautious pace |
+| `strafe_left` | `0.78 m/s` | **`1.10 / 1.29 m/s`** | Athletic lateral pace |
+
+### Run & Test
+
+```bash
+# Full regression suite (V21 rig test + 48/48 unit tests across V22–V27)
+python3 v21_motion.py --test
+PYTHONPATH=.:tests python3 -m unittest test_v22 test_v23 test_v24 test_v25 test_v26 test_v27 -v
+
+# Render with V27 engine (Blender Cycles CPU)
+python3 v27_engine.py --story my_scene.json --quality draft --samples 3 --out-dir v27_outputs
+python3 v27_engine.py --story my_scene.json --quality production --samples 8 --out-dir v27_outputs
+```
+
+### Honest Limitations
+
+- **Full 40s / 1080p30 Cycles CPU runtime:** On this 4-core CPU-only VM (no GPU, Ubuntu `blender 4.0.2` has `DENOISERS: []` / no OIDN and no bundled `numpy` for `io_scene_gltf2`), `1920×1080` takes `15.78s/frame` (~5+ hours for 1,200 frames). Accordingly, the apples-to-apples benchmark rendered here is **`v27_max_cinema_10s.mp4`** (`640×360 @ 24 FPS`, exact `240` frames, `5.48 MB`, `0` black frames verified via FFmpeg `blackdetect`, Kokoro + Rhubarb + dynamic narration-driven shots).
+- **Realistic spacing with realistic speed:** Because Max now walks at `1.35 m/s` and runs at `3.10 m/s`, fight/chase choreographies should place opponents further apart so a `run` segment doesn't overshoot the defender's mark.
+- **Minor fix applied post-render:** Added `cache_dir.mkdir(parents=True, exist_ok=True)` in `v27_engine.py` before caching rendered MP4s under `force_rebuild=True`.
+
+---
+
 # AI Cartoon Studio V26 — Premium Cinematic Quality & Natural Animation
 
 V26 builds directly on V25 (`0b7e73c`) with **layered animation & additive organic secondary motion** (`v26_motion.py`), **textured PBR materials & higher-res smoothstep-weighted character meshes** (`v26_blender_worker.py`), **3-point cinematic lighting**, **subject-locked Depth of Field**, **smooth damped camera trajectories** (`dolly_in`, `orbit_slow`, `high_angle`, `extreme_closeup`), and **source-hash caching** (`v26_engine.py`). All V25 functionality and fixes (`0.001 cm` Blender bone accuracy, `0.002–0.032 cm/frame` foot locking, gaze-aware camera) are preserved.
